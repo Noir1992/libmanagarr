@@ -1,11 +1,13 @@
 import { LibraryStatus } from '../library/library-status';
 import { MediaDetailData } from './media-detail-data';
+import { DownloadActivity } from '../library/download-activity';
 
 export type MediaGridItemKind = 'movie' | 'series';
 
 export type MediaGridDetailTone = 'success' | 'warning' | 'danger' | 'info';
 
 export interface MediaGridItem {
+  downloadActivity?: DownloadActivity | null;
   kind: MediaGridItemKind;
   id: number;
   title: string;

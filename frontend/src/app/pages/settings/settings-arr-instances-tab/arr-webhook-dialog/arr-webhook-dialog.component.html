@@ -1,0 +1,64 @@
+<h2 mat-dialog-title>
+  @if (data.mode === 'configure') {
+    {{ i18n.t(data.status?.hasStoredIdentity || data.status?.agentId ? 'settings.push.configured' : 'settings.push.title') }}
+  } @else {
+    {{ i18n.t('settings.push.removeInstanceTitle') }}
+  }
+</h2>
+<mat-dialog-content>
+  @if (data.mode === 'configure') {
+    <p>{{ i18n.t('settings.push.intro') }}</p>
+    <p>{{ i18n.t('settings.push.writes') }}</p>
+    <div class="callback-label">
+      <label for="arr-webhook-callback">{{ i18n.t('settings.push.callback') }}</label>
+      <app-info-icon [messageText]="i18n.t('settings.push.callbackHint')" />
+    </div>
+    <input id="arr-webhook-callback" type="url" matInput [formField]="fields.callbackBaseUrl" [readOnly]="busy()" />
+    <p class="interval-hint">{{ i18n.t('settings.push.interval') }}</p>
+    @if (data.status?.reachable === false) {
+      <p role="status">{{ i18n.t('settings.push.unreachable') }}</p>
+    }
+    @if (data.status?.ownershipConflict) {
+      <p role="status">{{ i18n.t('settings.push.conflict') }}</p>
+    }
+    @if ((data.status?.duplicates ?? 0) > 0) {
+      <label class="duplicate-choice"
+        ><input type="checkbox" [formField]="fields.consolidateDuplicates" />{{ i18n.t('settings.push.duplicates') }}</label
+      >
+    }
+  } @else {
+    <p>{{ i18n.t('settings.push.removeInstanceQuestion') }}</p>
+  }
+  @if (failure()) {
+    <p role="alert" class="error">{{ failure() }}</p>
+  }
+</mat-dialog-content>
+<mat-dialog-actions align="end">
+  <button type="button" mat-button class="cancel-button" [disabled]="busy()" (click)="close()">{{ i18n.t('settings.push.cancel') }}</button>
+  @if (data.mode === 'removeInstance') {
+    <button type="button" mat-stroked-button class="secondary-button" (click)="close('instanceOnly')">
+      {{ i18n.t('settings.push.instanceOnly') }}
+    </button>
+    <button type="button" mat-flat-button class="danger-button" (click)="close('removeAgent')">
+      {{ i18n.t('settings.push.instanceAndAgent') }}
+    </button>
+  } @else {
+    @if (data.status?.hasStoredIdentity || data.status?.agentId) {
+      <button type="button" mat-flat-button class="danger-button" [disabled]="busy()" (click)="save(true)">
+        {{ i18n.t('settings.push.remove') }}
+      </button>
+    }
+    <button
+      type="button"
+      mat-stroked-button
+      class="secondary-button"
+      [disabled]="busy() || fields().invalid() || data.status?.ownershipConflict"
+      (click)="save()"
+    >
+      <span class="button-content"
+        ><span>{{ i18n.t('settings.push.confirm') }}</span
+        ><app-feedback-icon [state]="busy() ? 'loading' : null" variant="inline"
+      /></span>
+    </button>
+  }
+</mat-dialog-actions>

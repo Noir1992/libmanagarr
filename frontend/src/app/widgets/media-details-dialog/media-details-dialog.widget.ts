@@ -10,10 +10,11 @@ import { AppSettingsService } from '../../services/app-settings.service';
 import { TranslationKey } from '../../services/i18n/_i18n-key';
 import { airStatusLabel } from '../../utils/air-status-label.util';
 import { airStatusTone, fileStatusTone } from '../../utils/media-status-tone.util';
+import { DownloadActivityWidget } from '../download-activity/download-activity.widget';
 
 @Component({
   selector: 'app-media-details-dialog',
-  imports: [MatDialogModule, MatIconButton],
+  imports: [MatDialogModule, MatIconButton, DownloadActivityWidget],
   templateUrl: './media-details-dialog.widget.html',
   styleUrl: './media-details-dialog.widget.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

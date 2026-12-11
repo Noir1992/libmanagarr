@@ -3,6 +3,10 @@ import { Component, computed, inject, OnInit, Signal, signal, WritableSignal, Ch
 import { FormArray, NonNullableFormBuilder, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
+import { MatDialog } from '@angular/material/dialog';
+import { firstValueFrom } from 'rxjs';
+import { ArrWebhookApiService } from '../../../services/arr-webhook-api.service';
+import { ArrWebhookDialogComponent, ArrWebhookDialogResult } from './arr-webhook-dialog/arr-webhook-dialog.component';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { ARR_APPLICATION_KINDS, ArrApplicationKind } from '../../../interfaces/general/arr-application-kind';
 import { ArrInstanceFormGroup } from '../../../interfaces/settings/arr-instance-form-group';
@@ -29,6 +33,8 @@ export class SettingsArrInstancesTabWidget extends SettingsUnsavedChangesBase im
   private readonly appSettingsService: AppSettingsService = inject(AppSettingsService);
   private readonly formBuilder: NonNullableFormBuilder = inject(NonNullableFormBuilder);
   private readonly snackBar: MatSnackBar = inject(MatSnackBar);
+  private readonly webhooks = inject(ArrWebhookApiService);
+  private readonly dialogs = inject(MatDialog);
   private instanceKeyCounter: number = 0;
   private static readonly seerrClientKey: string = 'seerr';
 
@@ -159,6 +165,28 @@ export class SettingsArrInstancesTabWidget extends SettingsUnsavedChangesBase im
     this.deletingState.update((current) => ({ ...current, [instanceKey]: true }));
 
     try {
+      let cleanupFailed = false;
+      const status = await this.webhooks.get(kind, instanceId);
+      if (status.hasStoredIdentity || status.agentId || status.ownershipConflict) {
+        const choice = await firstValueFrom(
+          this.dialogs
+            .open<ArrWebhookDialogComponent, unknown, ArrWebhookDialogResult>(ArrWebhookDialogComponent, {
+              width: '480px',
+              maxWidth: '95vw',
+              panelClass: 'libmanagarr-dialog-panel',
+              data: { kind, instanceId, status, mode: 'removeInstance' },
+            })
+            .afterClosed(),
+        );
+        if (!choice) return;
+        if (choice === 'removeAgent') {
+          try {
+            await this.webhooks.remove(kind, instanceId);
+          } catch {
+            cleanupFailed = true;
+          }
+        }
+      }
       if (kind === ARR_APPLICATION_KINDS.SONARR) {
         await this.appSettingsService.deleteSonarrInstance(index);
       } else {
@@ -166,7 +194,8 @@ export class SettingsArrInstancesTabWidget extends SettingsUnsavedChangesBase im
       }
 
       this.syncInstancesFromService();
-      openSuccessToast(this.snackBar, this.i18n.t('settings.deleteSuccess'));
+      if (cleanupFailed) openErrorToast(this.snackBar, this.i18n.t('settings.push.cleanupFailed'));
+      else openSuccessToast(this.snackBar, this.i18n.t('settings.deleteSuccess'));
     } catch (error) {
       const message: string =
         error instanceof Error && error.message.trim().length > 0 ? error.message.trim() : this.i18n.t('settings.deleteError');

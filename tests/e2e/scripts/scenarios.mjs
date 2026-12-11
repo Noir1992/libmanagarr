@@ -35,6 +35,8 @@ export const scenarios = [
   { id: 'E16', services: ['sonarr', 'radarr'], mutates: ['media'], name: 'symlink-decline', suite: 'full' },
   { id: 'E18', services: [], mutates: [], name: 'symlink-live-updates', suite: 'full' },
   { id: 'E17', services: ['sonarr', 'radarr'], mutates: ['media'], name: 'localized-media-titles', suite: 'full' },
+  { id: 'E19', services: ['sonarr', 'radarr'], mutates: ['sonarr', 'radarr'], name: 'arr-push', suite: 'full' },
+  { id: 'E20', services: ['sonarr', 'radarr'], mutates: ['sonarr', 'radarr'], name: 'arr-webhook-restore', suite: 'full' },
 ].map((scenario) => Object.freeze({ ...scenario, spec: `specs/${scenario.name}.spec.ts`, initialState: 'fresh-app-and-verified-seed' }));
 
 export function parseOptions(args) {

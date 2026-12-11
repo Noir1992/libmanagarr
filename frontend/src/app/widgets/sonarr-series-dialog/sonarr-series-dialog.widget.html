@@ -14,6 +14,12 @@
         <img class="series-dialog-poster" [src]="data.posterUrl" alt="" loading="lazy" />
       }
       <dl class="series-dialog-info">
+        @if (data.downloadActivity) {
+          <div class="series-dialog-info-row">
+            <dt class="series-dialog-info-label">{{ i18n.t('downloadStatus.title') }}</dt>
+            <dd class="series-dialog-info-value"><app-download-activity [activity]="data.downloadActivity" /></dd>
+          </div>
+        }
         @for (row of seriesRows(); track row.key) {
           <div class="series-dialog-info-row">
             <dt class="series-dialog-info-label">{{ row.label }}</dt>

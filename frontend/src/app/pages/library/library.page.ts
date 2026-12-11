@@ -1,4 +1,6 @@
 import { MediaTitlesService } from '../../services/media-titles.service';
+import { SymlinkLiveService } from '../../services/symlink-live.service';
+import { DownloadActivityWidget } from '../../widgets/download-activity/download-activity.widget';
 import { SearchClearWidget } from '../../widgets/search-clear/search-clear.widget';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
@@ -66,6 +68,7 @@ import { TableColumnTemplateDirective } from '../../widgets/table-column-templat
   selector: 'app-library-page',
   imports: [
     SearchClearWidget,
+    DownloadActivityWidget,
     MatIconButton,
     MatIconModule,
     MatInput,
@@ -94,6 +97,8 @@ export class LibraryPage implements OnInit, OnDestroy {
   private readonly appSettingsService: AppSettingsService = inject(AppSettingsService);
   private readonly sonarrApi: SonarrApiService = inject(SonarrApiService);
   private readonly radarrApi: RadarrApiService = inject(RadarrApiService);
+  private readonly live = inject(SymlinkLiveService);
+  private unsubscribeLive: (() => void) | null = null;
 
   /* I18n signals */
   protected readonly title: Signal<string> = computed((): string => this.i18n.t('library.title'));
@@ -105,6 +110,7 @@ export class LibraryPage implements OnInit, OnDestroy {
   protected readonly viewGridLabel: Signal<string> = computed((): string => this.i18n.t('view.grid'));
   protected readonly sonarrSeriesColumns: Signal<TableColumnTemplateDefinition[]> = computed(() => [
     { kind: 'series', key: 'title', header: this.i18n.t('sonarr.column.series'), showExpandIcon: true },
+    { kind: 'series', key: 'downloadActivity', header: this.i18n.t('downloadStatus.title'), showExpandIcon: false },
     { kind: 'series', key: 'affectedSeasons', header: this.i18n.t('common.column.season'), showExpandIcon: false },
     { kind: 'series', key: 'affectedEpisodes', header: this.i18n.t('common.column.episode'), showExpandIcon: false },
     { kind: 'series', key: 'status', header: this.i18n.t('filter.airStatus'), showExpandIcon: false },
@@ -124,6 +130,7 @@ export class LibraryPage implements OnInit, OnDestroy {
   ]);
   protected readonly radarrColumns: Signal<TableColumnTemplateDefinition[]> = computed(() => [
     { kind: 'movie', key: 'title', header: this.i18n.t('common.column.movie'), showExpandIcon: false },
+    { kind: 'movie', key: 'downloadActivity', header: this.i18n.t('downloadStatus.title'), showExpandIcon: false },
     { kind: 'movie', key: 'airDateUtc', header: this.i18n.t('common.column.airDate'), showExpandIcon: false },
     { kind: 'movie', key: 'status', header: this.i18n.t('filter.airStatus'), showExpandIcon: false },
     { kind: 'movie', key: 'qualityProfileName', header: this.i18n.t('common.column.profile'), showExpandIcon: false },
@@ -211,6 +218,7 @@ export class LibraryPage implements OnInit, OnDestroy {
         const posterUrl: string | null = `/api/radarr/instances/${table.instanceId}/poster/${movie.id}?w=342`;
         items.push({
           kind: 'movie',
+          downloadActivity: movie.downloadActivity,
           id: movie.id,
           title: movie.title,
           size: movie.size,
@@ -236,6 +244,7 @@ export class LibraryPage implements OnInit, OnDestroy {
         const posterUrl: string | null = `/api/sonarr/instances/${table.instanceId}/poster/${series.id}?w=342`;
         items.push({
           kind: 'series',
+          downloadActivity: series.downloadActivity,
           id: series.id,
           title: series.title,
           size: series.totalSize,
@@ -636,6 +645,7 @@ export class LibraryPage implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.unsubscribeLive?.();
     this.destroyed = true;
     this.cancelFilterValues.next();
     this.cancelFilterValues.complete();
@@ -645,6 +655,10 @@ export class LibraryPage implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
+    this.unsubscribeLive = this.live.subscribeArea('library', async () => {
+      if (this.destroyed || !this.initialLoadComplete()) return;
+      if (await this.loadFilterValues()) this.loadData(true);
+    });
     this.restoreViewMode();
     this.restoreSort();
     void this.initializeSettingsAsync();
@@ -783,6 +797,7 @@ export class LibraryPage implements OnInit, OnDestroy {
     return rows.map((row) => ({
       url: instance ? `${normalizeBaseUrl(instance.baseUrl)}/movie/${row.movieTitleSlug}` : '',
       id: row.movieId,
+      downloadActivity: row.downloadActivity,
       title: row.movieTitle,
       searchTitles: row.searchTitles,
       titleSlug: row.movieTitleSlug,
@@ -829,6 +844,7 @@ export class LibraryPage implements OnInit, OnDestroy {
     return rows.map((row) => ({
       url: instance ? `${normalizeBaseUrl(instance.baseUrl)}/series/${row.seriesTitleSlug}` : '',
       id: row.seriesId,
+      downloadActivity: row.downloadActivity,
       title: row.seriesTitle,
       searchTitles: row.searchTitles,
       titleSlug: row.seriesTitleSlug,

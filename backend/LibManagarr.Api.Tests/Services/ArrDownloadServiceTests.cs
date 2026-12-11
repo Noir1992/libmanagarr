@@ -1,0 +1,272 @@
+using System.Text.Json;
+using LibManagarr.Api.Models;
+using LibManagarr.Api.Services;
+using LibManagarr.Api.Services.Backup;
+using Microsoft.Data.Sqlite;
+
+namespace LibManagarr.Api.Tests.Services;
+
+public sealed class ArrDownloadServiceTests : IDisposable
+{
+    private readonly TestStorageEnvironment environment = new();
+    private readonly FakeTimeProvider clock = new(DateTimeOffset.Parse("2026-12-11T12:00:00Z"));
+    private readonly SettingsStub settings = new();
+    private readonly SymlinkChangeHub changes = new();
+
+    public ArrDownloadServiceTests()
+    {
+        settings.Value.SonarrInstances.Add(new() { Id = "instance", Name = "Sonarr" });
+        settings.Value.RadarrInstances.Add(new() { Id = "instance", Name = "Radarr" });
+        Snapshot(false, 1);
+    }
+
+    private ArrDownloadService Service() => new(new SqliteDownloadStore(new(environment, null), new(clock)), settings, changes, clock);
+
+    [Fact]
+    public async Task BackupCapturesObservationsAndWriterWaitsUntilCaptureCompletes()
+    {
+        StoragePaths paths = new(environment, null);
+        BackupOperationCoordinator coordinator = new(clock);
+        SqliteDownloadStore store = new(paths, coordinator);
+        await store.UpdateAsync(ArrApplicationKind.Radarr, "instance", rows =>
+        {
+            rows.Add(new() { Key = "one", MediaId = 1, ObservedAt = clock.GetUtcNow(), State = "loading" });
+            return true;
+        }, clock.GetUtcNow(), default);
+        using IOperationLease pause = await coordinator.PauseWritersAsync(TimeSpan.FromSeconds(5), false, default);
+        Task<bool> waiting = store.UpdateAsync(ArrApplicationKind.Radarr, "instance", rows =>
+        { rows[0].State = "completed"; return true; }, clock.GetUtcNow(), default);
+        Assert.False(waiting.IsCompleted);
+        StoragePaths restored = new(environment, Path.Combine(environment.ContentRootPath, "restored"));
+        Directory.CreateDirectory(restored.ConfigDirectory);
+        using (SqliteConnection source = new(new SqliteConnectionStringBuilder { DataSource = paths.DatabasePath }.ToString()))
+        using (SqliteConnection target = new(new SqliteConnectionStringBuilder { DataSource = restored.DatabasePath }.ToString()))
+        {
+            source.Open(); target.Open(); source.BackupDatabase(target);
+        }
+        pause.Dispose();
+        await waiting;
+        SqliteDownloadStore reloaded = new(restored, coordinator);
+        Assert.Equal("loading", await reloaded.UpdateAsync(ArrApplicationKind.Radarr, "instance", rows => Assert.Single(rows).State,
+            clock.GetUtcNow(), default));
+        Assert.Equal("completed", await store.UpdateAsync(ArrApplicationKind.Radarr, "instance", rows => Assert.Single(rows).State,
+            clock.GetUtcNow(), default));
+    }
+
+    [Theory]
+    [InlineData(ArrApplicationKind.Sonarr)]
+    [InlineData(ArrApplicationKind.Radarr)]
+    public async Task CorrelatedActivitySurvivesReopeningAndDuplicateOrLateGrabsDoNotReopenCompletion(ArrApplicationKind kind)
+    {
+        await Send(kind, "Grab", "job");
+        Assert.Equal("loading", (await Status(kind))!.State);
+        await Send(kind, "Download", "job", 2);
+        DownloadActivity completed = (await Status(kind))!;
+        Assert.Equal("completed", completed.State);
+        Assert.True(completed.Correlated);
+        clock.Advance(TimeSpan.FromHours(2));
+        await Send(kind, "Grab", "job");
+        await Send(kind, "Download", "job", 2);
+        Assert.Equal(completed, await Status(kind));
+    }
+
+    [Fact]
+    public async Task ExistingFileNeverClosesUpgradeAndOnlyFreshChangedFileCanReconcileIt()
+    {
+        Snapshot(true, 1);
+        await Send(ArrApplicationKind.Radarr, "Grab", null);
+        Snapshot(true, 1);
+        Assert.Equal("loading", (await Status(ArrApplicationKind.Radarr))!.State);
+        clock.Advance(TimeSpan.FromMinutes(1));
+        Snapshot(true, 2);
+        Assert.Equal("upgraded", (await Status(ArrApplicationKind.Radarr))!.State);
+    }
+
+    [Fact]
+    public async Task StaleSnapshotDoesNotCloseGrabEvenWhenItsFileDiffers()
+    {
+        await Send(ArrApplicationKind.Radarr, "Grab", "a");
+        settings.Value.RadarrSnapshots[0] = new() { InstanceId = "instance", SyncedAt = clock.GetUtcNow().AddHours(-1),
+            Movies = [new() { MovieId = 1, HasFile = true, File = new() { Id = 20 } }] };
+        Assert.Equal("loading", (await Status(ArrApplicationKind.Radarr))!.State);
+    }
+
+    [Fact]
+    public async Task ParallelEpisodeAndDownloadAttemptsRemainActiveAfterOneCompletion()
+    {
+        await Send(ArrApplicationKind.Sonarr, "Grab", "pack", episodes: [10, 11]);
+        await Send(ArrApplicationKind.Sonarr, "Download", "pack", 1, episodes: [10]);
+        Assert.Equal("loading", (await Status(ArrApplicationKind.Sonarr))!.State);
+        await Send(ArrApplicationKind.Sonarr, "Download", "pack", 2, episodes: [11]);
+        Assert.Equal("completed", (await Status(ArrApplicationKind.Sonarr))!.State);
+        await Send(ArrApplicationKind.Sonarr, "Grab", "new");
+        await Send(ArrApplicationKind.Sonarr, "Download", "pack", 3, episodes: [10]);
+        Assert.Equal("loading", (await Status(ArrApplicationKind.Sonarr))!.State);
+    }
+
+    [Fact]
+    public async Task LateOlderImportCannotCloseAnotherAttemptThroughSnapshotReconciliation()
+    {
+        await Send(ArrApplicationKind.Radarr, "Grab", "old");
+        await Send(ArrApplicationKind.Radarr, "Grab", "new");
+        await Send(ArrApplicationKind.Radarr, "Download", "old", 5);
+        clock.Advance(TimeSpan.FromMinutes(1));
+        Snapshot(true, 5);
+        Assert.Equal("loading", (await Status(ArrApplicationKind.Radarr))!.State);
+    }
+
+    [Fact]
+    public async Task UncorrelatedCompletionDoesNotGuessWhichGrabToCloseButFreshSnapshotCanProveAFileChange()
+    {
+        await Send(ArrApplicationKind.Radarr, "Grab", null);
+        await Send(ArrApplicationKind.Radarr, "Download", null, 2);
+        Assert.Equal("loading", (await Status(ArrApplicationKind.Radarr))!.State);
+        clock.Advance(TimeSpan.FromSeconds(1));
+        Snapshot(true, 2);
+        Assert.Equal("completed", (await Status(ArrApplicationKind.Radarr))!.State);
+        Assert.False((await Status(ArrApplicationKind.Radarr))!.Correlated);
+    }
+
+    [Fact]
+    public async Task UnknownMediaAreHiddenAndPendingActivityBecomesUnknownAfter24HoursWithoutRefreshByDuplicates()
+    {
+        await Send(ArrApplicationKind.Radarr, "Grab", "job");
+        clock.Advance(TimeSpan.FromHours(24));
+        await Send(ArrApplicationKind.Radarr, "Grab", "job");
+        Assert.Equal("stale", (await Status(ArrApplicationKind.Radarr))!.State);
+        settings.Value.RadarrSnapshots.Clear();
+        Assert.Null(await Status(ArrApplicationKind.Radarr));
+        clock.Advance(TimeSpan.FromDays(31));
+        Snapshot(false, 1);
+        Assert.Null(await Status(ArrApplicationKind.Radarr));
+    }
+
+    [Fact]
+    public async Task ImportCompleteDoesNotDowngradeAnUpgradeAndOldFileDeletionDoesNotCancelReplacement()
+    {
+        await Send(ArrApplicationKind.Sonarr, "Download", "old", 1);
+        await Send(ArrApplicationKind.Sonarr, "Grab", "replacement");
+        await Send(ArrApplicationKind.Sonarr, "EpisodeFileDelete", null, 1);
+        Assert.Equal("loading", (await Status(ArrApplicationKind.Sonarr))!.State);
+        await Send(ArrApplicationKind.Sonarr, "Download", "replacement", 2, true);
+        clock.Advance(TimeSpan.FromSeconds(1));
+        await Send(ArrApplicationKind.Sonarr, "Download", "replacement", 2);
+        Assert.Equal("upgraded", (await Status(ArrApplicationKind.Sonarr))!.State);
+    }
+
+    [Fact]
+    public async Task UncorrelatedImportCompleteDoesNotDowngradeAnUpgradeForTheSameFile()
+    {
+        await Send(ArrApplicationKind.Sonarr, "Download", null, 2, true);
+        clock.Advance(TimeSpan.FromSeconds(1));
+        await Send(ArrApplicationKind.Sonarr, "Download", null, 2);
+        Assert.Equal("upgraded", (await Status(ArrApplicationKind.Sonarr))!.State);
+    }
+
+    [Fact]
+    public async Task DeletingImportedFileHidesItsObservationAndRedeliveryDoesNotResurrectIt()
+    {
+        await Send(ArrApplicationKind.Radarr, "Download", "job", 2);
+        await Send(ArrApplicationKind.Radarr, "MovieFileDelete", null, 2);
+        Assert.Null(await Status(ArrApplicationKind.Radarr));
+        await Send(ArrApplicationKind.Radarr, "Download", "job", 2);
+        Assert.Null(await Status(ArrApplicationKind.Radarr));
+    }
+
+    [Fact]
+    public async Task InstancesAndKindsAreIsolatedAndRemovedInstanceDataCanBeCleared()
+    {
+        await Send(ArrApplicationKind.Radarr, "Grab", "job");
+        Assert.Null(await Status(ArrApplicationKind.Sonarr));
+        settings.Value.RadarrInstances.Add(new() { Id = "other" });
+        Assert.Empty(await Service().GetAsync(ArrApplicationKind.Radarr, "other", settings.Value, default));
+        await Service().ClearAsync(ArrApplicationKind.Radarr, "instance", default);
+        Assert.Null(await Status(ArrApplicationKind.Radarr));
+    }
+
+    [Fact]
+    public async Task ObservationsPublishImmediatelyWithoutWaitingForSnapshotSyncAndDuplicatesStayQuiet()
+    {
+        using var subscription = changes.Subscribe();
+        Assert.True(subscription.Reader.TryRead(out _));
+        await Send(ArrApplicationKind.Radarr, "Grab", "job");
+        Assert.True(subscription.Reader.TryRead(out var change));
+        Assert.Equal(["library"], change.Areas);
+        await Send(ArrApplicationKind.Radarr, "Grab", "job");
+        Assert.False(subscription.Reader.TryRead(out _));
+    }
+
+    [Fact]
+    public async Task ChangedFileWithSeveralPendingAttemptsCannotProveWhichOneCompleted()
+    {
+        await Send(ArrApplicationKind.Radarr, "Grab", "first");
+        clock.Advance(TimeSpan.FromSeconds(1));
+        await Send(ArrApplicationKind.Radarr, "Grab", "second");
+        clock.Advance(TimeSpan.FromSeconds(1));
+        Snapshot(true, 3);
+        Assert.Equal("loading", (await Status(ArrApplicationKind.Radarr))!.State);
+    }
+
+    [Fact]
+    public async Task LateCompletionOfOldAttemptDoesNotReplaceNewerCompletedAttempt()
+    {
+        await Send(ArrApplicationKind.Radarr, "Grab", "first");
+        clock.Advance(TimeSpan.FromSeconds(1));
+        await Send(ArrApplicationKind.Radarr, "Grab", "second");
+        await Send(ArrApplicationKind.Radarr, "Download", "second", 3, true);
+        clock.Advance(TimeSpan.FromSeconds(1));
+        await Send(ArrApplicationKind.Radarr, "Download", "first", 2, false);
+        Assert.Equal("upgraded", (await Status(ArrApplicationKind.Radarr))!.State);
+    }
+
+    [Fact]
+    public async Task LateGrabCannotUndoManualInterventionForTheSameDownload()
+    {
+        await Send(ArrApplicationKind.Radarr, "ManualInteractionRequired", "job");
+        await Send(ArrApplicationKind.Radarr, "Grab", "job");
+        Assert.Equal("manualIntervention", (await Status(ArrApplicationKind.Radarr))!.State);
+    }
+
+    [Fact]
+    public async Task ConcurrentIndependentDownloadsAreNotLost()
+    {
+        await Task.WhenAll(Enumerable.Range(1, 12).Select(index => Send(ArrApplicationKind.Sonarr, "Grab", "job" + index)));
+        await Task.WhenAll(Enumerable.Range(1, 11).Select(index => Send(ArrApplicationKind.Sonarr, "Download", "job" + index, index)));
+        Assert.Equal("loading", (await Status(ArrApplicationKind.Sonarr))!.State);
+    }
+
+    private async Task<DownloadActivity?> Status(ArrApplicationKind kind) =>
+        (await Service().GetAsync(kind, "instance", settings.Value, default)).GetValueOrDefault(1);
+
+    private async Task Send(ArrApplicationKind kind, string type, string? job, int? file = null, bool? upgrade = null, int[]? episodes = null)
+    {
+        bool sonarr = kind == ArrApplicationKind.Sonarr;
+        Dictionary<string, object?> body = new()
+        {
+            ["eventType"] = type, [sonarr ? "series" : "movie"] = new { id = 1 }, ["downloadId"] = job,
+            ["episodes"] = (episodes ?? [10]).Select(id => new { id }).ToArray(), ["isUpgrade"] = upgrade
+        };
+        if (file.HasValue) body[sonarr ? "episodeFile" : "movieFile"] = new { id = file.Value };
+        using JsonDocument document = JsonDocument.Parse(JsonSerializer.Serialize(body));
+        await Service().ObserveAsync(kind, "instance", document.RootElement, default);
+    }
+
+    private void Snapshot(bool hasFile, int fileId)
+    {
+        settings.Value.RadarrSnapshots = [new() { InstanceId = "instance", SyncedAt = clock.GetUtcNow(),
+            Movies = [new() { MovieId = 1, HasFile = hasFile, File = new() { Id = fileId } }] }];
+        settings.Value.SonarrSnapshots = [new() { InstanceId = "instance", SyncedAt = clock.GetUtcNow(),
+            Series = [new() { SeriesId = 1, Seasons = [new() { SeasonNumber = 1,
+                Episodes = [new() { EpisodeId = 10, HasFile = hasFile, File = new() { Id = fileId } },
+                    new() { EpisodeId = 11, HasFile = false }] }] }] }];
+    }
+
+    public void Dispose() { SqliteConnection.ClearAllPools(); environment.Dispose(); }
+
+    private sealed class SettingsStub : ISettingsService
+    {
+        public AppSettings Value { get; set; } = new();
+        public Task<AppSettings> GetAsync(CancellationToken cancellationToken) => Task.FromResult(Value);
+        public Task<AppSettings> SaveAsync(AppSettings value, CancellationToken cancellationToken) { Value = value; return Task.FromResult(value); }
+    }
+}

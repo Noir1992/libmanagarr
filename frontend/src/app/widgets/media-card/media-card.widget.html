@@ -33,6 +33,9 @@
   }
 
   <div class="media-card-details">
+    @if (item().downloadActivity) {
+      <app-download-activity [activity]="item().downloadActivity" />
+    }
     @for (row of item().detailRows; track row.label) {
       <div class="media-card-detail-row">
         <span class="media-card-detail-row-label" [title]="row.label">{{ row.label }}</span>

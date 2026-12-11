@@ -4,10 +4,11 @@ import { MediaGridItem } from '../../interfaces/general/media-grid-item';
 import { hashColor } from '../../utils/base-utils';
 import { MediaDetailsDialogWidget } from '../media-details-dialog/media-details-dialog.widget';
 import { SonarrSeriesDialogWidget } from '../sonarr-series-dialog/sonarr-series-dialog.widget';
+import { DownloadActivityWidget } from '../download-activity/download-activity.widget';
 
 @Component({
   selector: 'app-media-card',
-  imports: [],
+  imports: [DownloadActivityWidget],
   templateUrl: './media-card.widget.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './media-card.widget.scss',

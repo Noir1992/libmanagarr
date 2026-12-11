@@ -18,6 +18,11 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { Subscription } from 'rxjs';
+import { firstValueFrom } from 'rxjs';
+import { MatDialog } from '@angular/material/dialog';
+import { ArrWebhookApiService } from '../../../../services/arr-webhook-api.service';
+import { ArrWebhookStatus } from '../../../../interfaces/settings/arr-webhook-status';
+import { ArrWebhookDialogComponent, ArrWebhookDialogResult } from '../arr-webhook-dialog/arr-webhook-dialog.component';
 import { ARR_APPLICATION_KINDS, ArrApplicationKind } from '../../../../interfaces/general/arr-application-kind';
 import { FeedbackState } from '../../../../interfaces/general/feedback-state';
 import { ArrInstanceFormGroup } from '../../../../interfaces/settings/arr-instance-form-group';
@@ -44,6 +49,22 @@ import {
 export class SettingsArrInstanceCardWidget implements OnInit, OnDestroy {
   private readonly i18n: AppI18nService = inject(AppI18nService);
   private readonly appSettingsService: AppSettingsService = inject(AppSettingsService);
+  private readonly webhooks = inject(ArrWebhookApiService);
+  private readonly dialogs = inject(MatDialog);
+  protected readonly webhookStatus = signal<ArrWebhookStatus | null>(null);
+  protected readonly webhookBusy = signal(false);
+  protected readonly webhookFailed = signal(false);
+  protected readonly webhookLabel = computed(() => {
+    if (this.webhookStatus()?.configured) return this.i18n.t('settings.push.configured');
+    if (
+      this.webhookFailed() ||
+      this.webhookStatus()?.reachable === false ||
+      this.webhookStatus()?.hasStoredIdentity ||
+      this.webhookStatus()?.ownershipConflict
+    )
+      return this.i18n.t('settings.push.check');
+    return this.i18n.t('settings.push.setup');
+  });
   private readonly initialInstanceFingerprintState: WritableSignal<string> = signal<string>('');
   private readonly subscriptions: Subscription = new Subscription();
   private readonly feedbackTimeouts: Partial<Record<'connection' | 'name' | 'sync', ReturnType<typeof setTimeout>>> = {};
@@ -99,6 +120,7 @@ export class SettingsArrInstanceCardWidget implements OnInit, OnDestroy {
   protected readonly syncFeedbackMessageState: WritableSignal<string | null> = signal<string | null>(null);
 
   ngOnInit(): void {
+    void this.loadWebhookStatus();
     const instanceGroup: ArrInstanceFormGroup = this.instanceGroup();
     this.initialInstanceFingerprintState.set(buildInstanceFingerprint(instanceGroup.getRawValue()));
 
@@ -118,6 +140,51 @@ export class SettingsArrInstanceCardWidget implements OnInit, OnDestroy {
 
   protected toggleApiKeyVisibility(): void {
     this.isApiKeyVisibleState.update((current) => !current);
+  }
+
+  protected canManageWebhook(): boolean {
+    return (
+      this.getSavedInstanceFromSettings() !== undefined &&
+      !this.webhookBusy() &&
+      !this.isDeletingState() &&
+      !this.isTestingState() &&
+      !this.isSyncingThisInstance() &&
+      !this.isNameSavingState() &&
+      buildInstanceFingerprint(this.instanceGroup().getRawValue()) === this.initialInstanceFingerprintState()
+    );
+  }
+
+  protected async openWebhookDialogAsync(): Promise<void> {
+    if (!this.canManageWebhook()) return;
+    const result = await firstValueFrom(
+      this.dialogs
+        .open<ArrWebhookDialogComponent, unknown, ArrWebhookDialogResult>(ArrWebhookDialogComponent, {
+          width: '480px',
+          maxWidth: '95vw',
+          panelClass: 'libmanagarr-dialog-panel',
+          data: {
+            kind: this.instanceKind(),
+            instanceId: this.instanceGroup().controls.id.getRawValue(),
+            status: this.webhookStatus(),
+            mode: 'configure',
+          },
+        })
+        .afterClosed(),
+    );
+    if (result) await this.loadWebhookStatus();
+  }
+
+  private async loadWebhookStatus(): Promise<void> {
+    if (this.getSavedInstanceFromSettings() === undefined) return;
+    this.webhookBusy.set(true);
+    try {
+      this.webhookStatus.set(await this.webhooks.get(this.instanceKind(), this.instanceGroup().controls.id.getRawValue()));
+      this.webhookFailed.set(false);
+    } catch {
+      this.webhookFailed.set(true);
+    } finally {
+      this.webhookBusy.set(false);
+    }
   }
 
   protected canSync(): boolean {
@@ -301,6 +368,7 @@ export class SettingsArrInstanceCardWidget implements OnInit, OnDestroy {
       }
 
       this.syncInstanceGroupFromSavedSettings();
+      void this.loadWebhookStatus();
     } catch (error) {
       if (error instanceof ValidationProblemError) {
         applyValidationProblemErrors(instanceGroup, error.fieldErrors);

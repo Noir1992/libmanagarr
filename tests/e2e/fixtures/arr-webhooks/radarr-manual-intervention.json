@@ -1,0 +1,53 @@
+{
+  "movie": {
+    "id": 2,
+    "title": "My Neighbor Totoro",
+    "year": 1988,
+    "releaseDate": "1995-03-08",
+    "folderPath": "/media/movies/My Neighbor Totoro (1988)",
+    "tmdbId": 8392,
+    "imdbId": "tt0096283",
+    "overview": "Two sisters move to the country with their father in order to be closer to their hospitalized mother, and discover the surrounding trees are inhabited by Totoros, magical spirits of the forest. When the youngest runs away from home, the older sister seeks help from the spirits to find her.",
+    "genres": ["Fantasy", "Animation", "Family"],
+    "images": [
+      {
+        "coverType": "poster",
+        "url": "/MediaCover/2/poster.jpg?h=5dd24b48dfac59220eda",
+        "remoteUrl": "https://image.tmdb.org/t/p/original/rtGDOeG9LzoerkDGZF9dnVeLppL.jpg"
+      },
+      {
+        "coverType": "fanart",
+        "url": "/MediaCover/2/fanart.jpg?h=81c97c4c23e8d4eb4b34",
+        "remoteUrl": "https://image.tmdb.org/t/p/original/zkThiZAaAie8Lw7RAc5yPTOewBV.jpg"
+      }
+    ],
+    "tags": [],
+    "originalLanguage": { "id": 8, "name": "Japanese" }
+  },
+  "downloadInfo": {
+    "quality": "Bluray-1080p",
+    "qualityVersion": 1,
+    "title": "My.Neighbor.Totoro.1988.1080p.BluRay.x264-TRACKED",
+    "size": 2000000
+  },
+  "downloadClient": "Tracked protocol client",
+  "downloadClientType": "qBittorrent",
+  "downloadId": "B111111111111111111111111111111111111111",
+  "downloadStatus": "Warning",
+  "downloadStatusMessages": [
+    { "title": "One or more movies expected in this release were not imported or missing", "messages": [] },
+    {
+      "title": "My.Neighbor.Totoro.1988.720p.HDTV.x264-SECOND.mkv",
+      "messages": ["Not an upgrade for existing movie file. Existing quality: WEBDL-1080p. New Quality HDTV-1080p."]
+    },
+    {
+      "title": "My.Neighbor.Totoro.1988.720p.HDTV.x264-TRACKED.mkv",
+      "messages": ["Not an upgrade for existing movie file. Existing quality: WEBDL-1080p. New Quality HDTV-1080p."]
+    }
+  ],
+  "customFormatInfo": { "customFormats": [], "customFormatScore": 0 },
+  "release": { "releaseTitle": "My.Neighbor.Totoro.1988.1080p.BluRay.x264-TRACKED", "size": 2000000000, "indexerFlags": [] },
+  "eventType": "ManualInteractionRequired",
+  "instanceName": "Radarr",
+  "applicationUrl": ""
+}

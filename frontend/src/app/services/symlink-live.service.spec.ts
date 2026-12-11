@@ -49,6 +49,48 @@ describe('SymlinkLiveService', () => {
     vi.useRealTimers();
   });
 
+  it('dispatches library changes to its subscriber without touching symlink reads', async () => {
+    const refresh = vi.fn();
+    live.start();
+    live.activatePage();
+    const unsubscribe = live.subscribeArea('library', refresh);
+    Stream.instances[0].send([], 0);
+    await advance(150);
+    symlinks.refreshAreas.mockClear();
+    symlinks.refreshCount.mockClear();
+    symlinks.invalidateReads.mockClear();
+    refresh.mockClear();
+    Stream.instances[0].send(['library']);
+    await advance(150);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(symlinks.invalidateReads).not.toHaveBeenCalled();
+    expect(symlinks.refreshAreas).not.toHaveBeenCalled();
+    expect(symlinks.refreshCount).not.toHaveBeenCalled();
+    unsubscribe();
+    Stream.instances[0].send(['library'], 2);
+    await advance(150);
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('defers library reads while hidden and refreshes on visibility and reconnect', async () => {
+    const refresh = vi.fn();
+    live.start();
+    live.subscribeArea('library', refresh);
+    await advance(150);
+    refresh.mockClear();
+    hidden = true;
+    Stream.instances[0].send(['library']);
+    await advance(1000);
+    expect(refresh).not.toHaveBeenCalled();
+    hidden = false;
+    document.dispatchEvent(new Event('visibilitychange'));
+    await advance(150);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    Stream.instances[0].onopen?.();
+    await advance(150);
+    expect(refresh).toHaveBeenCalledTimes(2);
+  });
+
   it('opens one stream, reads only the count outside the page and closes at logout', async () => {
     live.start();
     live.start();

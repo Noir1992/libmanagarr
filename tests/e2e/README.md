@@ -4,6 +4,87 @@ The suite tests the combined LibManagarr image with Chromium against real Sonarr
 Radarr and Seerr containers. Productive configurations, host media
 directories, indexers and downloaders are never used.
 
+## Local ARR webhook and download tests
+
+Run the following commands **from the repository root**. They work in PowerShell
+and on Linux. Requirements: Node.js 22 or newer, npm 11, the .NET 10 SDK, and a
+running Docker engine with Linux containers and Docker Compose v2.
+
+For a fresh checkout, prepare the build/test tools once:
+
+```text
+npm --prefix frontend ci
+npm --prefix tests/e2e ci
+dotnet restore backend/LibManagarr.Api/LibManagarr.Api.csproj
+node frontend/node_modules/playwright/cli.js install chromium
+```
+
+This setup may download npm/NuGet packages and the Chromium test browser. It does
+not download media. The local browser helper uses the frontend's installed
+Chromium executable and the E2E package's Playwright test runner.
+
+Check prerequisites, then start the combined local test run:
+
+```text
+npm --prefix tests/e2e run test:arr:check
+npm --prefix tests/e2e run test:arr
+```
+
+The check verifies the SDK, restored backend dependencies, Angular/Playwright
+tools, Chromium, baseline checksums, Docker/Compose and cached Docker images.
+It does not start containers or tests. Missing prerequisites are reported with
+their setup commands. In particular, if an image is missing, it prints the exact
+`docker pull …` command to fetch that image deliberately once. Required cached
+images are `mcr.microsoft.com/dotnet/sdk:10.0`, `node:22`, and the Sonarr/Radarr
+image digests in `versions.json`. Seerr is not needed for these local ARR tests.
+
+The combined command runs the extended ARR probe first, then the three browser
+scenarios E19, E20 and E12. It stops on the first failure and returns a nonzero
+exit code. Use these commands for individual runs:
+
+| Command from the repository root                       | Runs                                                                                                                              |
+| ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
+| `npm --prefix tests/e2e run test:arr:probe`            | Extended 40-check ARR probe: tracked ids, 37-episode season pack, intervention, automatic imports, refused callbacks and timeouts |
+| `npm --prefix tests/e2e run test:arr:browser`          | Browser webhook/live-library checks (E19), webhook/download-state restore (E20), existing backup/restore test (E12)               |
+| `npm --prefix tests/e2e run test:arr:browser -- E19`   | Only the webhook/live-library browser scenario                                                                                    |
+| `npm --prefix tests/e2e run test:arr:browser -- E20`   | Only the webhook/download-state restore browser scenario                                                                          |
+| `npm --prefix tests/e2e run test:arr:check -- --probe` | Check only the probe's requirements; frontend/browser tools are not required                                                      |
+
+From inside `tests/e2e`, omit `--prefix tests/e2e`, for example `npm run test:arr`.
+`npm run test:arr -- --help` prints a short command reference.
+
+The probe builds the current backend; the browser helper builds the current
+frontend and backend. Both publish without a NuGet restore and start containers
+with `--pull never`. Normal test runs neither install tools nor pull images.
+Allow several minutes: both ARR timeout cases intentionally wait about 100
+seconds in parallel, plus a bounded retry observation and container startup.
+
+**No Internet media downloads:** all video data comes from the checksum-verified
+synthetic seed. The qBittorrent Web API is simulated locally; real ARR services
+perform the tracking, import and webhook delivery. There are no torrent peers,
+external trackers or productive download clients. LibManagarr and ARR stay on
+the internal Docker network. Only a browser-access sidecar exposes dynamically
+chosen loopback ports for the host browser.
+
+Each run owns disposable Docker volumes and removes its containers, volumes and
+networks, including on test failure. It does not update the persistent local
+preview or use its account/configuration. Reports are kept under:
+
+- `tests/e2e/artifacts/lm-arr-probe-…/`: `report.json`, normalized delivery/check
+  evidence, `orchestrator.log`, `publish.log`, and `failure.txt` on failure.
+- `tests/e2e/artifacts/lm-arr-browser-…/`: `results.json`, `services.log`, and a
+  directory per scenario containing `browser.log`, `junit.xml`, the HTML report,
+  and failure screenshots/traces. On failure, later scenarios have not run.
+
+For example, open a saved browser report from the repository root with:
+
+```text
+node tests/e2e/node_modules/@playwright/test/cli.js show-report tests/e2e/artifacts/<run>/<scenario>/report
+```
+
+The browser scenarios are also part of the CI/release E2E catalog. The extended
+40-check probe is a local verification command; it is not added to the pipeline.
+
 ## Running locally (Windows and Linux)
 
 Requirements: Node.js 22 or newer, npm, Docker with Linux containers and Compose
@@ -64,7 +145,7 @@ the catalog order. Adding a writing case requires declaring its mutated resource
 The LibManagarr sync schedule is disabled by default. Preparation may use regular
 APIs; the user flow under test always happens in the browser.
 
-`npm run e2e` runs all 21 scenarios by default, exactly like the CI.
+`npm run e2e` runs all 24 scenarios by default, exactly like the CI.
 `--scenario E12` or `--scenario backup-restore` selects exactly one case locally,
 with the same fresh application state and verified service baseline. Unknown options, an empty selection, duplicate catalog
 entries and missing specs fail before anything is built. The binding catalog lives
@@ -83,14 +164,17 @@ Publishing on CI or release remains dependent on the entire E2E job succeeding.
 | E11–E12 | Encrypted backup download/verify/discard, restore with a host restart                             | core  |
 | E13–E14 | Month/agenda calendar with a fixed date, codec counts/percentages/filters                         | full  |
 | E15–E16 | Confirm a symlink offer with a real Linux symlink in the volume, a declined pair stays declined   | full  |
+| E17–E18 | Localized cached titles and symlink live updates across browser clients                           | full  |
+| E19–E20 | Webhook setup/live download status/failure handling and encrypted webhook/download-state restore  | full  |
 
 `full` contains every `core` case and is binding on PR, main and release. The 13
 cases of `--suite core` are purely an optional local selection; the CI offers no
 shortened suite. Every writing case has its own spec and declares the upstream state it modifies. Two
 account sessions are independent browser contexts. TOTP uses the exactly pinned
 OTPAuth library and real 30-second time steps; only the calendar fixes the
-browser's display time. Deleting an Arr instance has no confirmation dialog in the
-current product. When Seerr fails to load, the retry reloads the page.
+browser's display time. Deleting an Arr instance with stored webhook identity asks
+whether to remove the connection in ARR as well. Instances without a webhook are
+removed immediately. When Seerr fails to load, the retry reloads the page.
 
 The entire suite uses an internal Docker network without an external route.
 `bootstrap/verify.mjs` checks the service states, the file assignments, one open

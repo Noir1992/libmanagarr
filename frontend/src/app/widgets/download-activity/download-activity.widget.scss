@@ -1,0 +1,13 @@
+.download-activity {
+  display: inline-block;
+  font-size: 0.875rem;
+  color: var(--theme-muted);
+
+  &[data-state='loading'] {
+    color: var(--theme-download-active);
+  }
+
+  &[data-state='manualIntervention'] {
+    color: var(--theme-download-intervention);
+  }
+}

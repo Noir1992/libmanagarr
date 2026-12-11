@@ -12,10 +12,11 @@ import { TranslationKey } from '../../services/i18n/_i18n-key';
 import { airStatusLabel } from '../../utils/air-status-label.util';
 import { airStatusTone, libraryStatusTone } from '../../utils/media-status-tone.util';
 import { specialsLast } from '../../utils/media-detail-utils';
+import { DownloadActivityWidget } from '../download-activity/download-activity.widget';
 
 @Component({
   selector: 'app-sonarr-series-dialog',
-  imports: [DatePipe, MatDialogModule, MatIconButton],
+  imports: [DatePipe, MatDialogModule, MatIconButton, DownloadActivityWidget],
   templateUrl: './sonarr-series-dialog.widget.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './sonarr-series-dialog.widget.scss',

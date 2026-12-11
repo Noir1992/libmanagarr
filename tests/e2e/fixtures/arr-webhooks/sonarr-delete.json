@@ -1,0 +1,43 @@
+{
+  "series": {
+    "id": 1,
+    "title": "Kabaneri of the Iron Fortress",
+    "titleSlug": "kabaneri-of-the-iron-fortress",
+    "path": "/media/serien/Kabaneri of the Iron Fortress",
+    "tvdbId": 305082,
+    "tvMazeId": 13688,
+    "tmdbId": 65945,
+    "imdbId": "tt5556656",
+    "type": "standard",
+    "year": 2016,
+    "genres": ["Action", "Adventure", "Animation", "Anime", "Drama", "Fantasy", "Horror"],
+    "images": [
+      {
+        "coverType": "banner",
+        "url": "/MediaCover/1/banner.jpg?lastWrite=639295650870000000",
+        "remoteUrl": "https://artworks.thetvdb.com/banners/series/305082/banners/62006011.jpg"
+      },
+      {
+        "coverType": "poster",
+        "url": "/MediaCover/1/poster.jpg?lastWrite=639295650870000000",
+        "remoteUrl": "https://artworks.thetvdb.com/banners/v4/series/305082/posters/6092f88a424d8.jpg"
+      },
+      {
+        "coverType": "fanart",
+        "url": "/MediaCover/1/fanart.jpg?lastWrite=639295650870000000",
+        "remoteUrl": "https://artworks.thetvdb.com/banners/fanart/original/305082-1.jpg"
+      },
+      {
+        "coverType": "clearlogo",
+        "url": "/MediaCover/1/clearlogo.png?lastWrite=639295650870000000",
+        "remoteUrl": "https://artworks.thetvdb.com/banners/v4/series/305082/clearlogo/611c8c190f511.png"
+      }
+    ],
+    "tags": [],
+    "originalLanguage": { "id": 8, "name": "Japanese" }
+  },
+  "deletedFiles": false,
+  "eventType": "SeriesDelete",
+  "instanceName": "Sonarr",
+  "applicationUrl": ""
+}

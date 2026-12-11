@@ -11,6 +11,12 @@
     </div>
   }
   <dl class="detail-list">
+    @if (data.downloadActivity) {
+      <div class="detail-row">
+        <dt>{{ i18n.t('downloadStatus.title') }}</dt>
+        <dd><app-download-activity [activity]="data.downloadActivity" /></dd>
+      </div>
+    }
     @for (row of rows(); track row.label) {
       <div class="detail-row">
         <dt>{{ row.label }}</dt>

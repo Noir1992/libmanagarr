@@ -8,6 +8,7 @@ import { signal, WritableSignal } from '@angular/core';
 import { AppI18nService } from '../../../../services/app-i18n.service';
 import { AppSettingsService, ValidationProblemError } from '../../../../services/app-settings.service';
 import { SettingsArrInstanceCardWidget } from './settings-arr-instance-card.widget';
+import { ArrWebhookApiService } from '../../../../services/arr-webhook-api.service';
 
 describe('ArrInstanceCardWidget', () => {
   let fixture: ComponentFixture<SettingsArrInstanceCardWidget>;
@@ -113,6 +114,10 @@ describe('ArrInstanceCardWidget', () => {
     await TestBed.configureTestingModule({
       imports: [ReactiveFormsModule, SettingsArrInstanceCardWidget],
       providers: [
+        {
+          provide: ArrWebhookApiService,
+          useValue: { get: vi.fn().mockResolvedValue({ configured: false, reachable: true, hasStoredIdentity: false, agentId: null }) },
+        },
         { provide: AppSettingsService, useValue: appSettingsServiceStub },
         {
           provide: AppI18nService,
@@ -180,7 +185,7 @@ describe('ArrInstanceCardWidget', () => {
     visibilityButton.click();
     actionButtons[0].click();
     actionButtons[1].click();
-    actionButtons[2].click();
+    (fixture.nativeElement.querySelector('.instance-actions .danger-button') as HTMLButtonElement).click();
 
     expect(fixture.componentInstance.removeInstance.emit).toHaveBeenCalled();
     expect((fixture.componentInstance as unknown as Record<string, MockInstance>)['testConnectionAsync']).toHaveBeenCalled();
@@ -287,15 +292,15 @@ describe('ArrInstanceCardWidget', () => {
     setCommonInputs();
     fixture.detectChanges();
 
-    const actionButtonsBefore: NodeListOf<HTMLButtonElement> = fixture.nativeElement.querySelectorAll('.instance-actions button');
-    expect(actionButtonsBefore[2].disabled).toBe(false);
+    const removeButton: HTMLButtonElement = fixture.nativeElement.querySelector('.instance-actions .danger-button');
+    expect(removeButton.disabled).toBe(false);
 
     syncingArrInstancesSignal.set(new Set([`${ARR_APPLICATION_KINDS.SONARR}:arr-1`]));
     fixture.detectChanges();
 
     const actionButtons: NodeListOf<HTMLButtonElement> = fixture.nativeElement.querySelectorAll('.instance-actions button');
     expect(actionButtons[1].disabled).toBe(true);
-    expect(actionButtons[2].disabled).toBe(true);
+    expect(removeButton.disabled).toBe(true);
   });
 
   it('keeps the remove button usable while another instance is synchronizing', () => {
@@ -306,7 +311,7 @@ describe('ArrInstanceCardWidget', () => {
     syncingArrInstancesSignal.set(new Set([`${ARR_APPLICATION_KINDS.RADARR}:sonarr-2`]));
     fixture.detectChanges();
 
-    const actionButtons: NodeListOf<HTMLButtonElement> = fixture.nativeElement.querySelectorAll('.instance-actions button');
-    expect(actionButtons[2].disabled).toBe(false);
+    const removeButton: HTMLButtonElement = fixture.nativeElement.querySelector('.instance-actions .danger-button');
+    expect(removeButton.disabled).toBe(false);
   });
 });

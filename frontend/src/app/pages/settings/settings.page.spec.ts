@@ -11,6 +11,7 @@ import { LoggingSettings } from '../../interfaces/settings/logging-settings';
 import { ScheduledTasks } from '../../interfaces/settings/scheduled-tasks';
 import { AppSettingsService } from '../../services/app-settings.service';
 import { SettingsPage } from './settings.page';
+import { ArrWebhookApiService } from '../../services/arr-webhook-api.service';
 
 function createScheduledTasksResponse(): ScheduledTasks {
   return [
@@ -99,6 +100,10 @@ describe('SettingsPage', () => {
     await TestBed.configureTestingModule({
       imports: [SettingsPage],
       providers: [
+        {
+          provide: ArrWebhookApiService,
+          useValue: { get: vi.fn().mockResolvedValue({ configured: false, reachable: true, hasStoredIdentity: false, agentId: null }) },
+        },
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
         provideRouter([]),

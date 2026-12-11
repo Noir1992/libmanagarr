@@ -1,0 +1,46 @@
+using LibManagarr.Api.Models;
+using LibManagarr.Api.Services;
+using Microsoft.AspNetCore.Http.HttpResults;
+
+namespace LibManagarr.Api.Endpoints;
+
+/// <summary>Enrich both library routes from the same observation projection, without querying ARR.</summary>
+public sealed class ArrDownloadStatusFilter(ArrApplicationKind kind) : IEndpointFilter
+{
+    public async ValueTask<object?> InvokeAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
+    {
+        object? result = await next(context);
+        while (result is INestedHttpResult nested) result = nested.Result;
+        ArrDownloadService downloads = context.HttpContext.RequestServices.GetRequiredService<ArrDownloadService>();
+        ISettingsService settingsService = context.HttpContext.RequestServices.GetRequiredService<ISettingsService>();
+        CancellationToken token = context.HttpContext.RequestAborted;
+        AppSettings settings = await settingsService.GetSnapshotAsync(token);
+        if (result is Ok<SonarrLibraryBatchResponse> sonarr)
+        {
+            foreach (SonarrLibraryInstanceResult instance in sonarr.Value!.Instances)
+                await SetSeriesAsync(instance.InstanceId, instance.Rows);
+        }
+        else if (result is Ok<RadarrLibraryBatchResponse> radarr)
+        {
+            foreach (RadarrLibraryInstanceResult instance in radarr.Value!.Instances)
+                await SetMoviesAsync(instance.InstanceId, instance.Rows);
+        }
+        else if (context.HttpContext.Request.RouteValues["instanceId"] is string id)
+        {
+            if (result is Ok<SonarrLibraryResponse> series) await SetSeriesAsync(id, series.Value!.Rows);
+            if (result is Ok<RadarrLibraryResponse> movies) await SetMoviesAsync(id, movies.Value!.Rows);
+        }
+        return result;
+
+        async Task SetSeriesAsync(string id, IReadOnlyList<SonarrLibraryEntryResponse> rows)
+        {
+            var status = await downloads.GetAsync(kind, id, settings, token);
+            foreach (SonarrLibraryEntryResponse row in rows) row.DownloadActivity = status.GetValueOrDefault(row.SeriesId);
+        }
+        async Task SetMoviesAsync(string id, IReadOnlyList<RadarrLibraryEntryResponse> rows)
+        {
+            var status = await downloads.GetAsync(kind, id, settings, token);
+            foreach (RadarrLibraryEntryResponse row in rows) row.DownloadActivity = status.GetValueOrDefault(row.MovieId);
+        }
+    }
+}

@@ -1,6 +1,8 @@
 import { LibraryMediaDetails } from './library-media-details';
+import { DownloadActivity } from './download-activity';
 
 export interface RadarrLibraryMovieTable {
+  downloadActivity?: DownloadActivity | null;
   searchTitles?: string[];
   url: string;
   id: number;
