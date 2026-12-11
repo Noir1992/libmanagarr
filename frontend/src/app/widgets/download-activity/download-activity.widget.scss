@@ -1,5 +1,7 @@
 .download-activity {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
   font-size: 0.875rem;
   color: var(--theme-muted);
 
@@ -9,5 +11,27 @@
 
   &[data-state='manualIntervention'] {
     color: var(--theme-download-intervention);
+  }
+}
+
+.icon-only {
+  margin-inline-start: 0.35rem;
+
+  .material-symbols-outlined {
+    font-size: 1.1rem;
+  }
+}
+
+.spinning {
+  animation: download-spin 1.2s linear infinite;
+}
+@keyframes download-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spinning {
+    animation: none;
   }
 }

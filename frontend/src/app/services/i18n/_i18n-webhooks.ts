@@ -4,7 +4,7 @@ export const webhooksEn = {
   'settings.push.check': 'Edit webhook',
   'settings.push.title': 'Set up webhook',
   'settings.push.intro':
-    'LibManagarr adds a Webhook connection to this instance. It reports grabs, imports, upgrades, renames, additions, deletions, application updates and required manual intervention.',
+    'LibManagarr adds a Webhook connection to this instance. It reports grabs, imports, upgrades, renames, additions, deletions and required manual intervention.',
   'settings.push.writes': 'LibManagarr will create a webhook named “LibManagarr” in this ARR instance under Settings → Connect.',
   'settings.push.callback': 'Callback base address',
   'settings.push.callbackHint': 'Enter the LibManagarr URL that your ARR instances can reach.',
@@ -31,7 +31,7 @@ export const webhooksDe: Record<WebhookTranslationKey, string> = {
   'settings.push.check': 'Webhook bearbeiten',
   'settings.push.title': 'Webhook einrichten',
   'settings.push.intro':
-    'LibManagarr trägt in dieser Instanz eine Webhook-Verbindung ein. Sie meldet Abrufe, Importe, Upgrades, Umbenennungen, Hinzufügen, Löschen, Anwendungsupdates und erforderliche manuelle Eingriffe.',
+    'LibManagarr trägt in dieser Instanz eine Webhook-Verbindung ein. Sie meldet Abrufe, Importe, Upgrades, Umbenennungen, Hinzufügen, Löschen und erforderliche manuelle Eingriffe.',
   'settings.push.writes':
     'LibManagarr erstellt in dieser ARR-Instanz unter Einstellungen → Verbindungen einen Webhook mit dem Namen „LibManagarr“.',
   'settings.push.callback': 'Rückruf-Basisadresse',
@@ -60,7 +60,7 @@ export const webhooksFr: Record<WebhookTranslationKey, string> = {
   'settings.push.check': 'Modifier le webhook',
   'settings.push.title': 'Configurer le webhook',
   'settings.push.intro':
-    'LibManagarr ajoute une connexion Webhook à cette instance. Elle signale les téléchargements, imports, améliorations, renommages, ajouts, suppressions, mises à jour et interventions nécessaires.',
+    'LibManagarr ajoute une connexion Webhook à cette instance. Elle signale les téléchargements, imports, améliorations, renommages, ajouts, suppressions et interventions nécessaires.',
   'settings.push.writes': 'LibManagarr créera un webhook nommé « LibManagarr » dans cette instance ARR sous Paramètres → Connexions.',
   'settings.push.callback': 'Adresse de base du rappel',
   'settings.push.callbackHint': 'Saisissez l’URL de LibManagarr accessible à vos instances ARR.',

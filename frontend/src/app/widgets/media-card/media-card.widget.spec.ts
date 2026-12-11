@@ -125,7 +125,7 @@ describe('MediaCardWidget', () => {
       const label = fixture.nativeElement.querySelector('.media-card-detail-row-label');
       const value = fixture.nativeElement.querySelector('.media-card-detail-row-value');
       expect(label.textContent).toBe('Label');
-      expect(value.textContent).toBe('Value');
+      expect(value.textContent.trim()).toBe('Value');
     });
 
     it('exposes the full label as tooltip so a truncated label stays readable', () => {

@@ -35,7 +35,13 @@ public sealed class ArrDownloadStatusFilter(ArrApplicationKind kind) : IEndpoint
         async Task SetSeriesAsync(string id, IReadOnlyList<SonarrLibraryEntryResponse> rows)
         {
             var status = await downloads.GetAsync(kind, id, settings, token);
-            foreach (SonarrLibraryEntryResponse row in rows) row.DownloadActivity = status.GetValueOrDefault(row.SeriesId);
+            var episodes = await downloads.GetEpisodesAsync(id, settings, token);
+            foreach (SonarrLibraryEntryResponse row in rows)
+            {
+                row.DownloadActivity = status.GetValueOrDefault(row.SeriesId);
+                foreach (SonarrEpisodeResponse episode in row.Seasons.SelectMany(season => season.Episodes))
+                    episode.DownloadActivity = episodes.GetValueOrDefault((row.SeriesId, episode.EpisodeId));
+            }
         }
         async Task SetMoviesAsync(string id, IReadOnlyList<RadarrLibraryEntryResponse> rows)
         {

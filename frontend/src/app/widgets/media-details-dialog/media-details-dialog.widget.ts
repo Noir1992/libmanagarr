@@ -24,7 +24,10 @@ export class MediaDetailsDialogWidget {
   protected readonly i18n = inject(AppI18nService);
   private readonly settings = inject(AppSettingsService);
   private readonly dialogRef = inject(MatDialogRef<MediaDetailsDialogWidget>);
-  readonly data: MediaDetailData = inject(MAT_DIALOG_DATA);
+  private readonly initialData: MediaDetailData = inject(MAT_DIALOG_DATA);
+  get data(): MediaDetailData {
+    return this.initialData.liveData?.() ?? this.initialData;
+  }
   protected readonly closeLabel = computed(() => this.i18n.t('common.close'));
   protected readonly scoreTone = computed(() => {
     const score = this.data.hasFile === false ? null : this.data.customFormatScore;

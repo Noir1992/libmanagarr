@@ -81,8 +81,9 @@
                           <a [href]="row.url" class="text-link" target="_blank" rel="noopener" (click)="$event.stopPropagation()">
                             {{ row[column.key] }}
                           </a>
-                        } @else if ('downloadActivity' === column.key) {
-                          <app-download-activity [activity]="row.downloadActivity" />
+                          @if (row.downloadActivity) {
+                            <app-download-activity [activity]="row.downloadActivity" [iconOnly]="true" />
+                          }
                         } @else if ('airDateUtc' === column.key) {
                           {{ row.airDateUtc | appDate: 'mediumDate' }}
                         } @else if ('status' === column.key) {
@@ -113,8 +114,9 @@
                           <a [href]="row.url" class="text-link" target="_blank" rel="noopener" (click)="$event.stopPropagation()">
                             {{ row[column.key] }}
                           </a>
-                        } @else if ('downloadActivity' === column.key) {
-                          <app-download-activity [activity]="row.downloadActivity" />
+                          @if (row.downloadActivity) {
+                            <app-download-activity [activity]="row.downloadActivity" [iconOnly]="true" />
+                          }
                         } @else if ('status' === column.key) {
                           {{ airStatusLabel(row.status) }}
                         } @else if ('hasFile' === column.key) {
@@ -143,6 +145,11 @@
                       <ng-template appTableColumn [appTableColumnConfig]="column" let-episode>
                         @if ('title' === column.key) {
                           {{ episode.title }}
+                        } @else if ('number' === column.key) {
+                          {{ episode.number }}
+                          @if (episode.downloadActivity) {
+                            <app-download-activity [activity]="episode.downloadActivity" [iconOnly]="true" />
+                          }
                         } @else if ('hasFile' === column.key) {
                           {{ fileStatusLabel(episode.hasFile) }}
                         } @else if ('monitored' === column.key) {

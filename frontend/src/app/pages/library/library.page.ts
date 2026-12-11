@@ -110,7 +110,6 @@ export class LibraryPage implements OnInit, OnDestroy {
   protected readonly viewGridLabel: Signal<string> = computed((): string => this.i18n.t('view.grid'));
   protected readonly sonarrSeriesColumns: Signal<TableColumnTemplateDefinition[]> = computed(() => [
     { kind: 'series', key: 'title', header: this.i18n.t('sonarr.column.series'), showExpandIcon: true },
-    { kind: 'series', key: 'downloadActivity', header: this.i18n.t('downloadStatus.title'), showExpandIcon: false },
     { kind: 'series', key: 'affectedSeasons', header: this.i18n.t('common.column.season'), showExpandIcon: false },
     { kind: 'series', key: 'affectedEpisodes', header: this.i18n.t('common.column.episode'), showExpandIcon: false },
     { kind: 'series', key: 'status', header: this.i18n.t('filter.airStatus'), showExpandIcon: false },
@@ -130,7 +129,6 @@ export class LibraryPage implements OnInit, OnDestroy {
   ]);
   protected readonly radarrColumns: Signal<TableColumnTemplateDefinition[]> = computed(() => [
     { kind: 'movie', key: 'title', header: this.i18n.t('common.column.movie'), showExpandIcon: false },
-    { kind: 'movie', key: 'downloadActivity', header: this.i18n.t('downloadStatus.title'), showExpandIcon: false },
     { kind: 'movie', key: 'airDateUtc', header: this.i18n.t('common.column.airDate'), showExpandIcon: false },
     { kind: 'movie', key: 'status', header: this.i18n.t('filter.airStatus'), showExpandIcon: false },
     { kind: 'movie', key: 'qualityProfileName', header: this.i18n.t('common.column.profile'), showExpandIcon: false },
@@ -229,6 +227,7 @@ export class LibraryPage implements OnInit, OnDestroy {
             { label: this.i18n.t('common.column.instance'), value: table.instanceName },
             { label: this.i18n.t('filter.airStatus'), value: this.airStatusLabel(movie.status), tone: airStatusTone(movie.status) },
             {
+              key: 'libraryStatus',
               label: this.i18n.t('filter.fileStatus'),
               value: this.fileStatusLabel(movie.hasFile),
               tone: fileStatusTone(movie.hasFile),
@@ -255,6 +254,7 @@ export class LibraryPage implements OnInit, OnDestroy {
               number: s.number,
               episodes: s.episodes.map((e) => ({
                 details: episodeDetailData(e, s.number, series, table.instanceName),
+                downloadActivity: e.downloadActivity,
                 number: e.number,
                 title: e.title,
                 customFormatScore: e.customFormatScore,
@@ -277,6 +277,7 @@ export class LibraryPage implements OnInit, OnDestroy {
             { label: this.i18n.t('common.column.instance'), value: table.instanceName },
             { label: this.i18n.t('filter.airStatus'), value: this.airStatusLabel(series.status), tone: airStatusTone(series.status) },
             {
+              key: 'libraryStatus',
               label: this.i18n.t('filter.fileStatus'),
               value: this.seriesFileStatusLabel(series),
               tone: this.seriesFileStatusTone(series),
@@ -864,6 +865,7 @@ export class LibraryPage implements OnInit, OnDestroy {
         monitored: s.monitored,
         episodes: s.episodes.map((e) => ({
           episodeId: e.episodeId,
+          downloadActivity: e.downloadActivity,
           hasAired: e.hasAired,
           mediaDetails: e.mediaDetails,
           number: e.number,

@@ -2,6 +2,7 @@ namespace LibManagarr.Api.Models;
 
 public sealed class SonarrEpisodeResponse
 {
+    public DownloadActivity? DownloadActivity { get; set; }
     public int EpisodeId { get; init; }
     public bool HasAired { get; init; }
     public LibraryMediaDetailsResponse? MediaDetails { get; init; }

@@ -64,7 +64,24 @@ describe('Library download activity', () => {
                   qualityProfileName: 'HD',
                   status: 'continuing',
                   monitored: true,
-                  seasons: [],
+                  seasons: [
+                    {
+                      number: 1,
+                      monitored: true,
+                      episodes: [
+                        {
+                          episodeId: 10,
+                          number: 1,
+                          title: 'Active',
+                          airDateUtc: null,
+                          hasFile: false,
+                          customFormatScore: null,
+                          downloadActivity: activity,
+                        },
+                        { episodeId: 11, number: 2, title: 'Other', airDateUtc: null, hasFile: true, customFormatScore: null },
+                      ],
+                    },
+                  ],
                   totalEpisodes: 0,
                   airedEpisodes: 0,
                   downloadActivity: { ...activity, state: 'manualIntervention' },
@@ -106,6 +123,12 @@ describe('Library download activity', () => {
       expect(page['radarrInstanceTables']()[0].movies[0].downloadActivity?.state).toBe('loading');
       expect(page['sonarrInstanceTables']()[0].series[0].downloadActivity?.state).toBe('manualIntervention');
       expect(page['gridItems']().find((item) => item.kind === 'movie')?.movieData?.downloadActivity?.state).toBe('loading');
+      expect(page['radarrColumns']().some((column) => column.key === 'downloadActivity')).toBe(false);
+      expect(page['sonarrSeriesColumns']().some((column) => column.key === 'downloadActivity')).toBe(false);
+      const episodes = page['gridItems']().find((item) => item.kind === 'series')?.seriesData?.seasons[0].episodes;
+      expect(episodes?.[0].downloadActivity?.state).toBe('loading');
+      expect(episodes?.[0].details?.downloadActivity?.state).toBe('loading');
+      expect(episodes?.[1].downloadActivity).toBeUndefined();
       activity = { ...activity, state: 'completed' };
       await refresh();
       expect(page['gridItems']().find((item) => item.kind === 'movie')?.downloadActivity?.state).toBe('completed');

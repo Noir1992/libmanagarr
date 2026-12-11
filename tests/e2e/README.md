@@ -85,6 +85,20 @@ node tests/e2e/node_modules/@playwright/test/cli.js show-report tests/e2e/artifa
 The browser scenarios are also part of the CI/release E2E catalog. The extended
 40-check probe is a local verification command; it is not added to the pipeline.
 
+Download activity is shown in **Library status** on cards and in details. Tables
+show an icon after the movie/series title; affected episode numbers carry their
+own icon in both tables and the series dialog. There is no separate Download
+column or detail field. Open dialogs follow library updates.
+
+Because ARR has no download-cancelled webhook, the backend checks the queue every
+30 seconds **only for instances with open, correlated download observations**.
+It reads every queue page. Two successful snapshots with an absent download id,
+at least 30 seconds apart, clear the activity after a 90-second startup grace.
+Disappearance does not claim completion or cancellation; the normal file status
+is shown again. HTTP errors and incomplete responses retain the observation.
+Once no open correlated observations remain, queue requests stop. These cases are
+covered by isolated backend tests with simulated HTTP responses and a fake clock.
+
 ## Running locally (Windows and Linux)
 
 Requirements: Node.js 22 or newer, npm, Docker with Linux containers and Compose

@@ -10,7 +10,7 @@ public sealed class ArrWebhookService(ISettingsService settings, ArrNotification
 {
     private static readonly HashSet<string> EnabledEvents = ["onGrab", "onDownload", "onUpgrade", "onImportComplete", "onRename",
         "onSeriesAdd", "onSeriesDelete", "onEpisodeFileDelete", "onEpisodeFileDeleteForUpgrade", "onMovieAdded", "onMovieDelete",
-        "onMovieFileDelete", "onMovieFileDeleteForUpgrade", "onManualInteractionRequired", "onApplicationUpdate"];
+        "onMovieFileDelete", "onMovieFileDeleteForUpgrade", "onManualInteractionRequired"];
 
     public static string CallbackUrl(string callbackBaseUrl, string id)
     {

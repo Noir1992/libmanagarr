@@ -2,6 +2,7 @@ import { LibraryMediaDetails } from '../library/library-media-details';
 import { DownloadActivity } from '../library/download-activity';
 
 export interface MediaDetailData {
+  liveData?: () => MediaDetailData | undefined;
   downloadActivity?: DownloadActivity | null;
   title: string;
   url: string;

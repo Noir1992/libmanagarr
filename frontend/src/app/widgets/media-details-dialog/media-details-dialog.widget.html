@@ -11,12 +11,6 @@
     </div>
   }
   <dl class="detail-list">
-    @if (data.downloadActivity) {
-      <div class="detail-row">
-        <dt>{{ i18n.t('downloadStatus.title') }}</dt>
-        <dd><app-download-activity [activity]="data.downloadActivity" /></dd>
-      </div>
-    }
     @for (row of rows(); track row.label) {
       <div class="detail-row">
         <dt>{{ row.label }}</dt>
@@ -41,6 +35,8 @@
             >
               <span class="material-symbols-outlined" aria-hidden="true">link</span>
             </a>
+          } @else if (row.key === 'filter.fileStatus' && data.downloadActivity) {
+            <app-download-activity [activity]="data.downloadActivity" />
           } @else {
             {{ row.value }}
           }

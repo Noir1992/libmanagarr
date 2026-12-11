@@ -238,6 +238,99 @@ public sealed class ArrDownloadServiceTests : IDisposable
     private async Task<DownloadActivity?> Status(ArrApplicationKind kind) =>
         (await Service().GetAsync(kind, "instance", settings.Value, default)).GetValueOrDefault(1);
 
+    [Fact]
+    public async Task ConfirmedQueuePresenceKeepsLongRunningDownloadsFresh()
+    {
+        const ArrApplicationKind kind = ArrApplicationKind.Radarr;
+        await Send(kind, "Grab", "job");
+        var keys = await Service().GetActiveKeysAsync(kind, "instance", default);
+        clock.Advance(TimeSpan.FromHours(25));
+        Assert.Equal("stale", (await Status(kind))!.State);
+        await Service().ReconcileQueueAsync(kind, settings.Value.RadarrInstances[0], keys, new HashSet<string> { "JOB" }, default);
+        var confirmed = await Status(kind);
+        Assert.Equal("loading", confirmed!.State);
+        Assert.Equal(clock.GetUtcNow(), confirmed.ObservedAt);
+    }
+
+    [Fact]
+    public async Task EpisodeProjectionKeepsParallelEpisodeStatesSeparate()
+    {
+        await Send(ArrApplicationKind.Sonarr, "Grab", "pack", episodes: [10, 11]);
+        await Send(ArrApplicationKind.Sonarr, "Download", "pack", 2, episodes: [10]);
+        var episodes = await Service().GetEpisodesAsync("instance", settings.Value, default);
+        Assert.Equal("completed", episodes[(1, 10)].State);
+        Assert.Equal("loading", episodes[(1, 11)].State);
+        Assert.Equal("loading", (await Status(ArrApplicationKind.Sonarr))!.State);
+    }
+
+    [Theory]
+    [InlineData(ArrApplicationKind.Sonarr)]
+    [InlineData(ArrApplicationKind.Radarr)]
+    public async Task MissingQueueEntryClearsOnlyAfterRepeatedAbsenceAndDoesNotClaimCompletion(ArrApplicationKind kind)
+    {
+        await Send(kind, "Download", "previous", 1);
+        clock.Advance(TimeSpan.FromSeconds(1));
+        await Send(kind, "Grab", "job");
+        ArrInstanceSettings instance = (kind == ArrApplicationKind.Sonarr ? settings.Value.SonarrInstances : settings.Value.RadarrInstances)[0];
+        var keys = await Service().GetActiveKeysAsync(kind, "instance", default);
+        using SymlinkChangeHub.Subscription subscription = changes.Subscribe();
+        _ = await subscription.Reader.ReadAsync();
+        await Service().ReconcileQueueAsync(kind, instance, keys, new HashSet<string>(), default);
+        Assert.Equal("loading", (await Status(kind))!.State);
+        clock.Advance(TimeSpan.FromSeconds(60));
+        await Service().ReconcileQueueAsync(kind, instance, keys, new HashSet<string>(), default);
+        Assert.Equal("loading", (await Status(kind))!.State);
+        clock.Advance(TimeSpan.FromSeconds(30));
+        await Service().ReconcileQueueAsync(kind, instance, keys, new HashSet<string>(), default);
+        Assert.Null(await Status(kind));
+        Assert.Empty(await Service().GetActiveKeysAsync(kind, "instance", default));
+        using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(5));
+        Assert.Contains("library", (await subscription.Reader.ReadAsync(deadline.Token)).Areas);
+        await Send(kind, "Grab", "job");
+        Assert.Null(await Status(kind));
+        // A delayed real import remains authoritative after a queue disappearance.
+        await Send(kind, "Download", "job", 2);
+        Assert.Equal("completed", (await Status(kind))!.State);
+    }
+
+    [Fact]
+    public async Task QueueReappearanceResetsAbsenceAndOldSnapshotCannotCancelANewDownload()
+    {
+        const ArrApplicationKind kind = ArrApplicationKind.Radarr;
+        await Send(kind, "Grab", "old");
+        var keys = await Service().GetActiveKeysAsync(kind, "instance", default);
+        var instance = settings.Value.RadarrInstances[0];
+        clock.Advance(TimeSpan.FromMinutes(2));
+        await Service().ReconcileQueueAsync(kind, instance, keys, new HashSet<string>(), default);
+        clock.Advance(TimeSpan.FromSeconds(30));
+        await Service().ReconcileQueueAsync(kind, instance, keys, new HashSet<string> { "OLD" }, default);
+        await Send(kind, "Grab", "new");
+        clock.Advance(TimeSpan.FromSeconds(30));
+        await Service().ReconcileQueueAsync(kind, instance, keys, new HashSet<string>(), default);
+        Assert.Equal(2, (await Service().GetActiveKeysAsync(kind, "instance", default)).Count);
+        clock.Advance(TimeSpan.FromSeconds(30));
+        await Service().ReconcileQueueAsync(kind, instance, keys, new HashSet<string>(), default);
+        Assert.Single(await Service().GetActiveKeysAsync(kind, "instance", default));
+        Assert.Equal("loading", (await Status(kind))!.State);
+    }
+
+    [Fact]
+    public async Task QueueResponseCannotEraseAnImportOrApplyAfterInstanceReconfiguration()
+    {
+        const ArrApplicationKind kind = ArrApplicationKind.Radarr;
+        await Send(kind, "Grab", "job");
+        var keys = await Service().GetActiveKeysAsync(kind, "instance", default);
+        ArrInstanceSettings oldInstance = new() { Id = "instance", BaseUrl = "http://old", ApiKey = "old" };
+        clock.Advance(TimeSpan.FromMinutes(2));
+        await Service().ReconcileQueueAsync(kind, oldInstance, keys, new HashSet<string>(), default);
+        clock.Advance(TimeSpan.FromSeconds(30));
+        await Service().ReconcileQueueAsync(kind, oldInstance, keys, new HashSet<string>(), default);
+        Assert.Equal("loading", (await Status(kind))!.State);
+        await Send(kind, "Download", "job", 2);
+        await Service().ReconcileQueueAsync(kind, settings.Value.RadarrInstances[0], keys, new HashSet<string>(), default);
+        Assert.Equal("completed", (await Status(kind))!.State);
+    }
+
     private async Task Send(ArrApplicationKind kind, string type, string? job, int? file = null, bool? upgrade = null, int[]? episodes = null)
     {
         bool sonarr = kind == ArrApplicationKind.Sonarr;

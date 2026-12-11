@@ -185,9 +185,14 @@ describe('LibraryPage file status', () => {
       ],
     });
     const movie = page['gridItems']()[0];
-    expect(movie.detailRows).toContainEqual({ label: 'Library status', value: 'Missing', tone: 'danger' });
+    expect(movie.detailRows).toContainEqual({ key: 'libraryStatus', label: 'Library status', value: 'Missing', tone: 'danger' });
     expect(movie.movieData?.customFormatScore).toBeNull();
-    expect(page['gridItems']()[1].detailRows).toContainEqual({ label: 'Library status', value: 'Missing', tone: 'danger' });
+    expect(page['gridItems']()[1].detailRows).toContainEqual({
+      key: 'libraryStatus',
+      label: 'Library status',
+      value: 'Missing',
+      tone: 'danger',
+    });
     expect(movie.detailRows.map((row) => row.label)).toEqual(['Instance', 'Aired status', 'Library status', 'Monitored']);
     expect(page['gridItems']()[1].detailRows.map((row) => row.label)).toEqual([
       'Instance',
@@ -263,11 +268,13 @@ describe('LibraryPage file status', () => {
     });
     const cards = page['gridItems']();
     expect(cards.find((item) => item.title === 'Series')?.detailRows).toContainEqual({
+      key: 'libraryStatus',
       label: 'Library status',
       value: 'Missing',
       tone: 'danger',
     });
     expect(cards.find((item) => item.title === 'Only Specials Missing')?.detailRows).toContainEqual({
+      key: 'libraryStatus',
       label: 'Library status',
       value: 'Missing',
       tone: 'danger',
@@ -317,6 +324,7 @@ describe('LibraryPage file status', () => {
       });
 
       expect(page['gridItems']()[0].detailRows).toContainEqual({
+        key: 'libraryStatus',
         label: 'Library status',
         value: scenario.value,
         tone: scenario.tone,
@@ -361,7 +369,12 @@ describe('LibraryPage file status', () => {
       ],
     });
 
-    expect(page['gridItems']()[0].detailRows).toContainEqual({ label: 'Library status', value: 'Partially available', tone: 'warning' });
+    expect(page['gridItems']()[0].detailRows).toContainEqual({
+      key: 'libraryStatus',
+      label: 'Library status',
+      value: 'Partially available',
+      tone: 'warning',
+    });
     expect(page['gridItems']()[0].seriesData?.libraryStatus).toBe('partial');
   });
 
@@ -408,7 +421,12 @@ describe('LibraryPage file status', () => {
       ],
     });
 
-    expect(page['gridItems']()[0].detailRows).toContainEqual({ label: 'Library status', value: 'Partially available', tone: 'warning' });
+    expect(page['gridItems']()[0].detailRows).toContainEqual({
+      key: 'libraryStatus',
+      label: 'Library status',
+      value: 'Partially available',
+      tone: 'warning',
+    });
   });
 
   it('uses the backend library status even when the visible episodes are all in the future', () => {
@@ -448,6 +466,11 @@ describe('LibraryPage file status', () => {
       ],
     });
 
-    expect(page['gridItems']()[0].detailRows).toContainEqual({ label: 'Library status', value: 'Missing', tone: 'danger' });
+    expect(page['gridItems']()[0].detailRows).toContainEqual({
+      key: 'libraryStatus',
+      label: 'Library status',
+      value: 'Missing',
+      tone: 'danger',
+    });
   });
 });

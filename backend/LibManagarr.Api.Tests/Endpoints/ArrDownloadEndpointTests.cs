@@ -52,7 +52,12 @@ public sealed class ArrDownloadEndpointTests
             Assert.Equal(JsonValueKind.Null, empty.RootElement.GetProperty("rows")[0].GetProperty("downloadActivity").ValueKind);
         await Deliver("Grab", secret);
         using (JsonDocument active = JsonDocument.Parse(await client.GetStringAsync(library)))
+        {
             Assert.Equal("loading", active.RootElement.GetProperty("rows")[0].GetProperty("downloadActivity").GetProperty("state").GetString());
+            if (kind == ArrApplicationKind.Sonarr)
+                Assert.Equal("loading", active.RootElement.GetProperty("rows")[0].GetProperty("seasons")[0]
+                    .GetProperty("episodes")[0].GetProperty("downloadActivity").GetProperty("state").GetString());
+        }
         await Deliver("Download", secret);
         await CsrfAsync(client);
         using HttpResponseMessage batch = await client.PostAsJsonAsync($"/api/{name}/instances/library",

@@ -374,7 +374,7 @@ try {
       },
       30_000,
     );
-    check(`${service} real import/upgrade observation`, { state: 'upgraded', pollingQueue: false });
+    check(`${service} real import/upgrade observation`, { state: 'upgraded', source: 'webhook' });
   }
   await until(
     'library SSE invalidation from event sync',

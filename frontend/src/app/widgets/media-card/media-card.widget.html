@@ -33,9 +33,6 @@
   }
 
   <div class="media-card-details">
-    @if (item().downloadActivity) {
-      <app-download-activity [activity]="item().downloadActivity" />
-    }
     @for (row of item().detailRows; track row.label) {
       <div class="media-card-detail-row">
         <span class="media-card-detail-row-label" [title]="row.label">{{ row.label }}</span>
@@ -45,8 +42,13 @@
           [class.tone-warning]="row.tone === 'warning'"
           [class.tone-danger]="row.tone === 'danger'"
           [class.tone-info]="row.tone === 'info'"
-          >{{ row.value }}</span
         >
+          @if (row.key === 'libraryStatus' && item().downloadActivity) {
+            <app-download-activity [activity]="item().downloadActivity" />
+          } @else {
+            {{ row.value }}
+          }
+        </span>
       </div>
     }
   </div>

@@ -35,12 +35,71 @@ public sealed class ArrDownloadService(SqliteDownloadStore store, ISettingsServi
             Reconcile(rows, files);
             HashSet<int> known = files.Keys.Select(key => key.Media).ToHashSet();
             return rows.Where(row => row.State != "removed" && known.Contains(row.MediaId))
-                .GroupBy(row => row.MediaId).ToDictionary(group => group.Key, group => Aggregate(group, now));
+                .GroupBy(row => row.MediaId).Select(group => new { group.Key, Activity = Aggregate(group, now) })
+                .Where(entry => entry.Activity is not null).ToDictionary(entry => entry.Key, entry => entry.Activity!);
         }, now, token);
     }
 
     public Task ClearAsync(ArrApplicationKind kind, string instanceId, CancellationToken token) =>
         store.UpdateAsync(kind, instanceId, rows => { rows.Clear(); return true; }, clock.GetUtcNow(), token);
+
+    public async Task<IReadOnlyDictionary<(int Series, int Episode), DownloadActivity>> GetEpisodesAsync(
+        string instanceId, AppSettings settings, CancellationToken token)
+    {
+        var files = Files(settings, ArrApplicationKind.Sonarr, instanceId);
+        DateTimeOffset now = clock.GetUtcNow();
+        return await store.UpdateAsync<IReadOnlyDictionary<(int Series, int Episode), DownloadActivity>>(
+            ArrApplicationKind.Sonarr, instanceId, rows =>
+            {
+                if (!Exists(settings, ArrApplicationKind.Sonarr, instanceId)) return new Dictionary<(int, int), DownloadActivity>();
+                Reconcile(rows, files);
+                return rows.Where(row => row.State != "removed" && files.ContainsKey((row.MediaId, row.EpisodeId)))
+                    .GroupBy(row => (row.MediaId, row.EpisodeId)).Select(group => new { group.Key, Activity = Aggregate(group, now) })
+                    .Where(entry => entry.Activity is not null).ToDictionary(entry => entry.Key, entry => entry.Activity!);
+            }, now, token);
+    }
+
+    public Task<HashSet<string>> GetActiveKeysAsync(ArrApplicationKind kind, string instanceId, CancellationToken token) =>
+        store.UpdateAsync(kind, instanceId, rows => rows.Where(row => IsPending(row) && row.DownloadId is not null)
+            .Select(row => row.Key).ToHashSet(), clock.GetUtcNow(), token);
+
+    public async Task ReconcileQueueAsync(ArrApplicationKind kind, ArrInstanceSettings checkedInstance,
+        IReadOnlySet<string> checkedKeys, IReadOnlySet<string> queuedDownloadIds, CancellationToken token)
+    {
+        using IDisposable settingsLease = await settingsService.BeginUpdateAsync(token);
+        AppSettings settings = await settingsService.GetSnapshotAsync(token);
+        ArrInstanceSettings? current = (kind == ArrApplicationKind.Sonarr ? settings.SonarrInstances : settings.RadarrInstances)
+            .Find(instance => instance.Id == checkedInstance.Id);
+        // A response from a deleted or reconfigured instance cannot settle current observations.
+        if (current is null || current.BaseUrl != checkedInstance.BaseUrl || current.ApiKey != checkedInstance.ApiKey) return;
+        DateTimeOffset now = clock.GetUtcNow();
+        var files = Files(settings, kind, current.Id);
+        bool changed = await store.UpdateAsync(kind, current.Id, rows =>
+        {
+            bool updated = Reconcile(rows, files);
+            foreach (DownloadObservation row in rows.Where(row => IsPending(row) && checkedKeys.Contains(row.Key) && row.DownloadId is not null))
+            {
+                if (queuedDownloadIds.Contains(row.DownloadId!))
+                {
+                    row.QueueMissingSince = null;
+                    updated |= now - row.ObservedAt >= TimeSpan.FromHours(24);
+                    row.ObservedAt = now;
+                    continue;
+                }
+                row.QueueMissingSince ??= now;
+                // Allow ARR time to populate its queue and deliver an import webhook. A single
+                // absent response never settles a download, nor does an HTTP/parse failure.
+                if (now - row.StartedAt < TimeSpan.FromSeconds(90) || now - row.QueueMissingSince < TimeSpan.FromSeconds(30)) continue;
+                row.State = "inactive";
+                row.ObservedAt = now;
+                updated = true;
+            }
+            return updated;
+        }, now, token);
+        if (changed) changes.Publish("library");
+    }
+
+    private static bool IsPending(DownloadObservation row) => row.State is "loading" or "manualIntervention";
 
     private static bool Apply(List<DownloadObservation> rows, ArrDownloadEvent change,
         Dictionary<(int Media, int Episode), FileObservation> files, DateTimeOffset now)
@@ -64,7 +123,7 @@ public sealed class ArrDownloadService(SqliteDownloadStore store, ISettingsServi
         {
             string key = JsonSerializer.Serialize(new { change.MediaId, Episode = episode, Attempt = change.DownloadId ?? "uncorrelated:" + hash });
             DownloadObservation? row = rows.Find(value => value.Key == key);
-            if (row is not null && (row.State == "removed" || !row.Deliveries.Add(hash))) continue;
+            if (row is not null && (row.State == "removed" || (row.State == "inactive" && change.Type != "Download") || !row.Deliveries.Add(hash))) continue;
             if (row is null)
             {
                 row = new() { Key = key, MediaId = change.MediaId, EpisodeId = episode, DownloadId = change.DownloadId,
@@ -119,7 +178,7 @@ public sealed class ArrDownloadService(SqliteDownloadStore store, ISettingsServi
         return changed;
     }
 
-    private static DownloadActivity Aggregate(IEnumerable<DownloadObservation> rows, DateTimeOffset now)
+    private static DownloadActivity? Aggregate(IEnumerable<DownloadObservation> rows, DateTimeOffset now)
     {
         DownloadObservation[] pending = rows.Where(row => row.State is "loading" or "manualIntervention").ToArray();
         DownloadObservation[] fresh = pending.Where(row => now - row.ObservedAt < TimeSpan.FromHours(24)).ToArray();
@@ -136,6 +195,7 @@ public sealed class ArrDownloadService(SqliteDownloadStore store, ISettingsServi
         }
         selected = rows.OrderByDescending(row => row.StartedAt).ThenByDescending(row => row.ObservedAt)
             .ThenByDescending(row => row.State == "upgraded").First();
+        if (selected.State == "inactive") return null;
         // Uncorrelated import-complete and single-file notifications can describe the same file.
         if (selected.FileId.HasValue && rows.Any(row => row.State == "upgraded" && row.EpisodeId == selected.EpisodeId && row.FileId == selected.FileId))
             return new("upgraded", selected.ObservedAt, selected.DownloadId is not null);

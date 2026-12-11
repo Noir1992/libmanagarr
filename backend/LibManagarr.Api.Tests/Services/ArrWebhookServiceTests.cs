@@ -18,16 +18,19 @@ public sealed class ArrWebhookServiceTests
         ArrWebhookStatus first = await h.Service.ConfigureAsync(kind, "instance", new("http://app/base/"), default);
         Assert.True(first.Configured);
         Assert.Single(h.Remote.Agents);
+        Assert.False(h.Remote.Agents[0]["onApplicationUpdate"]!.GetValue<bool>());
         Assert.Equal("http://app/base/api/integrations/arr-events/instance", first.CallbackUrl);
         Assert.True(h.Remote.TokenPersistedBeforeCreate);
         string? token = h.Settings.Value.SonarrInstances.Concat(h.Settings.Value.RadarrInstances).Single().WebhookToken;
         Assert.Equal(43, token!.Length);
         h.Remote.Agents[0]["name"] = "Renamed by operator";
+        h.Remote.Agents[0]["onApplicationUpdate"] = true;
 
         ArrWebhookStatus second = await h.Service.ConfigureAsync(kind, "instance", new("http://new-app/base"), default);
         Assert.True(second.Configured);
         Assert.Single(h.Remote.Agents);
         Assert.Equal(first.AgentId, second.AgentId);
+        Assert.False(h.Remote.Agents[0]["onApplicationUpdate"]!.GetValue<bool>());
         Assert.Equal("Renamed by operator", second.AgentName);
         Assert.Equal(token, h.Settings.Value.SonarrInstances.Concat(h.Settings.Value.RadarrInstances).Single().WebhookToken);
         Assert.Equal(2, h.Remote.VerifiedTests);
@@ -35,6 +38,7 @@ public sealed class ArrWebhookServiceTests
         Assert.Equal(1, h.Remote.Updates);
         Assert.Contains("onGrab", second.EventNames);
         Assert.DoesNotContain("onHealthIssue", second.EventNames);
+        Assert.DoesNotContain("onApplicationUpdate", second.EventNames);
     }
 
     [Fact]
@@ -192,7 +196,7 @@ public sealed class ArrWebhookServiceTests
         public bool SuppressReceipt { get; set; }
         public bool Unreachable { get; set; }
         private static JsonObject Schema => JsonNode.Parse("""
-            {"implementation":"Webhook","name":"","onGrab":false,"onDownload":false,"onUpgrade":false,"onHealthIssue":false,
+            {"implementation":"Webhook","name":"","onGrab":false,"onDownload":false,"onUpgrade":false,"onHealthIssue":false,"onApplicationUpdate":true,
              "fields":[{"name":"url"},{"name":"method","selectOptions":[{"name":"POST","value":1},{"name":"PUT","value":2}]},{"name":"headers"}]}
             """)!.AsObject();
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)

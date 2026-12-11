@@ -12,6 +12,7 @@ public sealed class DownloadObservation
     public string State { get; set; } = "loading";
     public DateTimeOffset ObservedAt { get; set; }
     public DateTimeOffset StartedAt { get; set; }
+    public DateTimeOffset? QueueMissingSince { get; set; }
     public string? BaselineFile { get; set; }
     public int? FileId { get; set; }
     public HashSet<string> Deliveries { get; set; } = [];
