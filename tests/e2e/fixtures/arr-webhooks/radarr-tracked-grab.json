@@ -1,0 +1,46 @@
+{
+  "movie": {
+    "id": 2,
+    "title": "My Neighbor Totoro",
+    "year": 1988,
+    "releaseDate": "1995-03-08",
+    "folderPath": "/media/movies/My Neighbor Totoro (1988)",
+    "tmdbId": 8392,
+    "imdbId": "tt0096283",
+    "overview": "Two sisters move to the country with their father in order to be closer to their hospitalized mother, and discover the surrounding trees are inhabited by Totoros, magical spirits of the forest. When the youngest runs away from home, the older sister seeks help from the spirits to find her.",
+    "genres": ["Fantasy", "Animation", "Family"],
+    "images": [
+      {
+        "coverType": "poster",
+        "url": "/MediaCover/2/poster.jpg?h=5dd24b48dfac59220eda",
+        "remoteUrl": "https://image.tmdb.org/t/p/original/rtGDOeG9LzoerkDGZF9dnVeLppL.jpg"
+      },
+      {
+        "coverType": "fanart",
+        "url": "/MediaCover/2/fanart.jpg?h=81c97c4c23e8d4eb4b34",
+        "remoteUrl": "https://image.tmdb.org/t/p/original/zkThiZAaAie8Lw7RAc5yPTOewBV.jpg"
+      }
+    ],
+    "tags": [],
+    "originalLanguage": { "id": 8, "name": "Japanese" }
+  },
+  "remoteMovie": { "tmdbId": 8392, "imdbId": "tt0096283", "title": "My Neighbor Totoro", "year": 1988 },
+  "release": {
+    "quality": "Bluray-1080p",
+    "qualityVersion": 1,
+    "releaseGroup": "TRACKED",
+    "releaseTitle": "My.Neighbor.Totoro.1988.1080p.BluRay.x264-TRACKED",
+    "size": 2000000000,
+    "customFormatScore": 0,
+    "customFormats": [],
+    "languages": [{ "id": 8, "name": "Japanese" }],
+    "indexerFlags": []
+  },
+  "downloadClient": "Tracked protocol client",
+  "downloadClientType": "qBittorrent",
+  "downloadId": "B111111111111111111111111111111111111111",
+  "customFormatInfo": { "customFormats": [], "customFormatScore": 0 },
+  "eventType": "Grab",
+  "instanceName": "Radarr",
+  "applicationUrl": ""
+}

@@ -1,7 +1,8 @@
 import { inject, Injectable } from '@angular/core';
 import { SymlinkService } from './symlink.service';
 
-const ALL = ['links', 'suggestions', 'rejections', 'count', 'settings'];
+const SYMLINK_AREAS = ['links', 'suggestions', 'rejections', 'count', 'settings'];
+const ALL = [...SYMLINK_AREAS, 'library'];
 interface Change {
   generation: string;
   revision: number;
@@ -25,6 +26,18 @@ export class SymlinkLiveService {
   private readDelay = 150;
   private generation = '';
   private revision = -1;
+  private readonly subscribers = new Map<string, Set<() => void | Promise<void>>>();
+
+  subscribeArea(area: 'library' | 'settings', refresh: () => void | Promise<void>): () => void {
+    const listeners = this.subscribers.get(area) ?? new Set();
+    listeners.add(refresh);
+    this.subscribers.set(area, listeners);
+    this.mark([area]);
+    return () => {
+      listeners.delete(refresh);
+      if (!listeners.size) this.subscribers.delete(area);
+    };
+  }
 
   start(): void {
     if (this.running) return;
@@ -77,7 +90,8 @@ export class SymlinkLiveService {
         if (change.revision < this.revision) return;
         this.revision = change.revision;
         const areas = change.areas.filter(
-          (area) => ALL.includes(area) && !this.symlinks.isAreaCurrent(area, change.generation, change.revision),
+          (area) =>
+            ALL.includes(area) && (!SYMLINK_AREAS.includes(area) || !this.symlinks.isAreaCurrent(area, change.generation, change.revision)),
         );
         if (areas.length) this.mark(areas);
         this.delay = 1000;
@@ -106,8 +120,11 @@ export class SymlinkLiveService {
   };
 
   private mark(areas: readonly string[]): void {
-    for (const area of [...areas, ...this.activeAreas]) this.dirty.add(area);
-    this.symlinks.invalidateReads();
+    for (const area of areas) this.dirty.add(area);
+    if (areas.some((area) => SYMLINK_AREAS.includes(area))) {
+      for (const area of this.activeAreas) if (SYMLINK_AREAS.includes(area)) this.dirty.add(area);
+      this.symlinks.invalidateReads();
+    }
     this.schedule();
   }
 
@@ -128,7 +145,11 @@ export class SymlinkLiveService {
     this.activeAreas = areas;
     try {
       console.debug('Refreshing symlink areas', [...areas]);
-      if (this.pageActive) await this.symlinks.refreshAreas(areas);
+      const symlinkAreas = new Set([...areas].filter((area) => SYMLINK_AREAS.includes(area)));
+      if (this.pageActive && symlinkAreas.size) await this.symlinks.refreshAreas(symlinkAreas);
+      for (const area of areas) {
+        for (const refresh of this.subscribers.get(area) ?? []) await refresh();
+      }
       if (session !== this.session) return;
       if (areas.has('count') || areas.has('suggestions') || areas.has('settings')) await this.symlinks.refreshCount(true);
       this.readDelay = 150;

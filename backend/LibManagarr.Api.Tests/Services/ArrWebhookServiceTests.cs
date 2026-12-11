@@ -1,0 +1,236 @@
+using System.Net;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using LibManagarr.Api.Clients;
+using LibManagarr.Api.Models;
+using LibManagarr.Api.Services;
+
+namespace LibManagarr.Api.Tests.Services;
+
+public sealed class ArrWebhookServiceTests
+{
+    [Theory]
+    [InlineData(ArrApplicationKind.Sonarr)]
+    [InlineData(ArrApplicationKind.Radarr)]
+    public async Task SetupIsIdempotentVerifiesAuthenticatedReceiptAndPreservesRenamedAgent(ArrApplicationKind kind)
+    {
+        Harness h = new(kind);
+        ArrWebhookStatus first = await h.Service.ConfigureAsync(kind, "instance", new("http://app/base/"), default);
+        Assert.True(first.Configured);
+        Assert.Single(h.Remote.Agents);
+        Assert.False(h.Remote.Agents[0]["onApplicationUpdate"]!.GetValue<bool>());
+        Assert.Equal("http://app/base/api/integrations/arr-events/instance", first.CallbackUrl);
+        Assert.True(h.Remote.TokenPersistedBeforeCreate);
+        string? token = h.Settings.Value.SonarrInstances.Concat(h.Settings.Value.RadarrInstances).Single().WebhookToken;
+        Assert.Equal(43, token!.Length);
+        h.Remote.Agents[0]["name"] = "Renamed by operator";
+        h.Remote.Agents[0]["onApplicationUpdate"] = true;
+
+        ArrWebhookStatus second = await h.Service.ConfigureAsync(kind, "instance", new("http://new-app/base"), default);
+        Assert.True(second.Configured);
+        Assert.Single(h.Remote.Agents);
+        Assert.Equal(first.AgentId, second.AgentId);
+        Assert.False(h.Remote.Agents[0]["onApplicationUpdate"]!.GetValue<bool>());
+        Assert.Equal("Renamed by operator", second.AgentName);
+        Assert.Equal(token, h.Settings.Value.SonarrInstances.Concat(h.Settings.Value.RadarrInstances).Single().WebhookToken);
+        Assert.Equal(2, h.Remote.VerifiedTests);
+        Assert.Equal(1, h.Remote.Creates);
+        Assert.Equal(1, h.Remote.Updates);
+        Assert.Contains("onGrab", second.EventNames);
+        Assert.DoesNotContain("onHealthIssue", second.EventNames);
+        Assert.DoesNotContain("onApplicationUpdate", second.EventNames);
+    }
+
+    [Fact]
+    public async Task DuplicateConsolidationRequiresExplicitConsentAndLeavesForeignAgentsAlone()
+    {
+        Harness h = new(ArrApplicationKind.Sonarr);
+        await h.Service.ConfigureAsync(ArrApplicationKind.Sonarr, "instance", new("http://app"), default);
+        JsonObject duplicate = (JsonObject)h.Remote.Agents[0].DeepClone();
+        duplicate["id"] = 2;
+        h.Remote.Agents.Add(duplicate);
+        JsonObject foreign = (JsonObject)duplicate.DeepClone();
+        foreign["id"] = 99;
+        foreign["fields"]![0]!["value"] = "http://other/app";
+        h.Remote.Agents.Add(foreign);
+        ApiProblemException error = await Assert.ThrowsAsync<ApiProblemException>(() => h.Service.ConfigureAsync(
+            ArrApplicationKind.Sonarr, "instance", new("http://app"), default));
+        Assert.Equal(409, error.StatusCode);
+        Assert.Equal(3, h.Remote.Agents.Count);
+
+        Assert.True((await h.Service.ConfigureAsync(ArrApplicationKind.Sonarr, "instance", new("http://app", true), default)).Configured);
+        Assert.Equal([1, 99], h.Remote.Agents.Select(value => value["id"]!.GetValue<int>()).Order());
+    }
+
+    [Fact]
+    public async Task FailureRetainsPendingTokenAndRetryDoesNotCreateAnotherAgent()
+    {
+        Harness h = new(ArrApplicationKind.Sonarr);
+        h.Remote.FailTests = true;
+        await Assert.ThrowsAsync<ApiProblemException>(() => h.Service.ConfigureAsync(ArrApplicationKind.Sonarr, "instance", new("http://app"), default));
+        Assert.Single(h.Remote.Agents);
+        Assert.NotNull(h.Settings.Value.SonarrInstances[0].WebhookToken);
+        Assert.Null(h.Settings.Value.SonarrInstances[0].WebhookVerifiedAt);
+        Assert.False((await h.Service.GetAsync(ArrApplicationKind.Sonarr, "instance", null, default)).Configured);
+        h.Remote.FailTests = false;
+        Assert.True((await h.Service.ConfigureAsync(ArrApplicationKind.Sonarr, "instance", new("http://app"), default)).Configured);
+        Assert.Equal(1, h.Remote.Creates);
+    }
+
+    [Fact]
+    public async Task DeleteFailureRetainsIdentityAndUnreachableStatusDoesNotPretendAbsence()
+    {
+        Harness h = new(ArrApplicationKind.Sonarr);
+        await h.Service.ConfigureAsync(ArrApplicationKind.Sonarr, "instance", new("http://app"), default);
+        string? secret = h.Settings.Value.SonarrInstances[0].WebhookToken;
+        h.Remote.Unreachable = true;
+        ArrWebhookStatus status = await h.Service.GetAsync(ArrApplicationKind.Sonarr, "instance", null, default);
+        Assert.False(status.Reachable);
+        Assert.True(status.HasStoredIdentity);
+        await Assert.ThrowsAsync<ApiProblemException>(() => h.Service.DeleteAsync(ArrApplicationKind.Sonarr, "instance", default));
+        Assert.Equal(secret, h.Settings.Value.SonarrInstances[0].WebhookToken);
+        h.Remote.Unreachable = false;
+        await h.Service.DeleteAsync(ArrApplicationKind.Sonarr, "instance", default);
+        Assert.Empty(h.Remote.Agents);
+        Assert.Null(h.Settings.Value.SonarrInstances[0].WebhookToken);
+        Assert.Null(h.Settings.Value.SonarrInstances[0].WebhookCallbackUrl);
+        Assert.Null(h.Settings.Value.SonarrInstances[0].WebhookVerifiedAt);
+    }
+
+    [Fact]
+    public async Task AChangedBrowserOriginAfterRestoreRequiresVerificationEvenWithAnInternalCallback()
+    {
+        Harness h = new(ArrApplicationKind.Sonarr);
+        await h.Service.ConfigureAsync(ArrApplicationKind.Sonarr, "instance", new("http://app:8080", false, "http://localhost:18080"), default);
+        Assert.True((await h.Service.GetAsync(ArrApplicationKind.Sonarr, "instance", null, default, "http://localhost:18080")).Configured);
+        ArrWebhookStatus moved = await h.Service.GetAsync(ArrApplicationKind.Sonarr, "instance", null, default, "http://localhost:28080");
+        Assert.False(moved.Configured);
+        Assert.False(moved.CallbackMatches);
+        Assert.Equal("http://app:8080/api/integrations/arr-events/instance", moved.CallbackUrl);
+        Assert.Equal(1, h.Remote.Creates);
+    }
+
+    [Fact]
+    public async Task ArrAcceptingTestWithoutAuthenticatedReceiptDoesNotMarkSetupVerified()
+    {
+        Harness h = new(ArrApplicationKind.Sonarr);
+        h.Remote.SuppressReceipt = true;
+        ApiProblemException error = await Assert.ThrowsAsync<ApiProblemException>(() => h.Service.ConfigureAsync(
+            ArrApplicationKind.Sonarr, "instance", new("http://app"), default));
+        Assert.Equal(502, error.StatusCode);
+        Assert.Single(h.Remote.Agents);
+        Assert.NotNull(h.Settings.Value.SonarrInstances[0].WebhookToken);
+        Assert.Null(h.Settings.Value.SonarrInstances[0].WebhookVerifiedAt);
+        Assert.False((await h.Service.GetAsync(ArrApplicationKind.Sonarr, "instance", null, default)).Configured);
+    }
+
+    [Fact]
+    public async Task StatusDetectsManualMethodAndEventChangesWithoutWritingAnything()
+    {
+        Harness h = new(ArrApplicationKind.Sonarr);
+        await h.Service.ConfigureAsync(ArrApplicationKind.Sonarr, "instance", new("http://app"), default);
+        h.Remote.Agents[0]["fields"]![1]!["value"] = 2;
+        Assert.False((await h.Service.GetAsync(ArrApplicationKind.Sonarr, "instance", null, default)).Configured);
+        h.Remote.Agents[0]["fields"]![1]!["value"] = 1;
+        h.Remote.Agents[0]["onGrab"] = false;
+        Assert.False((await h.Service.GetAsync(ArrApplicationKind.Sonarr, "instance", null, default)).Configured);
+        Assert.Equal(1, h.Remote.Creates);
+        Assert.Equal(0, h.Remote.Updates);
+    }
+
+    [Fact]
+    public async Task MatchingUrlWithDifferentSecretIsNeverTakenOverOrDeleted()
+    {
+        Harness h = new(ArrApplicationKind.Sonarr);
+        await h.Service.ConfigureAsync(ArrApplicationKind.Sonarr, "instance", new("http://app"), default);
+        h.Remote.Agents[0]["fields"]![2]!["value"]![0]!["value"] = "foreign-secret";
+        ArrWebhookStatus status = await h.Service.GetAsync(ArrApplicationKind.Sonarr, "instance", null, default);
+        Assert.True(status.OwnershipConflict);
+        Assert.False(status.Configured);
+        await Assert.ThrowsAsync<ApiProblemException>(() => h.Service.ConfigureAsync(ArrApplicationKind.Sonarr, "instance", new("http://app"), default));
+        await Assert.ThrowsAsync<ApiProblemException>(() => h.Service.DeleteAsync(ArrApplicationKind.Sonarr, "instance", default));
+        Assert.Single(h.Remote.Agents);
+    }
+
+    [Theory]
+    [InlineData("file:///tmp/app")]
+    [InlineData("http://user:password@app")]
+    [InlineData("http://app/?token=secret")]
+    [InlineData("http://app/#fragment")]
+    [InlineData("app")]
+    public void CallbackValidationRejectsInvalidAddresses(string value) =>
+        Assert.Equal(400, Assert.Throws<ApiProblemException>(() => ArrWebhookService.CallbackUrl(value, "id")).StatusCode);
+
+    private sealed class Harness
+    {
+        public SettingsStub Settings { get; }
+        public RemoteStub Remote { get; }
+        public ArrWebhookService Service { get; }
+        public Harness(ArrApplicationKind kind)
+        {
+            AppSettings value = new();
+            (kind == ArrApplicationKind.Sonarr ? value.SonarrInstances : value.RadarrInstances).Add(new()
+            { Id = "instance", Name = "ARR", BaseUrl = "http://arr.invalid/proxy", ApiKey = "test-key" });
+            Settings = new(value);
+            ArrWebhookOperations operations = new();
+            Remote = new(kind, Settings, operations);
+            Service = new(Settings, new ArrNotificationClient(new HttpClient(Remote)), operations, TimeProvider.System);
+        }
+    }
+
+    private sealed class SettingsStub(AppSettings settings) : ISettingsService
+    {
+        public AppSettings Value { get; private set; } = settings;
+        public Task<AppSettings> GetAsync(CancellationToken cancellationToken) => Task.FromResult(JsonSerializer.Deserialize<AppSettings>(JsonSerializer.Serialize(Value))!);
+        public Task<AppSettings> SaveAsync(AppSettings value, CancellationToken cancellationToken) { Value = value; return Task.FromResult(value); }
+    }
+
+    private sealed class RemoteStub(ArrApplicationKind kind, SettingsStub settings, ArrWebhookOperations operations) : HttpMessageHandler
+    {
+        public List<JsonObject> Agents { get; } = [];
+        public int Creates { get; private set; }
+        public int Updates { get; private set; }
+        public int VerifiedTests { get; private set; }
+        public bool TokenPersistedBeforeCreate { get; private set; }
+        public bool FailTests { get; set; }
+        public bool SuppressReceipt { get; set; }
+        public bool Unreachable { get; set; }
+        private static JsonObject Schema => JsonNode.Parse("""
+            {"implementation":"Webhook","name":"","onGrab":false,"onDownload":false,"onUpgrade":false,"onHealthIssue":false,"onApplicationUpdate":true,
+             "fields":[{"name":"url"},{"name":"method","selectOptions":[{"name":"POST","value":1},{"name":"PUT","value":2}]},{"name":"headers"}]}
+            """)!.AsObject();
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Assert.Equal("test-key", Assert.Single(request.Headers.GetValues("X-Api-Key")));
+            Assert.StartsWith("/proxy/api/v3/notification", request.RequestUri!.AbsolutePath);
+            if (Unreachable) throw new HttpRequestException("Unreachable");
+            string path = request.RequestUri.AbsolutePath["/proxy/api/v3/notification".Length..].Trim('/');
+            JsonObject? body = request.Content is null ? null : JsonNode.Parse(await request.Content.ReadAsStringAsync(cancellationToken))!.AsObject();
+            if (path == "schema") return Json(new JsonArray(Schema));
+            if (path == "test")
+            {
+                if (FailTests) return new(HttpStatusCode.BadRequest);
+                string challenge = body!["fields"]!.AsArray().OfType<JsonObject>().Single(field => field["name"]!.GetValue<string>() == "headers")
+                    ["value"]!.AsArray().OfType<JsonObject>().Single(pair => pair["key"]!.GetValue<string>() == ArrWebhookOperations.VerificationHeader)["value"]!.GetValue<string>();
+                operations.Confirm(kind, "instance", SuppressReceipt ? "wrong-challenge" : challenge);
+                VerifiedTests++;
+                return Json(new JsonObject());
+            }
+            if (request.Method == HttpMethod.Get) return Json(new JsonArray(Agents.Select(agent => agent.DeepClone()).ToArray()));
+            if (request.Method == HttpMethod.Delete)
+            {
+                Agents.RemoveAll(agent => agent["id"]!.GetValue<int>().ToString() == path.TrimStart('/'));
+                return new(HttpStatusCode.NoContent);
+            }
+            if (request.Method == HttpMethod.Post)
+            {
+                TokenPersistedBeforeCreate = settings.Value.SonarrInstances.Concat(settings.Value.RadarrInstances).Single().WebhookToken?.Length == 43;
+                Creates++; body!["id"] = Creates;
+            }
+            else { Updates++; Agents.RemoveAll(agent => agent["id"]!.GetValue<int>() == body!["id"]!.GetValue<int>()); }
+            Agents.Add((JsonObject)body!.DeepClone());
+            return Json(body);
+        }
+        private static HttpResponseMessage Json(JsonNode value) => new(HttpStatusCode.OK) { Content = new StringContent(value.ToJsonString()) };
+    }
+}

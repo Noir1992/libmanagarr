@@ -10,10 +10,11 @@ import { AppSettingsService } from '../../services/app-settings.service';
 import { TranslationKey } from '../../services/i18n/_i18n-key';
 import { airStatusLabel } from '../../utils/air-status-label.util';
 import { airStatusTone, fileStatusTone } from '../../utils/media-status-tone.util';
+import { DownloadActivityWidget } from '../download-activity/download-activity.widget';
 
 @Component({
   selector: 'app-media-details-dialog',
-  imports: [MatDialogModule, MatIconButton],
+  imports: [MatDialogModule, MatIconButton, DownloadActivityWidget],
   templateUrl: './media-details-dialog.widget.html',
   styleUrl: './media-details-dialog.widget.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -23,7 +24,10 @@ export class MediaDetailsDialogWidget {
   protected readonly i18n = inject(AppI18nService);
   private readonly settings = inject(AppSettingsService);
   private readonly dialogRef = inject(MatDialogRef<MediaDetailsDialogWidget>);
-  readonly data: MediaDetailData = inject(MAT_DIALOG_DATA);
+  private readonly initialData: MediaDetailData = inject(MAT_DIALOG_DATA);
+  get data(): MediaDetailData {
+    return this.initialData.liveData?.() ?? this.initialData;
+  }
   protected readonly closeLabel = computed(() => this.i18n.t('common.close'));
   protected readonly scoreTone = computed(() => {
     const score = this.data.hasFile === false ? null : this.data.customFormatScore;

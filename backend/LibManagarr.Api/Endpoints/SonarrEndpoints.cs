@@ -12,8 +12,8 @@ public static class SonarrEndpoints
         RouteGroupBuilder group = endpoints.MapGroup("/api/sonarr/instances");
         group.RequireAuthorization();
 
-        group.MapGet("/{instanceId}/library", GetLibraryAsync);
-        group.MapPost("/library", PostLibraryAsync);
+        group.MapGet("/{instanceId}/library", GetLibraryAsync).AddEndpointFilter(new ArrDownloadStatusFilter(ArrApplicationKind.Sonarr));
+        group.MapPost("/library", PostLibraryAsync).AddEndpointFilter(new ArrDownloadStatusFilter(ArrApplicationKind.Sonarr));
         group.MapPost("/library/filter-values", PostFilterValuesAsync);
         group.MapGet("/{instanceId}/poster/{seriesId:int}", GetPosterAsync);
 

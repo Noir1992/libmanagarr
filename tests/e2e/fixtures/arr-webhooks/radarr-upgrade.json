@@ -1,0 +1,83 @@
+{
+  "movie": {
+    "id": 2,
+    "title": "My Neighbor Totoro",
+    "year": 1988,
+    "releaseDate": "1995-03-08",
+    "folderPath": "/media/movies/My Neighbor Totoro (1988)",
+    "tmdbId": 8392,
+    "imdbId": "tt0096283",
+    "overview": "Two sisters move to the country with their father in order to be closer to their hospitalized mother, and discover the surrounding trees are inhabited by Totoros, magical spirits of the forest. When the youngest runs away from home, the older sister seeks help from the spirits to find her.",
+    "genres": ["Fantasy", "Animation", "Family"],
+    "images": [
+      {
+        "coverType": "poster",
+        "url": "/MediaCover/2/poster.jpg?h=5dd24b48dfac59220eda",
+        "remoteUrl": "https://image.tmdb.org/t/p/original/rtGDOeG9LzoerkDGZF9dnVeLppL.jpg"
+      },
+      {
+        "coverType": "fanart",
+        "url": "/MediaCover/2/fanart.jpg?h=81c97c4c23e8d4eb4b34",
+        "remoteUrl": "https://image.tmdb.org/t/p/original/zkThiZAaAie8Lw7RAc5yPTOewBV.jpg"
+      }
+    ],
+    "tags": [],
+    "originalLanguage": { "id": 8, "name": "Japanese" }
+  },
+  "remoteMovie": { "tmdbId": 8392, "imdbId": "tt0096283", "title": "My Neighbor Totoro", "year": 1988 },
+  "movieFile": {
+    "id": 4,
+    "relativePath": "My.Neighbor.Totoro.1988.1080p.WEB-DL.x264-PROBE.mkv",
+    "path": "/media/movies/My Neighbor Totoro (1988)/My.Neighbor.Totoro.1988.1080p.WEB-DL.x264-PROBE.mkv",
+    "quality": "WEBDL-1080p",
+    "qualityVersion": 1,
+    "releaseGroup": "PROBE",
+    "indexerFlags": "0",
+    "size": 195672,
+    "dateAdded": "2026-12-11T11:14:55.3532839Z",
+    "languages": [{ "id": 8, "name": "Japanese" }],
+    "mediaInfo": {
+      "audioChannels": 2,
+      "audioCodec": "AAC",
+      "audioLanguages": ["jpn"],
+      "height": 1080,
+      "width": 1920,
+      "subtitles": [],
+      "videoCodec": "x264",
+      "videoDynamicRange": "",
+      "videoDynamicRangeType": ""
+    },
+    "sourcePath": "/media/probe/radarr/import-2/My.Neighbor.Totoro.1988.1080p.WEB-DL.x264-PROBE.mkv"
+  },
+  "isUpgrade": true,
+  "deletedFiles": [
+    {
+      "id": 3,
+      "relativePath": "My.Neighbor.Totoro.1988.1080p.WEB-DL.x264-PROBE.mkv",
+      "path": "/media/movies/My Neighbor Totoro (1988)/My.Neighbor.Totoro.1988.1080p.WEB-DL.x264-PROBE.mkv",
+      "quality": "WEBDL-1080p",
+      "qualityVersion": 1,
+      "releaseGroup": "PROBE",
+      "indexerFlags": "0",
+      "size": 195672,
+      "dateAdded": "2026-12-11T11:14:53.0773662Z",
+      "languages": [{ "id": 8, "name": "Japanese" }],
+      "mediaInfo": {
+        "audioChannels": 2,
+        "audioCodec": "AAC",
+        "audioLanguages": ["jpn"],
+        "height": 1080,
+        "width": 1920,
+        "subtitles": [],
+        "videoCodec": "x264",
+        "videoDynamicRange": "",
+        "videoDynamicRangeType": ""
+      }
+    }
+  ],
+  "customFormatInfo": { "customFormats": [], "customFormatScore": 0 },
+  "release": { "size": 0, "indexerFlags": [] },
+  "eventType": "Download",
+  "instanceName": "Radarr",
+  "applicationUrl": ""
+}

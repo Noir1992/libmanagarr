@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
@@ -30,6 +31,10 @@ static async Task<int> RunHostAsync(string[] args, ApplicationRestart restart)
     builder.Services.ConfigureHttpJsonOptions((options) =>
     {
         options.SerializerOptions.Converters.Add(new JsonStringEnumConverter());
+        options.SerializerOptions.TypeInfoResolver = new DefaultJsonTypeInfoResolver
+        {
+            Modifiers = { ArrWebhookCredentials.HideToken }
+        };
     });
     builder.Services.AddOptions<FrontendOptions>()
         .Bind(builder.Configuration.GetSection(FrontendOptions.SectionName))
@@ -48,6 +53,16 @@ static async Task<int> RunHostAsync(string[] args, ApplicationRestart restart)
     builder.Services.AddSingleton<IHistoryStore, SqliteHistoryStore>();
     builder.Services.AddSingleton<IAccountStore, SqliteAccountStore>();
     builder.Services.AddSingleton(TimeProvider.System);
+    builder.Services.AddSingleton<ArrEvents>();
+    builder.Services.AddSingleton<SqliteDownloadStore>();
+    builder.Services.AddScoped<ArrDownloadService>();
+    builder.Services.AddScoped<ArrDownloadQueueService>();
+    builder.Services.AddHttpClient<ArrQueueClient>(client => client.Timeout = TimeSpan.FromSeconds(20));
+    builder.Services.AddHostedService<ArrDownloadQueueBackgroundService>();
+    builder.Services.AddSingleton<ArrWebhookOperations>();
+    builder.Services.AddScoped<ArrWebhookService>();
+    builder.Services.AddHttpClient<ArrNotificationClient>(client => client.Timeout = TimeSpan.FromSeconds(20));
+    builder.Services.AddHostedService<ArrEventSyncService>();
     builder.Services.AddSingleton(restart);
     builder.Services.AddSingleton<BackupOperationCoordinator>();
     builder.Services.AddSingleton<BackupStatusService>();
@@ -147,6 +162,15 @@ static async Task<int> RunHostAsync(string[] args, ApplicationRestart restart)
     builder.Services.AddRateLimiter((options) =>
     {
         options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+        options.AddPolicy("arr-event", context => RateLimitPartition.GetFixedWindowLimiter(
+            context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 240,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }));
         // One window per source address. The framework creates it on the first request from that
         // address and retires the ones that stayed idle; the permit count inside it comes from the
         // settings with every request, so a change there acts without a restart.
@@ -161,6 +185,11 @@ static async Task<int> RunHostAsync(string[] args, ApplicationRestart restart)
         options.OnRejected = static async (context, cancellationToken) =>
         {
             HttpContext httpContext = context.HttpContext;
+            if (httpContext.GetEndpoint()?.Metadata.GetMetadata<ArrWebhookAuthenticationMetadata>() is not null)
+            {
+                httpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+                return;
+            }
             TimeProvider timeProvider = httpContext.RequestServices.GetRequiredService<TimeProvider>();
             // The answer names the time the rejecting window really has left instead of a fixed
             // minute, read from the same clock that counted the requests of that window.
@@ -270,6 +299,8 @@ static async Task<int> RunHostAsync(string[] args, ApplicationRestart restart)
     app.MapAuthEndpoints();
     app.MapAccountEndpoints();
     app.MapSettingsEndpoints();
+    app.MapArrEventEndpoints();
+    app.MapArrWebhookEndpoints();
     app.MapLogsEndpoints();
     app.MapSonarrEndpoints();
     app.MapRadarrEndpoints();

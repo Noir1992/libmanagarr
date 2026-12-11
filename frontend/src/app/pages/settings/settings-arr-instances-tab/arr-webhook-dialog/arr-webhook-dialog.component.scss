@@ -1,0 +1,36 @@
+:host {
+  display: block;
+}
+mat-dialog-content {
+  display: grid;
+  gap: 0.75rem;
+}
+p {
+  margin: 0;
+  line-height: 1.5;
+}
+input[type='url'] {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.65rem;
+  border: 1px solid currentColor;
+  border-radius: 0.4rem;
+}
+.interval-hint {
+  border-inline-start: 3px solid currentColor;
+  padding-inline-start: 0.75rem;
+}
+.error {
+  color: var(--mat-sys-error);
+}
+.duplicate-choice,
+.callback-label,
+.button-content {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+mat-dialog-actions {
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}

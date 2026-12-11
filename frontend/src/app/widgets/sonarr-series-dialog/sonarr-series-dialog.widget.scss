@@ -195,10 +195,21 @@
     white-space: nowrap;
   }
 
-  /* Episode number: narrow */
+  /* Keep the episode number and its activity icon together without truncation. */
   tbody td:first-child,
   thead th:first-child {
-    width: 48px;
+    width: 5rem;
+  }
+
+  tbody td:first-child {
+    overflow: visible;
+    text-overflow: clip;
+  }
+
+  .episode-number {
+    display: inline-flex;
+    align-items: center;
+    white-space: nowrap;
   }
 
   /* Monitored checkbox: narrow, centered */

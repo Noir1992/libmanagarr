@@ -37,6 +37,8 @@
                 >
                   <span class="material-symbols-outlined" aria-hidden="true">link</span>
                 </a>
+              } @else if (row.key === 'filter.fileStatus' && data.downloadActivity) {
+                <app-download-activity [activity]="data.downloadActivity" />
               } @else {
                 {{ row.value }}
               }
@@ -76,8 +78,13 @@
                 @for (ep of season.episodes; track ep.number) {
                   <tr (click)="openEpisode(ep.details)" [class.episode-clickable]="!!ep.details">
                     <td>
-                      <span class="episode-details-button" [class.available]="!!ep.hasFile">
-                        {{ ep.number }}
+                      <span class="episode-number">
+                        <span class="episode-details-button" [class.available]="!!ep.hasFile">
+                          {{ ep.number }}
+                        </span>
+                        @if (ep.downloadActivity) {
+                          <app-download-activity [activity]="ep.downloadActivity" [iconOnly]="true" />
+                        }
                       </span>
                     </td>
                     <td class="series-dialog-title-cell">{{ ep.title || naLabel() }}</td>

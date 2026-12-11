@@ -61,7 +61,13 @@ export class RadarrTableWidget {
   protected openMovieDetails(movie: RadarrTableMovieType, event: Event): void {
     if (!isDetailRowActivation(event)) return;
     this.dialog.open(MediaDetailsDialogWidget, {
-      data: movieDetailData(movie, this.table().instanceName),
+      data: {
+        ...movieDetailData(movie, this.table().instanceName),
+        liveData: () => {
+          const current = this.table().movies.find((row) => row.id === movie.id);
+          return current ? movieDetailData(current, this.table().instanceName) : undefined;
+        },
+      },
       width: '700px',
       maxWidth: '95vw',
     });

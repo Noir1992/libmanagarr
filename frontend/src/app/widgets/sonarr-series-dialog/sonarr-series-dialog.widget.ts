@@ -12,10 +12,12 @@ import { TranslationKey } from '../../services/i18n/_i18n-key';
 import { airStatusLabel } from '../../utils/air-status-label.util';
 import { airStatusTone, libraryStatusTone } from '../../utils/media-status-tone.util';
 import { specialsLast } from '../../utils/media-detail-utils';
+import { DownloadActivityWidget } from '../download-activity/download-activity.widget';
+import { DownloadActivity } from '../../interfaces/library/download-activity';
 
 @Component({
   selector: 'app-sonarr-series-dialog',
-  imports: [DatePipe, MatDialogModule, MatIconButton],
+  imports: [DatePipe, MatDialogModule, MatIconButton, DownloadActivityWidget],
   templateUrl: './sonarr-series-dialog.widget.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './sonarr-series-dialog.widget.scss',
@@ -26,12 +28,16 @@ export class SonarrSeriesDialogWidget {
   private readonly dialogRef: MatDialogRef<SonarrSeriesDialogWidget> = inject(MatDialogRef<SonarrSeriesDialogWidget>);
   private readonly dialog = inject(MatDialog);
   private readonly locale = inject(LOCALE_ID);
-  readonly data: MediaGridItem = inject(MAT_DIALOG_DATA);
+  private readonly initialData: MediaGridItem = inject(MAT_DIALOG_DATA);
+  get data(): MediaGridItem {
+    return this.initialData.liveData?.() ?? this.initialData;
+  }
 
   protected readonly seasons: Signal<
     {
       number: number;
       episodes: {
+        downloadActivity?: DownloadActivity | null;
         details?: MediaDetailData;
         number: number;
         title?: string;
@@ -93,7 +99,17 @@ export class SonarrSeriesDialogWidget {
 
   protected openEpisode(details: MediaDetailData | undefined): void {
     if (!details) return;
-    this.dialog.open(MediaDetailsDialogWidget, { data: details, width: '700px', maxWidth: '95vw' });
+    this.dialog.open(MediaDetailsDialogWidget, {
+      data: {
+        ...details,
+        liveData: () =>
+          this.data.seriesData?.seasons
+            .find((season) => season.number === details.seasonNumber)
+            ?.episodes.find((episode) => episode.number === details.episodeNumber)?.details,
+      },
+      width: '700px',
+      maxWidth: '95vw',
+    });
   }
 
   protected seasonTitle(seasonNumber: number): string {
