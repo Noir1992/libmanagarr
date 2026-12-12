@@ -12,7 +12,7 @@ public sealed class SymlinkChangeHub
     public string Generation { get; } = Guid.NewGuid().ToString("N");
     private long revision;
     public long Revision { get { lock (gate) return revision; } }
-    public static readonly string[] All = ["links", "suggestions", "rejections", "count", "settings", "inspect", "library"];
+    public static readonly string[] All = ["links", "suggestions", "rejections", "count", "settings", "inspect", "library", "downloads"];
 
     public void Publish(params string[] areas)
     {

@@ -20,7 +20,7 @@ import {
 import { MatIconButton } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInput } from '@angular/material/input';
-import { firstValueFrom, forkJoin, Observable, Subject, Subscription, takeUntil } from 'rxjs';
+import { finalize, firstValueFrom, forkJoin, Observable, Subject, Subscription, takeUntil } from 'rxjs';
 import { AiredStatus } from '../../enums/aired-status';
 import { MonitoredStatus } from '../../enums/monitored-status';
 import { LibrarySortDirection } from '../../enums/library-sort-direction';
@@ -625,6 +625,7 @@ export class LibraryPage implements OnInit, OnDestroy {
   /* Lifecycle */
   private activeRequest?: Subscription;
   private debounceTimer?: ReturnType<typeof setTimeout>;
+  private userLoadScheduled = false;
   private destroyed = false;
   private filterValuesSequence = 0;
   private readonly cancelFilterValues = new Subject<void>();
@@ -656,13 +657,25 @@ export class LibraryPage implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
-    this.unsubscribeLive = this.live.subscribeArea('library', async () => {
-      if (this.destroyed || !this.initialLoadComplete()) return;
-      if (await this.loadFilterValues()) this.loadData(true);
-    });
+    const library = this.live.subscribeArea('library', () => this.refreshLiveLibrary(true));
+    const downloads = this.live.subscribeArea('downloads', () => this.refreshLiveLibrary(false));
+    this.unsubscribeLive = () => {
+      library();
+      downloads();
+    };
     this.restoreViewMode();
     this.restoreSort();
     void this.initializeSettingsAsync();
+  }
+
+  private async refreshLiveLibrary(refreshFilters: boolean): Promise<void> {
+    if (this.destroyed || !this.initialLoadComplete()) return;
+    // The live service retains and retries an invalidation while a user request is running.
+    if (this.loading() || this.userLoadScheduled) throw new Error('Library user request in progress');
+    if (refreshFilters && !(await this.loadFilterValues(true))) return;
+    if (this.destroyed) return;
+    if (this.loading() || this.userLoadScheduled) throw new Error('Library user request in progress');
+    await this.loadData(true, true);
   }
 
   private async initializeSettingsAsync(): Promise<void> {
@@ -685,14 +698,14 @@ export class LibraryPage implements OnInit, OnDestroy {
     });
   }
 
-  private async loadFilterValues(): Promise<boolean> {
+  private async loadFilterValues(background = false): Promise<boolean> {
     if (this.destroyed) return false;
     clearTimeout(this.debounceTimer);
     const sequence = ++this.filterValuesSequence;
     this.cancelFilterValues.next();
     this.loadSequence++;
     this.activeRequest?.unsubscribe();
-    this.loading.set(true);
+    if (!background) this.loading.set(true);
 
     const calls: Observable<LibraryFilterValues>[] = [];
 
@@ -743,7 +756,10 @@ export class LibraryPage implements OnInit, OnDestroy {
       this.arrInstanceFilters.set(mergedFilterValues);
       return true;
     } catch (error: unknown) {
-      if (!this.destroyed && sequence === this.filterValuesSequence) this.handelLoadError(error);
+      if (!this.destroyed && sequence === this.filterValuesSequence) {
+        if (background) throw error;
+        this.handelLoadError(error);
+      }
       return false;
     }
   }
@@ -885,15 +901,20 @@ export class LibraryPage implements OnInit, OnDestroy {
     this.loadSequence++;
     this.activeRequest?.unsubscribe();
     clearTimeout(this.debounceTimer);
-    this.debounceTimer = setTimeout(() => this.loadData(), 200);
+    this.userLoadScheduled = true;
+    this.debounceTimer = setTimeout(() => {
+      this.userLoadScheduled = false;
+      void this.loadData();
+    }, 200);
   }
 
-  private loadData(preserveRows = false): void {
-    if (this.destroyed) return;
+  private loadData(preserveRows = false, background = false): Promise<void> {
+    if (this.destroyed) return Promise.resolve();
+    this.userLoadScheduled = false;
     clearTimeout(this.debounceTimer);
     this.activeRequest?.unsubscribe();
     const sequence = ++this.loadSequence;
-    this.prepareLoadState(preserveRows);
+    this.prepareLoadState(preserveRows, background);
 
     const filter: LibraryRequestFilter = this.buildLibraryRequestFilters();
     const calls: { [key: string]: Observable<RadarrLibraryBatchResponse | SonarrLibraryBatchResponse> } = {};
@@ -910,49 +931,57 @@ export class LibraryPage implements OnInit, OnDestroy {
       this.filteredCounts.set({});
       this.loading.set(false);
       this.initialLoadComplete.set(true);
-      return;
+      return Promise.resolve();
     }
 
-    this.activeRequest = forkJoin(calls).subscribe({
-      next: (response: { [key: string]: RadarrLibraryBatchResponse | SonarrLibraryBatchResponse }) => {
-        if (sequence !== this.loadSequence) return;
-        if (response['radarr']) {
-          for (const instanceResult of (response['radarr'] as RadarrLibraryBatchResponse).instances) {
-            this.upsertRadarrInstanceTable(instanceResult);
-          }
-        }
+    return new Promise<void>((resolve, reject) => {
+      this.activeRequest = forkJoin(calls)
+        .pipe(finalize(resolve))
+        .subscribe({
+          next: (response: { [key: string]: RadarrLibraryBatchResponse | SonarrLibraryBatchResponse }) => {
+            if (sequence !== this.loadSequence) return;
+            if (response['radarr']) {
+              for (const instanceResult of (response['radarr'] as RadarrLibraryBatchResponse).instances) {
+                this.upsertRadarrInstanceTable(instanceResult);
+              }
+            }
 
-        if (response['sonarr']) {
-          for (const instanceResult of (response['sonarr'] as SonarrLibraryBatchResponse).instances) {
-            this.upsertSonarrInstanceTable(instanceResult);
-          }
-        }
+            if (response['sonarr']) {
+              for (const instanceResult of (response['sonarr'] as SonarrLibraryBatchResponse).instances) {
+                this.upsertSonarrInstanceTable(instanceResult);
+              }
+            }
 
-        if (preserveRows) {
-          const radarrIds = new Set(
-            (response['radarr'] as RadarrLibraryBatchResponse | undefined)?.instances.map((value) => value.instanceId),
-          );
-          const sonarrIds = new Set(
-            (response['sonarr'] as SonarrLibraryBatchResponse | undefined)?.instances.map((value) => value.instanceId),
-          );
-          this.radarrInstanceTables.update((tables) => tables.filter((table) => radarrIds.has(table.instanceId)));
-          this.sonarrInstanceTables.update((tables) => tables.filter((table) => sonarrIds.has(table.instanceId)));
-        }
-        this.filteredCounts.set(
-          Object.values(response).reduce((counts, result) => this.mergeFilterCounts(counts, result.counts), {} as LibraryFilterCounts),
-        );
-        this.loading.set(false);
-        this.initialLoadComplete.set(true);
-      },
-      error: (error: HttpErrorResponse) => {
-        if (sequence === this.loadSequence) this.handelLoadError(error);
-      },
+            if (preserveRows) {
+              const radarrIds = new Set(
+                (response['radarr'] as RadarrLibraryBatchResponse | undefined)?.instances.map((value) => value.instanceId),
+              );
+              const sonarrIds = new Set(
+                (response['sonarr'] as SonarrLibraryBatchResponse | undefined)?.instances.map((value) => value.instanceId),
+              );
+              this.radarrInstanceTables.update((tables) => tables.filter((table) => radarrIds.has(table.instanceId)));
+              this.sonarrInstanceTables.update((tables) => tables.filter((table) => sonarrIds.has(table.instanceId)));
+            }
+            this.filteredCounts.set(
+              Object.values(response).reduce((counts, result) => this.mergeFilterCounts(counts, result.counts), {} as LibraryFilterCounts),
+            );
+            this.loading.set(false);
+            this.loadError.set(null);
+            this.initialLoadComplete.set(true);
+          },
+          error: (error: HttpErrorResponse) => {
+            if (sequence === this.loadSequence) {
+              if (background) reject(error);
+              else this.handelLoadError(error);
+            }
+          },
+        });
     });
   }
 
-  private prepareLoadState(preserveRows = false): void {
-    this.loading.set(true);
-    this.loadError.set(null);
+  private prepareLoadState(preserveRows = false, background = false): void {
+    if (!preserveRows || !this.initialLoadComplete()) this.loading.set(true);
+    if (!background) this.loadError.set(null);
     if (!preserveRows) {
       this.sonarrInstanceTables.set([]);
       this.radarrInstanceTables.set([]);

@@ -2,7 +2,8 @@ import { inject, Injectable } from '@angular/core';
 import { SymlinkService } from './symlink.service';
 
 const SYMLINK_AREAS = ['links', 'suggestions', 'rejections', 'count', 'settings'];
-const ALL = [...SYMLINK_AREAS, 'library'];
+const ALL = [...SYMLINK_AREAS, 'library', 'downloads'];
+const BACKGROUND_RECONCILE_AFTER_MS = 120_000;
 interface Change {
   generation: string;
   revision: number;
@@ -26,9 +27,10 @@ export class SymlinkLiveService {
   private readDelay = 150;
   private generation = '';
   private revision = -1;
+  private hiddenAt: number | null = null;
   private readonly subscribers = new Map<string, Set<() => void | Promise<void>>>();
 
-  subscribeArea(area: 'library' | 'settings', refresh: () => void | Promise<void>): () => void {
+  subscribeArea(area: 'library' | 'settings' | 'downloads', refresh: () => void | Promise<void>): () => void {
     const listeners = this.subscribers.get(area) ?? new Set();
     listeners.add(refresh);
     this.subscribers.set(area, listeners);
@@ -43,6 +45,7 @@ export class SymlinkLiveService {
     if (this.running) return;
     this.running = true;
     this.session++;
+    this.hiddenAt = document.hidden ? Date.now() : null;
     document.addEventListener('visibilitychange', this.visibility);
     this.connect();
   }
@@ -56,6 +59,7 @@ export class SymlinkLiveService {
     if (this.retry !== null) clearTimeout(this.retry);
     this.timer = this.retry = null;
     this.dirty.clear();
+    this.hiddenAt = null;
     this.symlinks.invalidateReads();
     document.removeEventListener('visibilitychange', this.visibility);
   }
@@ -116,7 +120,14 @@ export class SymlinkLiveService {
   }
 
   private readonly visibility = (): void => {
-    if (!document.hidden) this.mark(ALL);
+    if (document.hidden) {
+      this.hiddenAt ??= Date.now();
+      return;
+    }
+    const needsReconcile = this.source === null || (this.hiddenAt !== null && Date.now() - this.hiddenAt >= BACKGROUND_RECONCILE_AFTER_MS);
+    this.hiddenAt = null;
+    if (needsReconcile) this.mark(ALL);
+    else this.schedule();
   };
 
   private mark(areas: readonly string[]): void {
@@ -148,6 +159,8 @@ export class SymlinkLiveService {
       const symlinkAreas = new Set([...areas].filter((area) => SYMLINK_AREAS.includes(area)));
       if (this.pageActive && symlinkAreas.size) await this.symlinks.refreshAreas(symlinkAreas);
       for (const area of areas) {
+        // A full library read also contains download activity. Do not fetch it twice.
+        if (area === 'downloads' && areas.has('library') && this.subscribers.has('library')) continue;
         for (const refresh of this.subscribers.get(area) ?? []) await refresh();
       }
       if (session !== this.session) return;

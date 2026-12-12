@@ -91,6 +91,92 @@ describe('SymlinkLiveService', () => {
     expect(refresh).toHaveBeenCalledTimes(2);
   });
 
+  it.each([2000, 60_000, 119_000])('does not reload an unchanged library after %i ms away', async (duration) => {
+    const refresh = vi.fn();
+    live.start();
+    live.subscribeArea('library', refresh);
+    Stream.instances[0].send([], 0);
+    await advance(150);
+    refresh.mockClear();
+    symlinks.refreshCount.mockClear();
+    symlinks.invalidateReads.mockClear();
+    hidden = true;
+    document.dispatchEvent(new Event('visibilitychange'));
+    await advance(duration);
+    hidden = false;
+    document.dispatchEvent(new Event('visibilitychange'));
+    await advance(150);
+    expect(refresh).not.toHaveBeenCalled();
+    expect(symlinks.refreshCount).not.toHaveBeenCalled();
+    expect(symlinks.invalidateReads).not.toHaveBeenCalled();
+  });
+
+  it('retains download-only invalidations while hidden without refreshing filters or symlinks', async () => {
+    const library = vi.fn();
+    const downloads = vi.fn();
+    live.start();
+    live.subscribeArea('library', library);
+    live.subscribeArea('downloads', downloads);
+    Stream.instances[0].send([], 0);
+    await advance(150);
+    library.mockClear();
+    downloads.mockClear();
+    symlinks.refreshCount.mockClear();
+    symlinks.invalidateReads.mockClear();
+    hidden = true;
+    document.dispatchEvent(new Event('visibilitychange'));
+    Stream.instances[0].send(['downloads'], 1);
+    Stream.instances[0].send(['downloads'], 2);
+    await advance(2000);
+    expect(downloads).not.toHaveBeenCalled();
+    hidden = false;
+    document.dispatchEvent(new Event('visibilitychange'));
+    await advance(150);
+    expect(downloads).toHaveBeenCalledTimes(1);
+    expect(library).not.toHaveBeenCalled();
+    expect(symlinks.refreshCount).not.toHaveBeenCalled();
+    expect(symlinks.invalidateReads).not.toHaveBeenCalled();
+  });
+
+  it('reconciles once after two minutes away and lets a full library refresh cover download activity', async () => {
+    const library = vi.fn();
+    const downloads = vi.fn();
+    live.start();
+    live.subscribeArea('library', library);
+    live.subscribeArea('downloads', downloads);
+    Stream.instances[0].send([], 0);
+    await advance(150);
+    library.mockClear();
+    downloads.mockClear();
+    hidden = true;
+    document.dispatchEvent(new Event('visibilitychange'));
+    await advance(120_000);
+    hidden = false;
+    document.dispatchEvent(new Event('visibilitychange'));
+    await advance(150);
+    expect(library).toHaveBeenCalledTimes(1);
+    expect(downloads).not.toHaveBeenCalled();
+    Stream.instances[0].send(['library', 'downloads']);
+    await advance(150);
+    expect(library).toHaveBeenCalledTimes(2);
+    expect(downloads).not.toHaveBeenCalled();
+  });
+
+  it('retries a download refresh that was deferred by a foreground request', async () => {
+    const refresh = vi.fn().mockResolvedValue(undefined);
+    live.start();
+    live.subscribeArea('downloads', refresh);
+    Stream.instances[0].send([], 0);
+    await advance(150);
+    refresh.mockClear();
+    refresh.mockRejectedValueOnce(new Error('Library user request in progress'));
+    Stream.instances[0].send(['downloads']);
+    await advance(150);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    await advance(1000);
+    expect(refresh).toHaveBeenCalledTimes(2);
+  });
+
   it('opens one stream, reads only the count outside the page and closes at logout', async () => {
     live.start();
     live.start();

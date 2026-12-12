@@ -21,7 +21,7 @@ public sealed class ArrDownloadService(SqliteDownloadStore store, ISettingsServi
             bool updated = Apply(rows, change, files, now);
             return Reconcile(rows, files) || updated;
         }, now, token);
-        if (changed) changes.Publish("library");
+        if (changed) changes.Publish("downloads");
     }
 
     public async Task<IReadOnlyDictionary<int, DownloadActivity>> GetAsync(ArrApplicationKind kind, string instanceId,
@@ -128,7 +128,7 @@ public sealed class ArrDownloadService(SqliteDownloadStore store, ISettingsServi
             }
             return updated;
         }, now, token);
-        if (changed) changes.Publish("library");
+        if (changed) changes.Publish("downloads");
     }
 
     private static bool SetQueueDetails(DownloadObservation row, ArrQueueDetails details)

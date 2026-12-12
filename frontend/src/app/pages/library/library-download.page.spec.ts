@@ -1,6 +1,8 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { of } from 'rxjs';
+import { firstValueFrom, of, Subject, throwError } from 'rxjs';
+import { RadarrLibraryBatchResponse } from '../../interfaces/library/radarr-library-batch-response';
+import { LibraryFilterValues } from '../../interfaces/library/library-filter-values';
 import { LibraryPage } from './library.page';
 import { AppSettingsService } from '../../services/app-settings.service';
 import { AppI18nService } from '../../services/app-i18n.service';
@@ -14,6 +16,7 @@ describe('Library download activity', () => {
   it('keeps instance-specific activity in table, card and movie details and reloads through its live subscription', async () => {
     let activity: DownloadActivity | null = { state: 'loading', observedAt: '2026-12-11T12:00:00Z', correlated: true };
     let refresh!: () => Promise<void>;
+    let refreshDownloads!: () => Promise<void>;
     const unsubscribe = vi.fn();
     const radarr = {
       fetchFilterValues: vi.fn().mockReturnValue(of({})),
@@ -92,8 +95,9 @@ describe('Library download activity', () => {
         }),
       ),
     };
-    const subscribeArea = vi.fn().mockImplementation((_area: string, callback: () => Promise<void>) => {
-      refresh = callback;
+    const subscribeArea = vi.fn().mockImplementation((area: string, callback: () => Promise<void>) => {
+      if (area === 'library') refresh = callback;
+      else refreshDownloads = callback;
       return unsubscribe;
     });
     TestBed.configureTestingModule({
@@ -129,13 +133,61 @@ describe('Library download activity', () => {
       expect(episodes?.[0].downloadActivity?.state).toBe('loading');
       expect(episodes?.[0].details?.downloadActivity?.state).toBe('loading');
       expect(episodes?.[1].downloadActivity).toBeUndefined();
+      const initialResponse = await firstValueFrom<RadarrLibraryBatchResponse>(radarr.fetchLibrary.mock.results[0].value);
+      const previousTable = page['radarrInstanceTables']()[0];
+      const pending = new Subject<RadarrLibraryBatchResponse>();
+      radarr.fetchLibrary.mockReturnValueOnce(pending.asObservable());
       activity = null;
-      await refresh();
+      page['loadError'].set('Previous failure');
+      const update = refreshDownloads();
+      expect(page['loading']()).toBe(false);
+      expect(page['loadError']()).toBe('Previous failure');
+      expect(page['radarrInstanceTables']()[0]).toBe(previousTable);
+      expect(radarr.fetchFilterValues).toHaveBeenCalledTimes(1);
+      expect(sonarr.fetchFilterValues).toHaveBeenCalledTimes(1);
+      pending.next({
+        ...initialResponse,
+        instances: initialResponse.instances.map((instance) => ({
+          ...instance,
+          rows: instance.rows.map((row) => ({ ...row, downloadActivity: null })),
+        })),
+      });
+      pending.complete();
+      await update;
+      expect(page['loadError']()).toBeNull();
       expect(page['gridItems']().find((item) => item.kind === 'movie')?.downloadActivity).toBeNull();
       expect(page['gridItems']().find((item) => item.kind === 'series')?.downloadActivity?.state).toBe('manualIntervention');
+      // Snapshot changes refresh filter values too, while the existing rows remain visible.
+      const filters = new Subject<LibraryFilterValues>();
+      radarr.fetchFilterValues.mockReturnValueOnce(filters.asObservable());
+      const fullUpdate = refresh();
+      expect(page['loading']()).toBe(false);
+      expect(page['radarrInstanceTables']()[0].movies).toHaveLength(1);
+      filters.next({ genres: [], tags: [], statuses: [], qualityProfiles: [], audioLanguages: [], subtitleLanguages: [] });
+      filters.complete();
+      await fullUpdate;
+      expect(radarr.fetchFilterValues).toHaveBeenCalledTimes(2);
+      // A failed silent read keeps the last successful data and lets the live service retry.
+      const beforeFailure = page['radarrInstanceTables']()[0];
+      radarr.fetchLibrary.mockReturnValueOnce(throwError(() => new Error('Temporary outage')));
+      await expect(refreshDownloads()).rejects.toThrow('Temporary outage');
+      expect(page['radarrInstanceTables']()[0]).toBe(beforeFailure);
+      expect(page['loading']()).toBe(false);
+      expect(page['loadError']()).toBeNull();
+      // Live reads cannot cancel a foreground filter request.
+      const foreground = new Subject<RadarrLibraryBatchResponse>();
+      radarr.fetchLibrary.mockReturnValueOnce(foreground.asObservable());
+      const userRequest = page['loadData']();
+      expect(page['loading']()).toBe(true);
+      await expect(refreshDownloads()).rejects.toThrow('Library user request in progress');
+      expect(foreground.observed).toBe(true);
+      foreground.next(initialResponse);
+      foreground.complete();
+      await userRequest;
+      expect(page['loading']()).toBe(false);
     } finally {
       page.ngOnDestroy();
     }
-    expect(unsubscribe).toHaveBeenCalledTimes(1);
+    expect(unsubscribe).toHaveBeenCalledTimes(2);
   });
 });

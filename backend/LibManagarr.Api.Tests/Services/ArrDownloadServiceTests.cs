@@ -191,7 +191,7 @@ public sealed class ArrDownloadServiceTests : IDisposable
         Assert.True(subscription.Reader.TryRead(out _));
         await Send(ArrApplicationKind.Radarr, "Grab", "job");
         Assert.True(subscription.Reader.TryRead(out var change));
-        Assert.Equal(["library"], change.Areas);
+        Assert.Equal(["downloads"], change.Areas);
         await Send(ArrApplicationKind.Radarr, "Grab", "job");
         Assert.False(subscription.Reader.TryRead(out _));
     }
@@ -285,7 +285,7 @@ public sealed class ArrDownloadServiceTests : IDisposable
         Assert.Null(await Status(kind));
         Assert.Empty(await Service().GetActiveKeysAsync(kind, "instance", default));
         using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(5));
-        Assert.Contains("library", (await subscription.Reader.ReadAsync(deadline.Token)).Areas);
+        Assert.Contains("downloads", (await subscription.Reader.ReadAsync(deadline.Token)).Areas);
         await Send(kind, "Grab", "job");
         Assert.Null(await Status(kind));
         // A delayed real import remains authoritative after a queue disappearance.
