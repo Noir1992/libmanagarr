@@ -4,13 +4,22 @@
   [disabled]="disabled()"
   class="material-symbols-outlined {{ size() }}"
   [class.warning]="tone() === 'warning'"
-  [attr.aria-label]="messageText()"
+  [style.color]="iconColor()"
+  [style.--mat-icon-button-icon-color]="iconColor()"
+  [style.font-size]="iconSize()"
+  [style.--mat-icon-button-icon-size]="iconSize()"
+  [attr.aria-label]="ariaLabel() ?? messageText()"
+  [attr.aria-description]="ariaLabel() ? messageText() : null"
   cdkOverlayOrigin
   #origin="cdkOverlayOrigin"
   [attr.aria-expanded]="isOpen()"
   (click)="toggle()"
 >
-  {{ iconName() }}
+  @if (iconTemplate(); as icon) {
+    <ng-container [ngTemplateOutlet]="icon" />
+  } @else {
+    {{ iconName() }}
+  }
 </button>
 
 <div class="info-popover-ghost" [class.info-popover--wide]="wide()" #measurePanel aria-hidden="true">

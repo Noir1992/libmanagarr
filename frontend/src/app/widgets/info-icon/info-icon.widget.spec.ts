@@ -36,6 +36,12 @@ describe('InfoIconWidget', () => {
     expect(button.textContent?.trim()).toBe('warning');
     expect(button.classList).toContain('warning');
     expect(button.getAttribute('aria-label')).toBe('Log path info message');
+    fixture.componentRef.setInput('iconColor', 'rebeccapurple');
+    fixture.componentRef.setInput('ariaLabel', 'Import blocked');
+    fixture.detectChanges();
+    expect(getComputedStyle(button).color).toBe('rgb(102, 51, 153)');
+    expect(button.getAttribute('aria-label')).toBe('Import blocked');
+    expect(button.getAttribute('aria-description')).toBe('Log path info message');
   });
 
   it('places the popover below the icon when neither side fits', () => {

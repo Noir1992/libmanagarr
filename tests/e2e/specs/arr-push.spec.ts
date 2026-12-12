@@ -72,29 +72,32 @@ test('E19: browser webhook setup, live library activity, retries and explicit re
       deliver(request, instances, kind, { ...payload(kind, 'grab'), downloadId: `browser-${kind}` }, tokens[kind]),
     ),
   );
-  await expect(movie.locator('app-download-activity')).toHaveText('Downloading');
-  await expect(series.locator('app-download-activity')).toHaveText('Downloading');
+  await expect(movie.locator('app-download-activity .download-activity-label')).toHaveText('Downloading');
+  await expect(series.locator('app-download-activity .download-activity-label')).toHaveText('Downloading');
   for (const card of [movie, series]) {
-    await expect(card.locator('.media-card-detail-row').filter({ hasText: 'Library status' }).locator('app-download-activity')).toHaveText(
-      'Downloading',
-    );
+    await expect(
+      card
+        .locator('.media-card-detail-row')
+        .filter({ hasText: 'Library status' })
+        .locator('app-download-activity .download-activity-label'),
+    ).toHaveText('Downloading');
     await expect(card.locator('.media-card-details > app-download-activity')).toHaveCount(0);
   }
   await deliver(request, instances, 'radarr', { ...payload('radarr', 'download'), downloadId: 'browser-radarr' }, tokens.radarr);
-  await expect(movie.locator('app-download-activity')).toHaveText('Downloaded');
+  await expect(movie.locator('app-download-activity')).toHaveCount(0);
   // Duplicate/late Grab cannot reopen the completed movie while Sonarr remains independently active.
   await deliver(request, instances, 'radarr', { ...payload('radarr', 'grab'), downloadId: 'browser-radarr' }, tokens.radarr);
-  await expect(movie.locator('app-download-activity')).toHaveText('Downloaded');
-  await expect(series.locator('app-download-activity')).toHaveText('Downloading');
+  await expect(movie.locator('app-download-activity')).toHaveCount(0);
+  await expect(series.locator('app-download-activity .download-activity-label')).toHaveText('Downloading');
   await deliver(request, instances, 'sonarr', { ...payload('sonarr', 'upgrade'), downloadId: 'browser-sonarr' }, tokens.sonarr);
-  await expect(series.locator('app-download-activity')).toHaveText('Upgraded');
+  await expect(series.locator('app-download-activity')).toHaveCount(0);
   await movie.click();
-  await expect(page.getByRole('dialog').locator('app-download-activity')).toHaveText('Downloaded');
+  await expect(page.getByRole('dialog').locator('app-download-activity')).toHaveCount(0);
   await page.keyboard.press('Escape');
   await series.click();
   await expect(
     page.getByRole('dialog').locator('.series-dialog-info-row').filter({ hasText: 'Library status' }).locator('app-download-activity'),
-  ).toHaveText('Upgraded');
+  ).toHaveCount(0);
   await expect(
     page
       .getByRole('dialog')
@@ -114,13 +117,13 @@ test('E19: browser webhook setup, live library activity, retries and explicit re
     { ...payload('sonarr', 'grab'), episodes: [firstEpisode, secondEpisode], downloadId: 'parallel' },
     tokens.sonarr,
   );
-  await expect(series.locator('app-download-activity')).toHaveText('Downloading');
+  await expect(series.locator('app-download-activity .download-activity-label')).toHaveText('Downloading');
   await series.click();
   const episodeRows = page.getByRole('dialog').locator('.series-dialog-episodes-table tbody tr');
   const episodeRow = (number: number) =>
     episodeRows.filter({ has: page.locator('.episode-details-button').filter({ hasText: new RegExp(`^\\s*${number}\\s*$`) }) });
-  await expect(episodeRow(2).getByRole('img', { name: 'Downloading', exact: true })).toBeVisible();
-  await expect(episodeRow(3).getByRole('img', { name: 'Downloading', exact: true })).toBeVisible();
+  await expect(episodeRow(2).getByRole('button', { name: 'Downloading', exact: true })).toBeVisible();
+  await expect(episodeRow(3).getByRole('button', { name: 'Downloading', exact: true })).toBeVisible();
   await deliver(
     request,
     instances,
@@ -128,9 +131,9 @@ test('E19: browser webhook setup, live library activity, retries and explicit re
     { ...payload('sonarr', 'download'), episodes: [firstEpisode], downloadId: 'parallel' },
     tokens.sonarr,
   );
-  await expect(series.locator('app-download-activity')).toHaveText('Downloading');
-  await expect(episodeRow(2).getByRole('img', { name: 'Downloaded', exact: true })).toBeVisible();
-  await expect(episodeRow(3).getByRole('img', { name: 'Downloading', exact: true })).toBeVisible();
+  await expect(series.locator('app-download-activity .download-activity-label')).toHaveText('Downloading');
+  await expect(episodeRow(2).locator('app-download-activity')).toHaveCount(0);
+  await expect(episodeRow(3).getByRole('button', { name: 'Downloading', exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
   await deliver(
     request,
@@ -139,18 +142,18 @@ test('E19: browser webhook setup, live library activity, retries and explicit re
     { ...payload('sonarr', 'download'), episodes: [secondEpisode], downloadId: 'parallel' },
     tokens.sonarr,
   );
-  await expect(series.locator('app-download-activity')).toHaveText('Downloaded');
+  await expect(series.locator('app-download-activity')).toHaveCount(0);
   // A transport reconnect re-reads current observations without creating a second simultaneous stream.
   await page.evaluate(() => (window as unknown as { disconnectTestEventStream: () => void }).disconnectTestEventStream());
   await deliver(request, instances, 'radarr', { ...payload('radarr', 'grab'), downloadId: 'after-reconnect' }, tokens.radarr);
   await expect.poll(() => streams).toBeGreaterThan(1);
-  await expect(movie.locator('app-download-activity')).toHaveText('Downloading');
+  await expect(movie.locator('app-download-activity .download-activity-label')).toHaveText('Downloading');
   await deliver(request, instances, 'radarr', { ...payload('radarr', 'download'), downloadId: 'after-reconnect' }, tokens.radarr);
-  await expect(movie.locator('app-download-activity')).toHaveText('Downloaded');
+  await expect(movie.locator('app-download-activity')).toHaveCount(0);
   // A received observation remains visible when snapshot synchronization fails.
   await mutation(request, 'put', '/api/settings/radarr/0', { ...instances.radarrInstances[0], baseUrl: 'http://runner:1' });
   await deliver(request, instances, 'radarr', { ...payload('radarr', 'grab'), downloadId: 'sync-failure' }, tokens.radarr);
-  await expect(movie.locator('app-download-activity')).toHaveText('Downloading');
+  await expect(movie.locator('app-download-activity .download-activity-label')).toHaveText('Downloading');
   await request.get('/api/auth/csrf');
   const cookie = (await request.storageState()).cookies.find((value) => value.name === 'XSRF-TOKEN')!.value;
   const failedSync = await request.post('/api/settings/sync', {
@@ -158,25 +161,23 @@ test('E19: browser webhook setup, live library activity, retries and explicit re
     headers: { 'X-XSRF-TOKEN': decodeURIComponent(cookie) },
   });
   expect(failedSync.ok()).toBe(false);
-  await expect(movie.locator('app-download-activity')).toHaveText('Downloading');
+  await expect(movie.locator('app-download-activity .download-activity-label')).toHaveText('Downloading');
   await mutation(request, 'put', '/api/settings/radarr/0', instances.radarrInstances[0]);
   await deliver(request, instances, 'radarr', { ...payload('radarr', 'download'), downloadId: 'sync-failure' }, tokens.radarr);
-  await expect(movie.locator('app-download-activity')).toHaveText('Downloaded');
+  await expect(movie.locator('app-download-activity')).toHaveCount(0);
   await page.getByRole('button', { name: 'Toggle view', exact: true }).click();
   await expect(page.getByRole('columnheader', { name: 'Download', exact: true })).toHaveCount(0);
   await expect(
-    page.getByRole('link', { name: 'My Neighbor Totoro', exact: true }).locator('..').getByRole('img', { name: 'Downloaded', exact: true }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole('link', { name: 'Death Note', exact: true }).locator('..').getByRole('img', { name: 'Downloaded', exact: true }),
-  ).toBeVisible();
+    page.getByRole('link', { name: 'My Neighbor Totoro', exact: true }).locator('..').locator('app-download-activity'),
+  ).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Death Note', exact: true }).locator('..').locator('app-download-activity')).toHaveCount(0);
   // ARR exposes no cancellation webhook. These known ids are absent from its real queue;
-  // the active-only worker must clear them through the normal grace/recheck path.
+  // the queue worker must clear them through the normal grace/recheck path.
   for (const kind of ['sonarr', 'radarr'] as const) {
     await deliver(request, instances, kind, { ...payload(kind, 'grab'), downloadId: `cancelled-${kind}` }, tokens[kind]);
   }
-  await expect(page.getByRole('img', { name: 'Downloading', exact: true })).toHaveCount(2);
-  await expect(page.getByRole('img', { name: 'Downloading', exact: true })).toHaveCount(0, { timeout: 150_000 });
+  await expect(page.getByRole('button', { name: 'Downloading', exact: true })).toHaveCount(2);
+  await expect(page.getByRole('button', { name: 'Downloading', exact: true })).toHaveCount(0, { timeout: 150_000 });
   await instanceSettings(page);
   await instanceSection(page, 'Sonarr').getByRole('button', { name: 'Edit webhook', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Remove', exact: true }).click();

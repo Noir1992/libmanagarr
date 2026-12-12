@@ -64,7 +64,8 @@ public sealed class ArrDownloadService(SqliteDownloadStore store, ISettingsServi
             .Select(row => row.Key).ToHashSet(), clock.GetUtcNow(), token);
 
     public async Task ReconcileQueueAsync(ArrApplicationKind kind, ArrInstanceSettings checkedInstance,
-        IReadOnlySet<string> checkedKeys, IReadOnlySet<string> queuedDownloadIds, CancellationToken token)
+        IReadOnlySet<string> checkedKeys, IReadOnlyDictionary<string, ArrQueueDetails> queuedDownloads, CancellationToken token,
+        IReadOnlyList<ArrPendingRelease>? pendingReleases = null)
     {
         using IDisposable settingsLease = await settingsService.BeginUpdateAsync(token);
         AppSettings settings = await settingsService.GetSnapshotAsync(token);
@@ -77,10 +78,40 @@ public sealed class ArrDownloadService(SqliteDownloadStore store, ISettingsServi
         bool changed = await store.UpdateAsync(kind, current.Id, rows =>
         {
             bool updated = Reconcile(rows, files);
+            if (pendingReleases is not null)
+            {
+                HashSet<string> pendingKeys = [];
+                foreach (ArrPendingRelease pending in pendingReleases.Where(p => files.ContainsKey((p.MediaId, p.EpisodeId))))
+                {
+                    string key = $"pending:{pending.QueueId}:{pending.MediaId}:{pending.EpisodeId}";
+                    pendingKeys.Add(key);
+                    DownloadObservation? row = rows.Find(r => r.Key == key);
+                    if (row is null)
+                    {
+                        row = new() { Key = key, MediaId = pending.MediaId, EpisodeId = pending.EpisodeId,
+                            PendingQueueId = pending.QueueId, State = "queued", StartedAt = now, ObservedAt = now };
+                        rows.Add(row);
+                        updated = true;
+                    }
+                    updated |= SetQueueDetails(row, pending.Details) || now - row.ObservedAt >= TimeSpan.FromHours(24);
+                    row.ObservedAt = now;
+                }
+                // A pending release disappearing means it was grabbed or removed, never imported.
+                updated |= rows.RemoveAll(r => r.PendingQueueId.HasValue && !pendingKeys.Contains(r.Key)) > 0;
+            }
             foreach (DownloadObservation row in rows.Where(row => IsPending(row) && checkedKeys.Contains(row.Key) && row.DownloadId is not null))
             {
-                if (queuedDownloadIds.Contains(row.DownloadId!))
+                if (queuedDownloads.TryGetValue(row.DownloadId!, out ArrQueueDetails? queue))
                 {
+                    // Import states take precedence over the transfer status. Only a webhook or
+                    // changed file snapshot confirms completion; unknown queue states retain our observation.
+                    if (row.State != "manualIntervention")
+                    {
+                        string state = queue.GetActivityState() ?? row.State;
+                        updated |= row.State != state;
+                        row.State = state;
+                    }
+                    updated |= SetQueueDetails(row, queue);
                     row.QueueMissingSince = null;
                     updated |= now - row.ObservedAt >= TimeSpan.FromHours(24);
                     row.ObservedAt = now;
@@ -91,6 +122,7 @@ public sealed class ArrDownloadService(SqliteDownloadStore store, ISettingsServi
                 // absent response never settles a download, nor does an HTTP/parse failure.
                 if (now - row.StartedAt < TimeSpan.FromSeconds(90) || now - row.QueueMissingSince < TimeSpan.FromSeconds(30)) continue;
                 row.State = "inactive";
+                row.Queue = null;
                 row.ObservedAt = now;
                 updated = true;
             }
@@ -99,7 +131,18 @@ public sealed class ArrDownloadService(SqliteDownloadStore store, ISettingsServi
         if (changed) changes.Publish("library");
     }
 
-    private static bool IsPending(DownloadObservation row) => row.State is "loading" or "manualIntervention";
+    private static bool SetQueueDetails(DownloadObservation row, ArrQueueDetails details)
+    {
+        bool changed = row.Queue?.Status != details.Status || row.Queue?.DelayedUntil != details.DelayedUntil
+            || row.Queue?.TrackedDownloadState != details.TrackedDownloadState
+            || row.Queue?.TrackedDownloadStatus != details.TrackedDownloadStatus
+            || !(row.Queue?.Messages ?? []).SequenceEqual(details.Messages ?? []);
+        row.Queue = details;
+        return changed;
+    }
+
+    private static bool IsPending(DownloadObservation row) => row.State is "queued" or "loading" or "manualIntervention"
+        or "importPending" or "importing" or "importBlocked";
 
     private static bool Apply(List<DownloadObservation> rows, ArrDownloadEvent change,
         Dictionary<(int Media, int Episode), FileObservation> files, DateTimeOffset now)
@@ -139,6 +182,7 @@ public sealed class ArrDownloadService(SqliteDownloadStore store, ISettingsServi
             if (change.Type == "Download")
             {
                 // Import-complete can omit isUpgrade. Never downgrade an already known upgrade.
+                row.Queue = null;
                 row.State = change.IsUpgrade == true || row.State == "upgraded" ? "upgraded" : "completed";
                 if (change.FileIds.Length == 1) row.FileId = change.FileIds[0];
                 row.ObservedAt = now;
@@ -147,7 +191,11 @@ public sealed class ArrDownloadService(SqliteDownloadStore store, ISettingsServi
             else if (row.State is not ("completed" or "upgraded"))
             {
                 if (change.Type == "Grab" && row.State == "manualIntervention") continue;
-                row.State = change.Type == "ManualInteractionRequired" ? "manualIntervention" : "loading";
+                if (change.Type == "ManualInteractionRequired")
+                {
+                    row.State = "manualIntervention";
+                    if (change.Messages is { Length: > 0 }) row.Queue = new(Messages: change.Messages);
+                }
                 row.ObservedAt = now;
                 changed = true;
             }
@@ -158,18 +206,19 @@ public sealed class ArrDownloadService(SqliteDownloadStore store, ISettingsServi
     private static bool Reconcile(List<DownloadObservation> rows, Dictionary<(int Media, int Episode), FileObservation> files)
     {
         bool changed = false;
-        foreach (DownloadObservation row in rows.Where(row => row.State is "loading" or "manualIntervention"))
+        foreach (DownloadObservation row in rows.Where(row => IsPending(row) && !row.PendingQueueId.HasValue))
         {
             FileObservation? current = files.GetValueOrDefault((row.MediaId, row.EpisodeId));
             if (current?.Identity is null or "missing" || current.At < row.StartedAt || row.BaselineFile is null
                 || current.Identity == row.BaselineFile) continue;
             bool ambiguous = rows.Any(other => other != row && other.MediaId == row.MediaId && other.EpisodeId == row.EpisodeId
-                && other.State is "loading" or "manualIntervention");
+                && IsPending(other) && !other.PendingQueueId.HasValue);
             if (ambiguous) continue;
             // A correlated import for an older/different attempt cannot prove this attempt finished.
             bool anotherImport = rows.Any(other => other != row && other.MediaId == row.MediaId && other.EpisodeId == row.EpisodeId
                 && other.FileId == current.Id && other.DownloadId is not null && other.DownloadId != row.DownloadId);
             if (anotherImport) continue;
+            row.Queue = null;
             row.State = row.BaselineFile == "missing" ? "completed" : "upgraded";
             row.FileId = current.Id;
             row.ObservedAt = current.At;
@@ -180,13 +229,15 @@ public sealed class ArrDownloadService(SqliteDownloadStore store, ISettingsServi
 
     private static DownloadActivity? Aggregate(IEnumerable<DownloadObservation> rows, DateTimeOffset now)
     {
-        DownloadObservation[] pending = rows.Where(row => row.State is "loading" or "manualIntervention").ToArray();
+        DownloadObservation[] pending = rows.Where(IsPending).ToArray();
         DownloadObservation[] fresh = pending.Where(row => now - row.ObservedAt < TimeSpan.FromHours(24)).ToArray();
         DownloadObservation selected;
         if (fresh.Length > 0)
         {
-            selected = fresh.OrderByDescending(row => row.State == "manualIntervention").ThenByDescending(row => row.ObservedAt).First();
-            return new(selected.State, selected.ObservedAt, selected.DownloadId is not null);
+            selected = fresh.OrderByDescending(row => row.State is "manualIntervention" or "importBlocked")
+                .ThenByDescending(row => row.State == "importing").ThenByDescending(row => row.State == "importPending")
+                .ThenByDescending(row => row.State == "loading").ThenByDescending(row => row.ObservedAt).First();
+            return new(selected.State, selected.ObservedAt, selected.DownloadId is not null, selected.Queue);
         }
         if (pending.Length > 0)
         {

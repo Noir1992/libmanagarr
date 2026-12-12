@@ -32,6 +32,9 @@ describe('Download status placement', () => {
     expect(element.querySelector('.media-card-details > app-download-activity')).toBeNull();
     expect(element.querySelector('.media-card-detail-row')?.textContent).toContain('Downloading');
     expect(element.querySelector('.media-card-detail-row')?.textContent).not.toContain('Missing');
+    const status = element.querySelector('.download-activity-label') as HTMLElement;
+    const value = status.closest('.media-card-detail-row-value') as HTMLElement;
+    expect(getComputedStyle(status).fontSize).toBe(getComputedStyle(value).fontSize);
   });
 
   it.each([undefined, 1])(
@@ -57,14 +60,49 @@ describe('Download status placement', () => {
       const element = fixture.nativeElement as HTMLElement;
       const status = () =>
         [...element.querySelectorAll('.detail-row')].find((row) => row.querySelector('dt')?.textContent?.trim() === 'Library status');
-      expect(status()?.querySelector('app-download-activity')?.textContent?.trim()).toBe('Downloading');
+      expect(status()?.querySelector('.download-activity-label')?.textContent?.trim()).toBe('Downloading');
+      expect(status()?.querySelector('dd')?.hasAttribute('title')).toBe(false);
       expect([...element.querySelectorAll('dt')].some((label) => label.textContent?.trim() === 'Download')).toBe(false);
-      current.update((value) => ({ ...value, downloadActivity: null }));
+      current.update((value) => ({ ...value, downloadActivity: null, hasFile: true }));
       await fixture.whenStable();
       expect(status()?.querySelector('app-download-activity')).toBeNull();
-      expect(status()?.querySelector('dd')?.textContent?.trim()).toBe('Missing');
+      expect(status()?.querySelector('dd')?.textContent?.trim()).toBe('Available');
     },
   );
+
+  it.each(['partial', 'present'] as const)('shows %s availability without finished download icons', async (libraryStatus) => {
+    TestBed.configureTestingModule({
+      providers: [
+        {
+          provide: MAT_DIALOG_DATA,
+          useValue: {
+            kind: 'series',
+            id: 1,
+            title: 'Series',
+            url: '',
+            posterUrl: null,
+            detailRows: [],
+            downloadActivity: null,
+            seriesData: {
+              libraryStatus,
+              seasons: [{ number: 1, episodes: [{ number: 1, title: 'Imported', hasFile: true, downloadActivity: null }] }],
+            },
+          } satisfies MediaGridItem,
+        },
+        { provide: MatDialogRef, useValue: { close: () => undefined } },
+      ],
+    });
+    const fixture = TestBed.createComponent(SonarrSeriesDialogWidget);
+    await fixture.whenStable();
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.querySelector('app-download-activity')).toBeNull();
+    expect(element.querySelector('.episode-number app-info-icon')).toBeNull();
+    const status = [...element.querySelectorAll('.series-dialog-info-row')].find(
+      (row) => row.querySelector('dt')?.textContent?.trim() === 'Library status',
+    );
+    expect(status?.querySelector('dd')?.textContent?.trim()).toBe(libraryStatus === 'partial' ? 'Partially available' : 'Available');
+    expect(status?.querySelector('dd')?.hasAttribute('title')).toBe(false);
+  });
 
   it('marks only the affected episode number and updates the open series dialog', async () => {
     const current = signal<MediaGridItem>({
@@ -98,7 +136,7 @@ describe('Download status placement', () => {
     await fixture.whenStable();
     const element = fixture.nativeElement as HTMLElement;
     const rows = element.querySelectorAll('tbody tr');
-    expect(rows[0].querySelector('td:first-child [role="img"]')?.getAttribute('aria-label')).toBe('Downloading');
+    expect(rows[0].querySelector('td:first-child app-download-activity button')?.getAttribute('aria-label')).toBe('Downloading');
     const numberCell = rows[0].querySelector('td:first-child') as HTMLElement;
     const numberAndIcon = numberCell.querySelector('.episode-number') as HTMLElement;
     expect(getComputedStyle(numberCell).textOverflow).toBe('clip');

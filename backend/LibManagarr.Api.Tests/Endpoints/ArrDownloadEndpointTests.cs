@@ -12,9 +12,11 @@ namespace LibManagarr.Api.Tests.Endpoints;
 public sealed class ArrDownloadEndpointTests
 {
     [Theory]
-    [InlineData("sonarr", ArrApplicationKind.Sonarr)]
-    [InlineData("radarr", ArrApplicationKind.Radarr)]
-    public async Task AuthenticatedObservationsEnrichBothLibraryRoutesAndWrongTokenOrTestDoesNotMutate(string name, ArrApplicationKind kind)
+    [InlineData("sonarr", ArrApplicationKind.Sonarr, false)]
+    [InlineData("radarr", ArrApplicationKind.Radarr, false)]
+    [InlineData("sonarr", ArrApplicationKind.Sonarr, true)]
+    [InlineData("radarr", ArrApplicationKind.Radarr, true)]
+    public async Task AuthenticatedObservationsEnrichBothLibraryRoutesAndWrongTokenOrTestDoesNotMutate(string name, ArrApplicationKind kind, bool upgrade)
     {
         using AuthTestAppFactory factory = new();
         using HttpClient client = factory.CreateClient();
@@ -36,7 +38,7 @@ public sealed class ArrDownloadEndpointTests
         { username = "testuser", password, confirmPassword = password });
         Assert.Equal(HttpStatusCode.Created, setup.StatusCode);
         string Payload(string type) => JsonSerializer.Serialize(new { eventType = type, series = new { id = 1 }, movie = new { id = 1 },
-            episodes = new[] { new { id = 10 } }, downloadId = "job", movieFile = new { id = 2 }, episodeFile = new { id = 2 } });
+            episodes = new[] { new { id = 10 } }, downloadId = "job", isUpgrade = upgrade, movieFile = new { id = 2 }, episodeFile = new { id = 2 } });
         using HttpClient webhookClient = factory.CreateCookielessClient();
         async Task Deliver(string type, string token)
         {
@@ -58,14 +60,57 @@ public sealed class ArrDownloadEndpointTests
                 Assert.Equal("loading", active.RootElement.GetProperty("rows")[0].GetProperty("seasons")[0]
                     .GetProperty("episodes")[0].GetProperty("downloadActivity").GetProperty("state").GetString());
         }
+        // A completed transfer still needs importing; both library routes must expose that activity.
+        using IServiceScope downloadScope = factory.Services.CreateScope();
+        var downloads = downloadScope.ServiceProvider.GetRequiredService<ArrDownloadService>();
+        var settings = await factory.Services.GetRequiredService<ISettingsService>().GetSnapshotAsync(default);
+        var instance = (kind == ArrApplicationKind.Sonarr ? settings.SonarrInstances : settings.RadarrInstances).Find(value => value.Id == id)!;
+        var keys = await downloads.GetActiveKeysAsync(kind, id, default);
+        foreach (string state in new[] { "importPending", "importing", "importBlocked" })
+        {
+            await downloads.ReconcileQueueAsync(kind, instance, keys,
+                new Dictionary<string, ArrQueueDetails>(StringComparer.OrdinalIgnoreCase)
+                { ["JOB"] = new("completed", ["Import reason"], TrackedDownloadState: state) }, default);
+            using JsonDocument pending = JsonDocument.Parse(await client.GetStringAsync(library));
+            JsonElement row = pending.RootElement.GetProperty("rows")[0];
+            Assert.Equal(state, row.GetProperty("downloadActivity").GetProperty("state").GetString());
+            if (kind == ArrApplicationKind.Sonarr)
+                Assert.Equal(state, row.GetProperty("seasons")[0].GetProperty("episodes")[0]
+                    .GetProperty("downloadActivity").GetProperty("state").GetString());
+        }
         await Deliver("Download", secret);
         await CsrfAsync(client);
         using HttpResponseMessage batch = await client.PostAsJsonAsync($"/api/{name}/instances/library",
             new { sonarrInstanceFilter = new[] { "__all__" }, radarrInstanceFilter = new[] { "__all__" } });
         Assert.Equal(HttpStatusCode.OK, batch.StatusCode);
         using JsonDocument complete = JsonDocument.Parse(await batch.Content.ReadAsStringAsync());
-        Assert.Equal("completed", complete.RootElement.GetProperty("instances")[0].GetProperty("rows")[0]
-            .GetProperty("downloadActivity").GetProperty("state").GetString());
+        void AssertNoActivity(JsonElement row)
+        {
+            Assert.Equal(JsonValueKind.Null, row.GetProperty("downloadActivity").ValueKind);
+            if (kind == ArrApplicationKind.Sonarr)
+                Assert.Equal(JsonValueKind.Null, row.GetProperty("seasons")[0].GetProperty("episodes")[0]
+                    .GetProperty("downloadActivity").ValueKind);
+        }
+        AssertNoActivity(complete.RootElement.GetProperty("instances")[0].GetProperty("rows")[0]);
+        // Old completion observations remain safe across reloads and late webhook redeliveries.
+        await Deliver("Grab", secret);
+        using (JsonDocument reloaded = JsonDocument.Parse(await client.GetStringAsync(library)))
+            AssertNoActivity(reloaded.RootElement.GetProperty("rows")[0]);
+        // The snapshot controls availability after an import, including partial series.
+        await factory.Services.GetRequiredService<ISettingsService>().UpdateAsync(settings =>
+        {
+            settings.RadarrSnapshots.Find(snapshot => snapshot.InstanceId == id)!.Movies[0].HasFile = true;
+            var seasons = settings.SonarrSnapshots.Find(snapshot => snapshot.InstanceId == id)!.Series[0].Seasons;
+            seasons[0].Episodes[0].HasFile = true;
+            seasons[0].Episodes.Add(new() { EpisodeId = 11, EpisodeNumber = 2, HasFile = false, Monitored = true });
+        }, default);
+        using (JsonDocument refreshed = JsonDocument.Parse(await client.GetStringAsync(library)))
+        {
+            JsonElement row = refreshed.RootElement.GetProperty("rows")[0];
+            AssertNoActivity(row);
+            if (kind == ArrApplicationKind.Sonarr) Assert.Equal("partial", row.GetProperty("libraryStatus").GetString());
+            else Assert.True(row.GetProperty("hasFile").GetBoolean());
+        }
         await CsrfAsync(client);
         using HttpResponseMessage removed = await client.DeleteAsync($"/api/settings/{name}/0");
         Assert.Equal(HttpStatusCode.NoContent, removed.StatusCode);

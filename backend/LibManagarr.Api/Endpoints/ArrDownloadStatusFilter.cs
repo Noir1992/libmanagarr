@@ -38,15 +38,22 @@ public sealed class ArrDownloadStatusFilter(ArrApplicationKind kind) : IEndpoint
             var episodes = await downloads.GetEpisodesAsync(id, settings, token);
             foreach (SonarrLibraryEntryResponse row in rows)
             {
-                row.DownloadActivity = status.GetValueOrDefault(row.SeriesId);
+                row.DownloadActivity = CurrentActivity(status.GetValueOrDefault(row.SeriesId));
                 foreach (SonarrEpisodeResponse episode in row.Seasons.SelectMany(season => season.Episodes))
-                    episode.DownloadActivity = episodes.GetValueOrDefault((row.SeriesId, episode.EpisodeId));
+                    episode.DownloadActivity = CurrentActivity(episodes.GetValueOrDefault((row.SeriesId, episode.EpisodeId)));
             }
         }
         async Task SetMoviesAsync(string id, IReadOnlyList<RadarrLibraryEntryResponse> rows)
         {
             var status = await downloads.GetAsync(kind, id, settings, token);
-            foreach (RadarrLibraryEntryResponse row in rows) row.DownloadActivity = status.GetValueOrDefault(row.MovieId);
+            foreach (RadarrLibraryEntryResponse row in rows) row.DownloadActivity = CurrentActivity(status.GetValueOrDefault(row.MovieId));
         }
     }
+
+    // Completion remains in the observation store for deduplication and upgrade correlation.
+    // Only ongoing activity overrides availability or adds an icon in the library UI.
+    private static DownloadActivity? CurrentActivity(DownloadActivity? activity) =>
+        activity?.State is "queued" or "loading" or "manualIntervention" or "stale"
+            or "importPending" or "importing" or "importBlocked" ? activity : null;
+
 }

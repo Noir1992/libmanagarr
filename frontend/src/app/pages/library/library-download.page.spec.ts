@@ -12,7 +12,7 @@ import { DownloadActivity } from '../../interfaces/library/download-activity';
 
 describe('Library download activity', () => {
   it('keeps instance-specific activity in table, card and movie details and reloads through its live subscription', async () => {
-    let activity: DownloadActivity = { state: 'loading', observedAt: '2026-12-11T12:00:00Z', correlated: true };
+    let activity: DownloadActivity | null = { state: 'loading', observedAt: '2026-12-11T12:00:00Z', correlated: true };
     let refresh!: () => Promise<void>;
     const unsubscribe = vi.fn();
     const radarr = {
@@ -84,7 +84,7 @@ describe('Library download activity', () => {
                   ],
                   totalEpisodes: 0,
                   airedEpisodes: 0,
-                  downloadActivity: { ...activity, state: 'manualIntervention' },
+                  downloadActivity: { state: 'manualIntervention', observedAt: '2026-12-11T12:00:00Z', correlated: true },
                 },
               ],
             },
@@ -129,9 +129,9 @@ describe('Library download activity', () => {
       expect(episodes?.[0].downloadActivity?.state).toBe('loading');
       expect(episodes?.[0].details?.downloadActivity?.state).toBe('loading');
       expect(episodes?.[1].downloadActivity).toBeUndefined();
-      activity = { ...activity, state: 'completed' };
+      activity = null;
       await refresh();
-      expect(page['gridItems']().find((item) => item.kind === 'movie')?.downloadActivity?.state).toBe('completed');
+      expect(page['gridItems']().find((item) => item.kind === 'movie')?.downloadActivity).toBeNull();
       expect(page['gridItems']().find((item) => item.kind === 'series')?.downloadActivity?.state).toBe('manualIntervention');
     } finally {
       page.ngOnDestroy();

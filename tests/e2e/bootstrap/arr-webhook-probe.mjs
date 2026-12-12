@@ -367,14 +367,14 @@ try {
   check('real webhook triggers backend snapshot sync', { sonarr: true, radarr: true, browserPolling: false });
   for (const service of ['sonarr', 'radarr']) {
     await until(
-      `${service} upgraded download observation`,
+      `${service} finished upgrade no longer overrides availability`,
       async () => {
         const library = await app(`/api/${service}/instances/${ids[service]}/library`);
-        return library.rows.find((row) => (row.seriesId ?? row.movieId) === 2)?.downloadActivity?.state === 'upgraded';
+        return library.rows.find((row) => (row.seriesId ?? row.movieId) === 2)?.downloadActivity === null;
       },
       30_000,
     );
-    check(`${service} real import/upgrade observation`, { state: 'upgraded', source: 'webhook' });
+    check(`${service} real import/upgrade observation`, { activity: null, source: 'webhook' });
   }
   await until(
     'library SSE invalidation from event sync',
@@ -516,11 +516,11 @@ try {
     );
     check(`${service} tracked multi-file completion`, { imports: imported.length, correlated: true });
     await until(
-      `${service} completed activity`,
+      `${service} completed activity disappears`,
       async () => {
         const library = await app(`/api/${service}/instances/${ids[service]}/library`);
         const state = library.rows.find((row) => (row.seriesId ?? row.movieId) === 2)?.downloadActivity;
-        return state?.correlated && ['completed', 'upgraded'].includes(state.state);
+        return state === null;
       },
       90_000,
     );

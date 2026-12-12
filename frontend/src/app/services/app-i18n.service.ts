@@ -1,4 +1,4 @@
-﻿import { Injectable, signal, WritableSignal } from '@angular/core';
+﻿import { computed, Injectable, signal, WritableSignal } from '@angular/core';
 import { AppLanguage } from '../interfaces/general/app-language';
 import { i18nDe } from './i18n/_i18n-de';
 import { i18nEn } from './i18n/_i18n-en';
@@ -14,6 +14,8 @@ const TRANSLATIONS: Record<AppLanguage, Record<TranslationKey, string>> = {
 @Injectable({ providedIn: 'root' })
 export class AppI18nService {
   private readonly language: WritableSignal<AppLanguage> = signal<AppLanguage>('en');
+
+  readonly locale = computed(() => (this.language() === 'en' ? 'en-US' : this.language()));
 
   setLanguage(language: AppLanguage): void {
     this.language.set(language);

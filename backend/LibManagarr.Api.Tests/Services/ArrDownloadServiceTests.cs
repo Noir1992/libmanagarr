@@ -246,7 +246,7 @@ public sealed class ArrDownloadServiceTests : IDisposable
         var keys = await Service().GetActiveKeysAsync(kind, "instance", default);
         clock.Advance(TimeSpan.FromHours(25));
         Assert.Equal("stale", (await Status(kind))!.State);
-        await Service().ReconcileQueueAsync(kind, settings.Value.RadarrInstances[0], keys, new HashSet<string> { "JOB" }, default);
+        await Service().ReconcileQueueAsync(kind, settings.Value.RadarrInstances[0], keys, new Dictionary<string, ArrQueueDetails>(StringComparer.OrdinalIgnoreCase) { ["JOB"] = new() }, default);
         var confirmed = await Status(kind);
         Assert.Equal("loading", confirmed!.State);
         Assert.Equal(clock.GetUtcNow(), confirmed.ObservedAt);
@@ -275,13 +275,13 @@ public sealed class ArrDownloadServiceTests : IDisposable
         var keys = await Service().GetActiveKeysAsync(kind, "instance", default);
         using SymlinkChangeHub.Subscription subscription = changes.Subscribe();
         _ = await subscription.Reader.ReadAsync();
-        await Service().ReconcileQueueAsync(kind, instance, keys, new HashSet<string>(), default);
+        await Service().ReconcileQueueAsync(kind, instance, keys, new Dictionary<string, ArrQueueDetails>(), default);
         Assert.Equal("loading", (await Status(kind))!.State);
         clock.Advance(TimeSpan.FromSeconds(60));
-        await Service().ReconcileQueueAsync(kind, instance, keys, new HashSet<string>(), default);
+        await Service().ReconcileQueueAsync(kind, instance, keys, new Dictionary<string, ArrQueueDetails>(), default);
         Assert.Equal("loading", (await Status(kind))!.State);
         clock.Advance(TimeSpan.FromSeconds(30));
-        await Service().ReconcileQueueAsync(kind, instance, keys, new HashSet<string>(), default);
+        await Service().ReconcileQueueAsync(kind, instance, keys, new Dictionary<string, ArrQueueDetails>(), default);
         Assert.Null(await Status(kind));
         Assert.Empty(await Service().GetActiveKeysAsync(kind, "instance", default));
         using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(5));
@@ -301,15 +301,15 @@ public sealed class ArrDownloadServiceTests : IDisposable
         var keys = await Service().GetActiveKeysAsync(kind, "instance", default);
         var instance = settings.Value.RadarrInstances[0];
         clock.Advance(TimeSpan.FromMinutes(2));
-        await Service().ReconcileQueueAsync(kind, instance, keys, new HashSet<string>(), default);
+        await Service().ReconcileQueueAsync(kind, instance, keys, new Dictionary<string, ArrQueueDetails>(), default);
         clock.Advance(TimeSpan.FromSeconds(30));
-        await Service().ReconcileQueueAsync(kind, instance, keys, new HashSet<string> { "OLD" }, default);
+        await Service().ReconcileQueueAsync(kind, instance, keys, new Dictionary<string, ArrQueueDetails>(StringComparer.OrdinalIgnoreCase) { ["OLD"] = new() }, default);
         await Send(kind, "Grab", "new");
         clock.Advance(TimeSpan.FromSeconds(30));
-        await Service().ReconcileQueueAsync(kind, instance, keys, new HashSet<string>(), default);
+        await Service().ReconcileQueueAsync(kind, instance, keys, new Dictionary<string, ArrQueueDetails>(), default);
         Assert.Equal(2, (await Service().GetActiveKeysAsync(kind, "instance", default)).Count);
         clock.Advance(TimeSpan.FromSeconds(30));
-        await Service().ReconcileQueueAsync(kind, instance, keys, new HashSet<string>(), default);
+        await Service().ReconcileQueueAsync(kind, instance, keys, new Dictionary<string, ArrQueueDetails>(), default);
         Assert.Single(await Service().GetActiveKeysAsync(kind, "instance", default));
         Assert.Equal("loading", (await Status(kind))!.State);
     }
@@ -322,13 +322,71 @@ public sealed class ArrDownloadServiceTests : IDisposable
         var keys = await Service().GetActiveKeysAsync(kind, "instance", default);
         ArrInstanceSettings oldInstance = new() { Id = "instance", BaseUrl = "http://old", ApiKey = "old" };
         clock.Advance(TimeSpan.FromMinutes(2));
-        await Service().ReconcileQueueAsync(kind, oldInstance, keys, new HashSet<string>(), default);
+        await Service().ReconcileQueueAsync(kind, oldInstance, keys, new Dictionary<string, ArrQueueDetails>(), default);
         clock.Advance(TimeSpan.FromSeconds(30));
-        await Service().ReconcileQueueAsync(kind, oldInstance, keys, new HashSet<string>(), default);
+        await Service().ReconcileQueueAsync(kind, oldInstance, keys, new Dictionary<string, ArrQueueDetails>(), default);
         Assert.Equal("loading", (await Status(kind))!.State);
         await Send(kind, "Download", "job", 2);
-        await Service().ReconcileQueueAsync(kind, settings.Value.RadarrInstances[0], keys, new HashSet<string>(), default);
+        await Service().ReconcileQueueAsync(kind, settings.Value.RadarrInstances[0], keys, new Dictionary<string, ArrQueueDetails>(), default);
         Assert.Equal("completed", (await Status(kind))!.State);
+    }
+
+    [Fact]
+    public async Task SeriesShowsDownloadingWhileAnyEpisodeDownloadsAndQueuedWhenOnlyWaitingEpisodesRemain()
+    {
+        const ArrApplicationKind kind = ArrApplicationKind.Sonarr;
+        await Send(kind, "Grab", "active", episodes: [10]);
+        clock.Advance(TimeSpan.FromSeconds(1));
+        await Send(kind, "Grab", "waiting", episodes: [11]);
+        var keys = await Service().GetActiveKeysAsync(kind, "instance", default);
+        await Service().ReconcileQueueAsync(kind, settings.Value.SonarrInstances[0], keys,
+            new Dictionary<string, ArrQueueDetails>(StringComparer.OrdinalIgnoreCase) { ["active"] = new("downloading"), ["waiting"] = new("queued") }, default);
+        var episodes = await Service().GetEpisodesAsync("instance", settings.Value, default);
+        Assert.Equal("loading", episodes[(1, 10)].State);
+        Assert.Equal("queued", episodes[(1, 11)].State);
+        Assert.Equal("loading", (await Status(kind))!.State);
+        await Send(kind, "Download", "active", 2, episodes: [10]);
+        Assert.Equal("queued", (await Status(kind))!.State);
+        // Waiting observations survive reopening and become stale just like active transfers.
+        clock.Advance(TimeSpan.FromHours(24));
+        Assert.Equal("stale", (await Status(kind))!.State);
+    }
+
+    [Fact]
+    public async Task QueueTooltipChangesPublishWithoutStateChangesAndImportClearsOldReasons()
+    {
+        const ArrApplicationKind kind = ArrApplicationKind.Radarr;
+        await Send(kind, "Grab", "job");
+        var keys = await Service().GetActiveKeysAsync(kind, "instance", default);
+        var instance = settings.Value.RadarrInstances[0];
+        Dictionary<string, ArrQueueDetails> queue = new(StringComparer.OrdinalIgnoreCase)
+        { ["JOB"] = new("paused", ["Paused by user"]) };
+        await Service().ReconcileQueueAsync(kind, instance, keys, queue, default);
+        Assert.Equal("paused", (await Status(kind))!.Queue!.Status);
+        using var subscription = changes.Subscribe();
+        Assert.True(subscription.Reader.TryRead(out _));
+        queue["JOB"] = new("paused", ["Download client paused"]);
+        await Service().ReconcileQueueAsync(kind, instance, keys, queue, default);
+        Assert.True(subscription.Reader.TryRead(out _));
+        Assert.Equal(["Download client paused"], (await Status(kind))!.Queue!.Messages ?? []);
+        queue["JOB"] = new("downloading");
+        await Service().ReconcileQueueAsync(kind, instance, keys, queue, default);
+        Assert.Null((await Status(kind))!.Queue!.Messages);
+        await Send(kind, "Download", "job", 2);
+        Assert.Null((await Status(kind))!.Queue);
+    }
+
+    [Fact]
+    public async Task ManualInteractionWebhookRetainsItsReasonImmediately()
+    {
+        await Service().ObserveAsync(ArrApplicationKind.Radarr, "instance", JsonSerializer.SerializeToElement(new
+        {
+            eventType = "ManualInteractionRequired", movie = new { id = 1 }, downloadId = "job",
+            downloadStatusMessages = new[] { new { title = "Import blocked", messages = new[] { "No matching file" } } }
+        }), default);
+        var activity = await Status(ArrApplicationKind.Radarr);
+        Assert.Equal("manualIntervention", activity!.State);
+        Assert.Equal(["Import blocked", "No matching file"], activity.Queue!.Messages ?? []);
     }
 
     private async Task Send(ArrApplicationKind kind, string type, string? job, int? file = null, bool? upgrade = null, int[]? episodes = null)

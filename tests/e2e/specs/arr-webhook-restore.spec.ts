@@ -52,7 +52,7 @@ test('E20: encrypted backup restores webhook credentials, download observations 
       async () => {
         try {
           await page.goto('/library');
-          return await page.locator('app-download-activity').first().textContent({ timeout: 3000 });
+          return await page.locator('app-download-activity .download-activity-label').first().textContent({ timeout: 3000 });
         } catch {
           return '';
         }
@@ -71,7 +71,7 @@ test('E20: encrypted backup restores webhook credentials, download observations 
   expect(changedOrigin.callbackMatches).toBe(false);
   expect(changedOrigin.agentId).toBe(originalAgent.id);
   await deliver(page.request, instances, 'radarr', { ...payload('radarr', 'download'), downloadId: 'restore-job' }, token);
-  await expect(page.locator('app-download-activity').first()).toHaveText('Downloaded');
+  await expect(page.locator('app-download-activity')).toHaveCount(0);
   await instanceSettings(page);
   await setupWebhook(page, 'radarr');
   expect(await agents(page.request, 'radarr')).toHaveLength(1);

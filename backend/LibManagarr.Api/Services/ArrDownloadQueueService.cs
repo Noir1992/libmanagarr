@@ -16,11 +16,10 @@ public sealed class ArrDownloadQueueService(ISettingsService settingsService, Ar
                 try
                 {
                     HashSet<string> active = await downloads.GetActiveKeysAsync(kind, instance.Id, token);
-                    if (active.Count == 0) continue;
                     using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
                     timeout.CancelAfter(TimeSpan.FromSeconds(20));
-                    var ids = await client.GetDownloadIdsAsync(kind, instance, timeout.Token);
-                    await downloads.ReconcileQueueAsync(kind, instance, active, ids, token);
+                    var queue = await client.GetQueueAsync(kind, instance, timeout.Token);
+                    await downloads.ReconcileQueueAsync(kind, instance, active, queue.Downloads, token, queue.Pending);
                 }
                 catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
                 catch (Exception exception)

@@ -40,6 +40,10 @@ export class InfoIconWidget {
   readonly messageText: InputSignal<string> = input.required<string>();
   readonly contentTemplate = input<TemplateRef<unknown> | null>(null);
   readonly iconName = input('info');
+  readonly iconColor = input<string | null>(null);
+  readonly iconSize = input<string | null>(null);
+  readonly iconTemplate = input<TemplateRef<unknown> | null>(null);
+  readonly ariaLabel = input<string | null>(null);
   readonly tone = input<'default' | 'warning'>('default');
   readonly wide = input(false);
   readonly disabled = input(false);

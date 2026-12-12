@@ -7,7 +7,9 @@ namespace LibManagarr.Api.Services;
 
 /// <summary>Only the fields needed for observations are retained. No raw payloads or credentials.</summary>
 public sealed record ArrDownloadEvent(string Type, int MediaId, int[] EpisodeIds, string? DownloadId,
-    int[] FileIds, bool? IsUpgrade, string? Release, string? DeleteReason)
+    int[] FileIds, bool? IsUpgrade, string? Release, string? DeleteReason,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string[]? Messages = null)
 {
     [System.Text.Json.Serialization.JsonIgnore]
     public string Fingerprint => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(this))));
@@ -30,8 +32,10 @@ public sealed record ArrDownloadEvent(string Type, int MediaId, int[] EpisodeIds
         JsonElement upgrade = Property(payload, "isUpgrade");
         bool? isUpgrade = null;
         if (upgrade.ValueKind is JsonValueKind.True or JsonValueKind.False) isUpgrade = upgrade.GetBoolean();
+        string[] messages = ArrQueueDetails.ReadMessages(payload, "downloadStatusMessages");
         return new(type, media.Value, episodes, Text(payload, "downloadId")?.ToUpperInvariant(),
-            files.Distinct().Order().ToArray(), isUpgrade, Text(Property(payload, "release"), "releaseTitle"), Text(payload, "deleteReason"));
+            files.Distinct().Order().ToArray(), isUpgrade, Text(Property(payload, "release"), "releaseTitle"), Text(payload, "deleteReason"),
+            messages.Length > 0 ? messages : null);
     }
 
     private static JsonElement Property(JsonElement value, string name) =>
