@@ -1,4 +1,4 @@
-import { airStatusTone, fileStatusTone, libraryStatusTone } from './media-status-tone.util';
+import { airStatusTone, fileStatusTone, libraryStatusTone, availabilityTone, scoreTone } from './media-status-tone.util';
 
 describe('media status tones', () => {
   it('maps completed air statuses to success regardless of casing', () => {
@@ -38,5 +38,23 @@ describe('media status tones', () => {
     expect(libraryStatusTone('partial')).toBe('warning');
     expect(libraryStatusTone('missing')).toBe('danger');
     expect(libraryStatusTone(undefined)).toBeUndefined();
+  });
+});
+
+describe('shared popup and table tones', () => {
+  it('keeps complete seasons green and distinguishes missing monitored, unmonitored and empty seasons', () => {
+    expect(availabilityTone(2, 2, false)).toBe('success');
+    expect(availabilityTone(1, 2, true)).toBe('danger');
+    expect(availabilityTone(1, 2, false)).toBe('warning');
+    expect(availabilityTone(0, 0, true)).toBeUndefined();
+    expect(availabilityTone(0, 2, undefined)).toBeUndefined();
+  });
+
+  it('handles zero and negative scores and leaves absent files or targets uncolored', () => {
+    expect(scoreTone(0, 0, true)).toBe('reached');
+    expect(scoreTone(-1, 0, true)).toBe('below');
+    expect(scoreTone(10, 0, false)).toBeNull();
+    expect(scoreTone(null, 0, true)).toBeNull();
+    expect(scoreTone(0, null, true)).toBeNull();
   });
 });

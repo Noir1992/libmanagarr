@@ -38,6 +38,7 @@ import { RadarrLibraryMovieTable } from '../../interfaces/library/radarr-library
 import { RadarrLibraryTable } from '../../interfaces/library/radarr-library-table';
 import { SonarrLibraryBatchResponse, SonarrLibraryInstanceResult } from '../../interfaces/library/sonarr-library-batch-response';
 import { SonarrLibraryEntryResponse } from '../../interfaces/library/sonarr-library-entry-response';
+import { SonarrLibrarySeasonTable } from '../../interfaces/library/sonarr-library-season-table';
 import { SonarrLibrarySeriesTable } from '../../interfaces/library/sonarr-library-series-table';
 import { SonarrLibraryTable } from '../../interfaces/library/sonarr-library-table';
 import { ArrInstanceSettings } from '../../interfaces/settings/arr-instance-settings';
@@ -49,7 +50,7 @@ import { SonarrApiService } from '../../services/sonarr-api.service';
 import { normalizeBaseUrl } from '../../utils/base-utils';
 import { airStatusLabel as translateAirStatus } from '../../utils/air-status-label.util';
 import { episodeDetailData, movieDetailData } from '../../utils/media-detail-utils';
-import { airStatusTone, fileStatusTone, libraryStatusTone } from '../../utils/media-status-tone.util';
+import { airStatusTone, fileStatusTone, libraryStatusTone, availabilityTone, scoreTone } from '../../utils/media-status-tone.util';
 import { normalizeResolutionGroup, RESOLUTION_GROUPS } from '../../utils/resolution-statistics-utils';
 import { dateRangeFilter, multiSelectFilterValues, numberRangeFilter, selectFilterValue } from '../../utils/filter-utils';
 import { latestAirDate, LibrarySortKey, sortLibraryEntries } from '../../utils/library-sort-utils';
@@ -110,14 +111,16 @@ export class LibraryPage implements OnInit, OnDestroy {
   protected readonly viewGridLabel: Signal<string> = computed((): string => this.i18n.t('view.grid'));
   protected readonly sonarrSeriesColumns: Signal<TableColumnTemplateDefinition[]> = computed(() => [
     { kind: 'series', key: 'title', header: this.i18n.t('sonarr.column.series'), showExpandIcon: true },
-    { kind: 'series', key: 'affectedSeasons', header: this.i18n.t('common.column.season'), showExpandIcon: false },
-    { kind: 'series', key: 'affectedEpisodes', header: this.i18n.t('common.column.episode'), showExpandIcon: false },
+    { kind: 'series', key: 'affectedSeasons', header: this.i18n.t('common.column.seasons'), showExpandIcon: false },
+    { kind: 'series', key: 'affectedEpisodes', header: this.i18n.t('common.episodeCount'), showExpandIcon: false },
     { kind: 'series', key: 'status', header: this.i18n.t('filter.airStatus'), showExpandIcon: false },
     { kind: 'series', key: 'qualityProfileName', header: this.i18n.t('common.column.profile'), showExpandIcon: false },
     { kind: 'series', key: 'upgradeUntilCustomFormatScore', header: this.i18n.t('common.column.targetScore'), showExpandIcon: false },
+    { kind: 'series', key: 'libraryStatus', header: this.i18n.t('filter.fileStatus'), showExpandIcon: false },
   ]);
   protected readonly sonarrSeasonColumns: Signal<TableColumnTemplateDefinition[]> = computed(() => [
     { kind: 'season', key: 'number', header: this.i18n.t('common.column.season'), showExpandIcon: false },
+    { kind: 'season', key: 'episodes', header: this.i18n.t('common.episodeCount'), showExpandIcon: false },
   ]);
   protected readonly sonarrEpisodeColumns: Signal<TableColumnTemplateDefinition[]> = computed(() => [
     { kind: 'episode', key: 'number', header: this.i18n.t('common.column.episode'), showExpandIcon: false },
@@ -1053,7 +1056,7 @@ export class LibraryPage implements OnInit, OnDestroy {
     };
   }
 
-  private seriesFileStatusLabel(series: SonarrLibrarySeriesTable): string {
+  protected seriesFileStatusLabel(series: SonarrLibrarySeriesTable): string {
     switch (this.seriesLibraryStatus(series)) {
       case 'present':
         return this.i18n.t('filter.filePresent');
@@ -1064,7 +1067,7 @@ export class LibraryPage implements OnInit, OnDestroy {
     }
   }
 
-  private seriesFileStatusTone(series: SonarrLibrarySeriesTable): MediaGridDetailTone | undefined {
+  protected seriesFileStatusTone(series: SonarrLibrarySeriesTable): MediaGridDetailTone | undefined {
     return libraryStatusTone(this.seriesLibraryStatus(series));
   }
 
@@ -1074,6 +1077,48 @@ export class LibraryPage implements OnInit, OnDestroy {
     const episodes = series.seasons.flatMap((season) => season.episodes);
     if ((series.fileCount ?? episodes.filter((episode) => episode.hasFile).length) === 0) return 'missing';
     return episodes.some((episode) => episode.hasFile === false && episode.monitored !== false) ? 'partial' : 'present';
+  }
+
+  protected readonly airStatusTone = airStatusTone;
+  protected readonly fileStatusTone = fileStatusTone;
+  protected readonly scoreTone = scoreTone;
+
+  protected seasonAvailability(season: SonarrLibrarySeasonTable, series: SonarrLibrarySeriesTable) {
+    const available = season.episodes.filter((episode) => episode.hasFile).length;
+    const total = season.episodes.length;
+    const monitored = series.monitored === false ? false : season.monitored;
+    return {
+      available,
+      total,
+      tone: availabilityTone(available, total, monitored),
+      monitoringLabel: `${this.i18n.t('filter.monitored')}: ${this.monitoredLabel(monitored)}`,
+    };
+  }
+
+  protected seriesAvailability(series: SonarrLibrarySeriesTable, kind: 'seasons' | 'episodes') {
+    const episodes = series.seasons.flatMap((season) => season.episodes);
+    const availableEpisodes = episodes.filter((episode) => episode.hasFile).length;
+    const monitoredEpisodes = series.monitored
+      ? series.seasons.reduce(
+          (count, season) => count + (season.monitored ? season.episodes.filter((episode) => episode.monitored !== false).length : 0),
+          0,
+        )
+      : 0;
+    const available =
+      kind === 'seasons' ? series.seasons.filter((season) => season.episodes.some((episode) => episode.hasFile)).length : availableEpisodes;
+    const total = kind === 'seasons' ? series.seasons.length : episodes.length;
+    const monitored =
+      kind === 'seasons' ? series.seasons.filter((season) => series.monitored && season.monitored).length : monitoredEpisodes;
+    return {
+      available,
+      total,
+      tone: availabilityTone(availableEpisodes, episodes.length, series.monitored && monitoredEpisodes > 0),
+      monitoringLabel: `${this.i18n.t('filter.monitored')}: ${monitored}/${total}`,
+    };
+  }
+
+  protected instanceLinkLabel(name: string): string {
+    return this.i18n.t('library.details.open', { name });
   }
 
   protected seasonNumberLabel(seasonNumber: number): string {

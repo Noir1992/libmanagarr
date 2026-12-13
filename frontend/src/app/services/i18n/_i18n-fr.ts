@@ -109,6 +109,7 @@ export const i18nFr: Record<TranslationKey, string> = {
   'common.column.monitored': 'Surveillé',
   'common.column.profile': 'Profil',
   'common.column.score': 'Score',
+  'common.column.seasons': 'Saisons',
   'common.column.season': 'Saison',
   'common.column.resolution': 'Résolution',
   'common.column.status': 'Statut',

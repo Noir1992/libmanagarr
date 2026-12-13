@@ -1,3 +1,5 @@
+import { SonarrLibrarySeriesTable } from '../library/sonarr-library-series-table';
+
 export type TableColumnTemplateKind = 'series' | 'season' | 'episode' | 'movie';
 
 export interface TableColumnTemplateDefinition {
@@ -9,4 +11,5 @@ export interface TableColumnTemplateDefinition {
 
 export interface TableColumnTemplateContext<T> {
   $implicit: T;
+  series?: SonarrLibrarySeriesTable;
 }
