@@ -254,9 +254,11 @@
   flex: 0 0 auto;
   align-self: center;
   margin-left: 8px;
-  width: 18px;
-  height: 18px;
-  font-size: 15px;
-  line-height: 16px;
-  text-align: center;
+  mat-icon {
+    width: 18px;
+    height: 18px;
+    font-size: 15px;
+    line-height: 16px;
+    text-align: center;
+  }
 }

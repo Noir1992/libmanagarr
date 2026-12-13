@@ -16,13 +16,15 @@
 
       <span class="app-title">LibManagarr</span>
       @if (updateAvailable()) {
-        <mat-icon
-          class="material-symbols-outlined download-badge app-title-badge"
+        <a
+          mat-icon-button
+          routerLink="/releases"
+          class="app-title-badge"
           [attr.title]="updateAvailableHint()"
           [attr.aria-label]="updateAvailableHint()"
-          aria-hidden="false"
-          >download</mat-icon
         >
+          <mat-icon class="material-symbols-outlined download-badge" aria-hidden="true">download</mat-icon>
+        </a>
       }
 
       <button

@@ -68,7 +68,10 @@ describe('App', () => {
 
     expect(visibleIcon?.classList.contains('is-visible')).toBe(true);
     expect(visibleIcon?.textContent?.trim()).toBe('download');
-    expect(fixture.nativeElement.querySelector('.app-title-badge')?.textContent?.trim()).toBe('download');
+    const downloadLink: HTMLAnchorElement | null = fixture.nativeElement.querySelector('a.app-title-badge');
+    expect(downloadLink?.textContent?.trim()).toBe('download');
+    expect(downloadLink?.getAttribute('href')).toBe('/releases');
+    expect(downloadLink?.classList.contains('mat-mdc-icon-button')).toBe(true);
 
     overview.set(overviewWith('1.4.0', false));
     fixture.detectChanges();
