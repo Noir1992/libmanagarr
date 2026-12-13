@@ -119,6 +119,11 @@ test('E19: browser webhook setup, live library activity, retries and explicit re
   );
   await expect(series.locator('app-download-activity .download-activity-label')).toHaveText('Downloading');
   await series.click();
+  const seasonToggle = page.getByRole('dialog').getByRole('button', { name: 'Season 1', exact: true });
+  await expect(seasonToggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByRole('dialog').locator('.series-dialog-episodes-table')).toHaveCount(0);
+  await seasonToggle.click();
+  await expect(seasonToggle).toHaveAttribute('aria-expanded', 'true');
   const episodeRows = page.getByRole('dialog').locator('.series-dialog-episodes-table tbody tr');
   const episodeRow = (number: number) =>
     episodeRows.filter({ has: page.locator('.episode-details-button').filter({ hasText: new RegExp(`^\\s*${number}\\s*$`) }) });
