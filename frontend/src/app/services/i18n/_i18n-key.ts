@@ -91,6 +91,7 @@ export type TranslationKey =
   | 'common.column.monitored'
   | 'common.column.profile'
   | 'common.column.score'
+  | 'common.column.seasons'
   | 'common.column.season'
   | 'common.column.resolution'
   | 'common.column.status'

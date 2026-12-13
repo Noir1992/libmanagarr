@@ -8,7 +8,7 @@ import { AppI18nService } from '../../services/app-i18n.service';
 import { AppSettingsService } from '../../services/app-settings.service';
 import { TranslationKey } from '../../services/i18n/_i18n-key';
 import { airStatusLabel } from '../../utils/air-status-label.util';
-import { airStatusTone, fileStatusTone } from '../../utils/media-status-tone.util';
+import { airStatusTone, fileStatusTone, scoreTone } from '../../utils/media-status-tone.util';
 import { DownloadActivityWidget } from '../download-activity/download-activity.widget';
 
 @Component({
@@ -28,12 +28,9 @@ export class MediaDetailsDialogWidget {
     return this.initialData.liveData?.() ?? this.initialData;
   }
   protected readonly closeLabel = computed(() => this.i18n.t('common.close'));
-  protected readonly scoreTone = computed(() => {
-    const score = this.data.hasFile === false ? null : this.data.customFormatScore;
-    const target = this.data.upgradeUntilCustomFormatScore;
-    if (score == null || target == null) return null;
-    return score >= target ? 'reached' : 'below';
-  });
+  protected readonly scoreTone = computed(() =>
+    scoreTone(this.data.customFormatScore, this.data.upgradeUntilCustomFormatScore, this.data.hasFile),
+  );
   protected readonly sizeBytes = computed(() => (this.data.hasFile === false ? null : (this.data.mediaDetails?.size ?? this.data.size)));
   protected readonly rows = computed(() => {
     const d = this.data;

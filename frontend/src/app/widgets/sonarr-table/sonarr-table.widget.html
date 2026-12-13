@@ -59,7 +59,10 @@
                             expand_more
                           </span>
                         }
-                        <ng-container [ngTemplateOutlet]="seasonColumn.templateRef" [ngTemplateOutletContext]="{ $implicit: season }" />
+                        <ng-container
+                          [ngTemplateOutlet]="seasonColumn.templateRef"
+                          [ngTemplateOutletContext]="{ $implicit: season, series: row }"
+                        />
                       </td>
                     }
                   </tr>
@@ -89,7 +92,7 @@
                                   <td>
                                     <ng-container
                                       [ngTemplateOutlet]="episodeColumn.templateRef"
-                                      [ngTemplateOutletContext]="{ $implicit: episode }"
+                                      [ngTemplateOutletContext]="{ $implicit: episode, series: row }"
                                     />
                                   </td>
                                 }

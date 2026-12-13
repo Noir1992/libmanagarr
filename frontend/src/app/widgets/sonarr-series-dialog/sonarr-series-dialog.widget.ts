@@ -11,7 +11,7 @@ import { FileSizeService } from '../../services/file-size.service';
 import { AppI18nService } from '../../services/app-i18n.service';
 import { TranslationKey } from '../../services/i18n/_i18n-key';
 import { airStatusLabel } from '../../utils/air-status-label.util';
-import { airStatusTone, libraryStatusTone } from '../../utils/media-status-tone.util';
+import { airStatusTone, libraryStatusTone, availabilityTone } from '../../utils/media-status-tone.util';
 import { specialsLast } from '../../utils/media-detail-utils';
 import { DownloadActivityWidget } from '../download-activity/download-activity.widget';
 
@@ -43,15 +43,7 @@ export class SonarrSeriesDialogWidget {
       if (monitored !== undefined) {
         monitoringLabel = this.i18n.t(monitored ? 'library.details.yes' : 'library.details.no');
       }
-      // Match Sonarr's season labels: complete, unmonitored, empty, missing.
-      let tone = 'neutral';
-      if (available === total && total > 0) {
-        tone = 'success';
-      } else if (monitored === false) {
-        tone = 'warning';
-      } else if (total > 0 && monitored === true) {
-        tone = 'danger';
-      }
+      const tone = availabilityTone(available, total, monitored) ?? 'neutral';
       return {
         ...season,
         available,

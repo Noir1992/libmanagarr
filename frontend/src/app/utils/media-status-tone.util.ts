@@ -39,3 +39,19 @@ export function libraryStatusTone(status: LibraryStatus | undefined): MediaGridD
       return undefined;
   }
 }
+
+export function availabilityTone(available: number, total: number, monitored: boolean | undefined): MediaGridDetailTone | undefined {
+  if (available === total && total > 0) return 'success';
+  if (monitored === false) return 'warning';
+  if (total > 0 && monitored === true) return 'danger';
+  return undefined;
+}
+
+export function scoreTone(
+  score: number | null | undefined,
+  target: number | null | undefined,
+  hasFile?: boolean,
+): 'reached' | 'below' | null {
+  if (hasFile === false || score == null || target == null) return null;
+  return score >= target ? 'reached' : 'below';
+}
