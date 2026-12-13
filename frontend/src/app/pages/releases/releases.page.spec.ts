@@ -24,7 +24,7 @@ describe('ReleasesPage', () => {
                 'releases.title': 'What is new',
                 'releases.description': 'Release notes description',
                 'releases.current': 'Current version',
-                'releases.newer': 'Newer than installed',
+                'releases.newest': 'Newest',
                 'releases.prerelease': 'Prerelease',
                 'releases.empty': 'No published releases are available yet.',
                 'releases.unreachable': 'The published releases could not be fetched.',
@@ -58,9 +58,43 @@ describe('ReleasesPage', () => {
     expect(entries[0].querySelector('.release-entry-version')?.textContent).toContain('1.4.0');
     expect(entries[0].querySelector('.release-entry-link')?.getAttribute('href')).toContain('/releases/tag/v1.4.0');
     expect(entries[0].querySelector('.release-entry-date')?.textContent).toMatch(/\d{1,2}:\d{2}/);
-    expect(entries[0].querySelector('[data-state="newer"]')?.textContent).toContain('Newer than installed');
+    expect(entries[0].querySelector('[data-state="newest"]')?.textContent).toContain('Newest');
     expect(entries[1].querySelector('[data-state="current"]')?.textContent).toContain('Current version');
     expect(entries[1].querySelector('.release-entry-notes li')?.textContent).toContain('Fixed the calendar');
+  });
+
+  it('marks only the newest stable release and leaves intermediate versions without badges', async () => {
+    fixture.detectChanges();
+    const response = overview('Ok', { versions: ['1.5.0-rc.1', '1.4.0', '1.3.5', '1.3.0'] });
+    httpTestingController.expectOne('/api/releases/').flush({
+      ...response,
+      versions: response.versions.map((release, index) => ({
+        ...release,
+        isPrerelease: index === 0,
+        isNewerThanCurrent: index === 1 || index === 2,
+      })),
+    });
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const compiled = fixture.nativeElement as HTMLElement;
+    const entries = compiled.querySelectorAll('.release-entry');
+    expect(compiled.querySelectorAll('[data-state="newest"]')).toHaveLength(1);
+    expect(entries[0].querySelector('[data-state="newest"]')).toBeNull();
+    expect(entries[1].querySelector('[data-state="newest"]')?.textContent).toContain('Newest');
+    expect(entries[2].querySelector('.release-entry-badge')).toBeNull();
+    expect(entries[3].querySelector('[data-state="current"]')).toBeTruthy();
+  });
+
+  it('also marks the current version as newest when it is the latest stable release', async () => {
+    fixture.detectChanges();
+    httpTestingController.expectOne('/api/releases/').flush(overview('Ok', { versions: ['1.3.0'] }));
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const entry = (fixture.nativeElement as HTMLElement).querySelector('.release-entry');
+    expect(entry?.querySelector('[data-state="current"]')).toBeTruthy();
+    expect(entry?.querySelector('[data-state="newest"]')?.textContent).toContain('Newest');
   });
 
   it('names an unreachable release host next to the last known list', async () => {

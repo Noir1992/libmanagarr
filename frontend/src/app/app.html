@@ -7,9 +7,13 @@
         class="material-symbols-outlined navigation-toggle"
         [attr.aria-label]="navigationToggleLabel()"
         [attr.aria-expanded]="navigationOpen()"
+        [attr.title]="updateAvailable() ? updateAvailableHint() : null"
         (click)="toggleNavigation()"
       >
-        menu
+        <span aria-hidden="true">menu</span>
+        @if (updateAvailable()) {
+          <mat-icon class="material-symbols-outlined download-badge navigation-toggle-badge" aria-hidden="true">download</mat-icon>
+        }
       </button>
 
       <img class="app-logo" src="icons/logo_libmanagarr.svg" alt="" aria-hidden="true" />
@@ -87,8 +91,11 @@
           <span class="navigation-version-body">
             <span class="navigation-version-label">{{ versionLabel() }}</span>
             <span class="navigation-version-value">{{ runningVersion() || releasesLabel() }}</span>
-            <mat-icon class="material-symbols-outlined navigation-version-icon" [class.is-visible]="updateAvailable()" aria-hidden="true"
-              >priority_high</mat-icon
+            <mat-icon
+              class="material-symbols-outlined download-badge navigation-version-icon"
+              [class.is-visible]="updateAvailable()"
+              aria-hidden="true"
+              >download</mat-icon
             >
           </span>
         </a>

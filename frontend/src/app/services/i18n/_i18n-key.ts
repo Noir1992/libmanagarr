@@ -54,7 +54,7 @@ export type TranslationKey =
   | 'releases.title'
   | 'releases.description'
   | 'releases.current'
-  | 'releases.newer'
+  | 'releases.newest'
   | 'releases.prerelease'
   | 'releases.empty'
   | 'releases.unreachable'
