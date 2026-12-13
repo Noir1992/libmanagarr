@@ -131,10 +131,15 @@ test('E19: browser webhook setup, live library activity, retries and explicit re
     { ...payload('sonarr', 'download'), episodes: [firstEpisode], downloadId: 'parallel' },
     tokens.sonarr,
   );
-  await expect(series.locator('app-download-activity .download-activity-label')).toHaveText('Downloading');
+  // The modal hides background cards from the accessibility tree. Assert its live status
+  // inside the visible dialog, then check the card after closing it.
+  await expect(
+    page.getByRole('dialog').locator('.series-dialog-info-row').filter({ hasText: 'Library status' }).locator('.download-activity-label'),
+  ).toHaveText('Downloading');
   await expect(episodeRow(2).locator('app-download-activity')).toHaveCount(0);
   await expect(episodeRow(3).getByRole('button', { name: 'Downloading', exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
+  await expect(series.locator('app-download-activity .download-activity-label')).toHaveText('Downloading');
   await deliver(
     request,
     instances,
