@@ -101,6 +101,24 @@ describe('AppSettingsService', () => {
     expect(service.sizeUnitSystem()).toBe('Binary');
   });
 
+  it('defaults legacy settings to automatic and persists format overrides after successful saves', async () => {
+    expect(service.dateFormat()).toBe('Auto');
+    expect(service.timeFormat()).toBe('Auto');
+    const loading = service.load();
+    http.expectOne('/api/settings/general').flush({ language: 'De', theme: 'System', dateFormat: 'YearMonthDay', timeFormat: 'Hour12' });
+    await loading;
+    expect(service.formatDate(new Date(2026, 11, 13, 17, 4, 5), 'medium')).toBe('2026-12-13, 5:04:05 PM');
+    const saving = service.saveGeneral({ language: 'fr', theme: 'light' });
+    const request = http.expectOne('/api/settings/general');
+    expect(request.request.body).toEqual(expect.objectContaining({ dateFormat: 'YearMonthDay', timeFormat: 'Hour12' }));
+    request.flush(null);
+    await saving;
+    const failure = service.saveGeneral({ language: 'fr', theme: 'light', dateFormat: 'Auto' }).catch((error: unknown) => error);
+    http.expectOne('/api/settings/general').flush({}, { status: 500, statusText: 'Error' });
+    await failure;
+    expect(service.dateFormat()).toBe('YearMonthDay');
+  });
+
   it('changes size units only after a successful save', async () => {
     const saving = service.saveGeneral({ language: 'en', theme: 'system', sizeUnitSystem: 'Binary' });
     expect(service.sizeUnitSystem()).toBe('Decimal');
@@ -119,7 +137,13 @@ describe('AppSettingsService', () => {
     const pending = service.saveGeneral({ language: 'fr', theme: 'light' });
     const request = http.expectOne('/api/settings/general');
     expect(request.request.method).toBe('PUT');
-    expect(request.request.body).toEqual({ language: 'Fr', theme: 'Light', sizeUnitSystem: 'Decimal' });
+    expect(request.request.body).toEqual({
+      language: 'Fr',
+      theme: 'Light',
+      sizeUnitSystem: 'Decimal',
+      dateFormat: 'Auto',
+      timeFormat: 'Auto',
+    });
     expect(service.language()).toBe('en');
     request.flush(null);
     await pending;
@@ -327,7 +351,13 @@ describe('AppSettingsService', () => {
     expect(service.titleSorting()).toEqual({ enabled: true, ignoredLeadingWords: ['The', 'A'] });
     const generalSave = service.saveGeneral({ language: 'de', theme: 'dark' });
     const generalRequest = http.expectOne('/api/settings/general');
-    expect(generalRequest.request.body).toEqual({ language: 'De', theme: 'Dark', sizeUnitSystem: 'Decimal' });
+    expect(generalRequest.request.body).toEqual({
+      language: 'De',
+      theme: 'Dark',
+      sizeUnitSystem: 'Decimal',
+      dateFormat: 'Auto',
+      timeFormat: 'Auto',
+    });
     generalRequest.flush(null);
     await generalSave;
     expect(service.titleSorting()).toEqual({ enabled: true, ignoredLeadingWords: ['The', 'A'] });

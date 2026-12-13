@@ -1,3 +1,5 @@
+import { DateDisplayFormat, TimeDisplayFormat } from '../interfaces/general/date-time-format';
+import { formatAppDate } from '../utils/format-app-date';
 import { SizeUnitSystem } from '../interfaces/general/size-unit-system';
 import { DOCUMENT, registerLocaleData } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
@@ -95,6 +97,10 @@ export class AppSettingsService {
   private readonly syncingArrInstanceKeys: WritableSignal<ReadonlySet<string>> = signal<ReadonlySet<string>>(new Set<string>());
   private readonly languageState: WritableSignal<AppLanguage> = signal<AppLanguage>(DEFAULT_LANGUAGE);
   private readonly sizeUnitSystemState = signal<SizeUnitSystem>('Decimal');
+  private readonly dateFormatState = signal<DateDisplayFormat>('Auto');
+  private readonly timeFormatState = signal<TimeDisplayFormat>('Auto');
+  readonly dateFormat = this.dateFormatState.asReadonly();
+  readonly timeFormat = this.timeFormatState.asReadonly();
   readonly sizeUnitSystem = this.sizeUnitSystemState.asReadonly();
   private readonly themeState: WritableSignal<AppTheme> = signal<AppTheme>(DEFAULT_THEME);
   private readonly titleSortingState = signal<TitleSortingSettings>({ enabled: false, ignoredLeadingWords: [] });
@@ -127,6 +133,10 @@ export class AppSettingsService {
     this.loadingPromise = this.loadBaseSettingsInternalAsync();
 
     return this.loadingPromise;
+  }
+
+  formatDate(value: string | number | Date, format = 'mediumDate'): string {
+    return formatAppDate(value, format, this.localeId(), this.dateFormat(), this.timeFormat());
   }
 
   localeId(): string {
@@ -183,13 +193,21 @@ export class AppSettingsService {
     }
   }
 
-  async saveGeneral(settings: { language: AppLanguage; theme: AppTheme; sizeUnitSystem?: SizeUnitSystem }): Promise<void> {
+  async saveGeneral(settings: {
+    language: AppLanguage;
+    theme: AppTheme;
+    sizeUnitSystem?: SizeUnitSystem;
+    dateFormat?: DateDisplayFormat;
+    timeFormat?: TimeDisplayFormat;
+  }): Promise<void> {
     try {
       await firstValueFrom(
         this.http.put<void>(`${this.apiUrl}general`, {
           language: APP_LANGUAGE_TO_BACKEND_LANGUAGE[settings.language],
           theme: APP_THEME_TO_BACKEND_THEME[settings.theme],
           sizeUnitSystem: settings.sizeUnitSystem ?? this.sizeUnitSystemState(),
+          dateFormat: settings.dateFormat ?? this.dateFormat(),
+          timeFormat: settings.timeFormat ?? this.timeFormat(),
         }),
       );
 
@@ -198,6 +216,8 @@ export class AppSettingsService {
       this.languageState.set(settings.language);
       this.themeState.set(settings.theme);
       this.sizeUnitSystemState.set(settings.sizeUnitSystem ?? this.sizeUnitSystemState());
+      this.dateFormatState.set(settings.dateFormat ?? this.dateFormat());
+      this.timeFormatState.set(settings.timeFormat ?? this.timeFormat());
       this.loadErrorState.set(null);
     } catch (error) {
       throw this.mapHttpError(error, this.i18n.t('settings.saveError'));
@@ -443,6 +463,8 @@ export class AppSettingsService {
       this.languageState.set(language);
       this.themeState.set(theme);
       this.sizeUnitSystemState.set(backendSettings.sizeUnitSystem ?? 'Decimal');
+      this.dateFormatState.set(backendSettings.dateFormat ?? 'Auto');
+      this.timeFormatState.set(backendSettings.timeFormat ?? 'Auto');
       this.titleSortingState.set({
         enabled: backendSettings.titleSorting?.enabled ?? false,
         ignoredLeadingWords: [...(backendSettings.titleSorting?.ignoredLeadingWords ?? [])],

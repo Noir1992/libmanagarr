@@ -1,3 +1,4 @@
+import { AppSettingsService } from '../../services/app-settings.service';
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { DownloadActivity } from '../../interfaces/library/download-activity';
 import { AppI18nService } from '../../services/app-i18n.service';
@@ -37,6 +38,7 @@ import { InfoIconWidget } from '../info-icon/info-icon.widget';
 export class DownloadActivityWidget {
   readonly activity = input<DownloadActivity | null | undefined>(null);
   readonly iconOnly = input(false);
+  private readonly settings = inject(AppSettingsService);
   private readonly i18n = inject(AppI18nService);
   protected readonly icon = computed(() => {
     switch (this.activity()?.state) {
@@ -74,7 +76,7 @@ export class DownloadActivityWidget {
     if (queue?.status === 'delay') {
       const until = queue.delayedUntil ? new Date(queue.delayedUntil) : null;
       if (until && Number.isFinite(until.getTime())) {
-        const delay = this.i18n.t('downloadStatus.delayedUntil', { time: until.toLocaleString(this.i18n.locale()) });
+        const delay = this.i18n.t('downloadStatus.delayedUntil', { time: this.settings.formatDate(until, 'medium') });
         if (activity.state === 'queued') lines[0] = delay;
         else lines.push(delay);
       } else {

@@ -1,3 +1,4 @@
+import { formatAppDate } from '../../../utils/format-app-date';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import type { MockInstance } from 'vitest';
 import { BackupApplyResult } from '../../../interfaces/backup/backup-apply-result';
@@ -252,7 +253,14 @@ describe('SettingsBackupTabWidget', () => {
             tCount: (count: number, singularKey: string, pluralKey: string): string => `${count === 1 ? singularKey : pluralKey} ${count}`,
           },
         },
-        { provide: AppSettingsService, useValue: { sizeUnitSystem: () => 'Decimal', localeId: (): string => 'en-US' } },
+        {
+          provide: AppSettingsService,
+          useValue: {
+            sizeUnitSystem: () => 'Decimal',
+            formatDate: (value: string | number | Date, format = 'mediumDate') => formatAppDate(value, format, 'en-US'),
+            localeId: (): string => 'en-US',
+          },
+        },
         { provide: BackupService, useValue: backup },
         { provide: AccountService, useValue: account },
       ],

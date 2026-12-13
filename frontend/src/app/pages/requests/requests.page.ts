@@ -1,4 +1,4 @@
-import { DatePipe } from '@angular/common';
+import { AppDatePipe } from '../../pipes/app-date.pipe';
 import { ChangeDetectionStrategy, Component, computed, inject, OnInit, Signal, signal, WritableSignal } from '@angular/core';
 import { MatIcon } from '@angular/material/icon';
 import { MatMenuModule } from '@angular/material/menu';
@@ -41,7 +41,7 @@ const FILTERABLE_STATUSES: readonly Exclude<SeerrRequestStatus, 'unknown'>[] = [
 
 @Component({
   selector: 'app-requests-page',
-  imports: [DatePipe, MatIcon, MatMenuModule, RouterLink, LoadingErrorSectionWidget, LoadingSectionWidget, NoDataSectionWidget],
+  imports: [AppDatePipe, MatIcon, MatMenuModule, RouterLink, LoadingErrorSectionWidget, LoadingSectionWidget, NoDataSectionWidget],
   templateUrl: './requests.page.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './requests.page.scss',

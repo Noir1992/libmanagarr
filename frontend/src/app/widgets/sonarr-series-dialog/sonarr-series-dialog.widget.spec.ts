@@ -140,7 +140,7 @@ describe('SonarrSeriesDialogWidget episode table', () => {
       expect(Array.from(element.querySelectorAll('tbody td')).map((cell) => cell.textContent?.trim())).toEqual([
         '1',
         'Episode',
-        '2020-01-02',
+        'Jan 2, 2020',
       ]);
       const rows = Object.fromEntries(
         Array.from(element.querySelectorAll('.series-dialog-info-row')).map((row) => [
@@ -219,7 +219,7 @@ describe('SonarrSeriesDialogWidget episode table', () => {
     expect(added?.value).toContain('Jan 10, 2026');
     (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.series-dialog-season-header button')!.click();
     fixture.detectChanges();
-    expect((fixture.nativeElement as HTMLElement).querySelector('tbody')?.textContent).toContain('2020-01-02');
+    expect((fixture.nativeElement as HTMLElement).querySelector('tbody')?.textContent).toContain('Jan 2, 2020');
   });
 
   it('shows partially available with the warning tone while the series keeps airing', async () => {

@@ -1,3 +1,4 @@
+import { DateDisplayFormat, TimeDisplayFormat } from '../../../interfaces/general/date-time-format';
 import { SizeUnitSystem } from '../../../interfaces/general/size-unit-system';
 import { signal, WritableSignal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -60,6 +61,8 @@ describe('SettingsGeneralTabWidget', () => {
   } as Pick<AppI18nService, 't' | 'tForLanguage'>;
 
   beforeEach(async () => {
+    const dateFormat = signal<DateDisplayFormat>('Auto');
+    const timeFormat = signal<TimeDisplayFormat>('Auto');
     const sizeUnitSystem = signal<SizeUnitSystem>('Decimal');
     const languageSignal: WritableSignal<AppLanguage> = signal<AppLanguage>('en');
     const themeSignal: WritableSignal<AppTheme> = signal<AppTheme>('system');
@@ -82,16 +85,32 @@ describe('SettingsGeneralTabWidget', () => {
       | 'authProtection'
       | 'language'
       | 'theme'
+      | 'dateFormat'
+      | 'timeFormat'
       | 'sizeUnitSystem'
       | 'titleSorting'
     > = {
       sizeUnitSystem,
+      dateFormat,
+      timeFormat,
       loadLoggingSettings: vi.fn().mockResolvedValue(undefined),
-      saveGeneral: vi.fn().mockImplementation(async (value: { language: AppLanguage; theme: AppTheme; sizeUnitSystem: SizeUnitSystem }) => {
-        languageSignal.set(value.language);
-        themeSignal.set(value.theme);
-        sizeUnitSystem.set(value.sizeUnitSystem);
-      }),
+      saveGeneral: vi
+        .fn()
+        .mockImplementation(
+          async (value: {
+            language: AppLanguage;
+            theme: AppTheme;
+            sizeUnitSystem: SizeUnitSystem;
+            dateFormat: DateDisplayFormat;
+            timeFormat: TimeDisplayFormat;
+          }) => {
+            languageSignal.set(value.language);
+            themeSignal.set(value.theme);
+            sizeUnitSystem.set(value.sizeUnitSystem);
+            dateFormat.set(value.dateFormat);
+            timeFormat.set(value.timeFormat);
+          },
+        ),
       saveLoggingSettings: vi.fn().mockResolvedValue(undefined),
       saveAuthProtection: vi.fn().mockImplementation(async (value: AuthProtectionSettings) => {
         authProtectionSignal.set(value);
@@ -147,13 +166,34 @@ describe('SettingsGeneralTabWidget', () => {
     expect(fixture.nativeElement.querySelector('#size-unit-select').textContent).toContain('settings.sizeUnits.decimal');
     fixture.componentInstance['settingsForm'].controls.sizeUnitSystem.setValue('Binary');
     await vi.waitFor(() =>
-      expect(settings.saveGeneral).toHaveBeenCalledWith({ language: 'en', theme: 'system', sizeUnitSystem: 'Binary' }),
+      expect(settings.saveGeneral).toHaveBeenCalledWith({
+        language: 'en',
+        theme: 'system',
+        sizeUnitSystem: 'Binary',
+        dateFormat: 'Auto',
+        timeFormat: 'Auto',
+      }),
     );
     expect(settings.sizeUnitSystem()).toBe('Binary');
     fixture.componentInstance['settingsForm'].controls.sizeUnitSystem.setValue('Decimal');
     fixture.componentInstance['settingsForm'].controls.sizeUnitSystem.markAsDirty();
     fixture.componentInstance['discardUnsavedChanges']();
     expect(fixture.componentInstance['settingsForm'].controls.sizeUnitSystem.value).toBe('Binary');
+  });
+
+  it('autosaves both display formats and reports validation errors', async () => {
+    const settings = vi.mocked(TestBed.inject(AppSettingsService));
+    const controls = fixture.componentInstance['settingsForm'].controls;
+    controls.dateFormat.setValue('YearMonthDay');
+    await vi.waitFor(() => expect(settings.dateFormat()).toBe('YearMonthDay'));
+    await fixture.whenStable();
+    controls.timeFormat.markAsDirty();
+    controls.timeFormat.setValue('Hour24');
+    await vi.waitFor(() => expect(settings.timeFormat()).toBe('Hour24'));
+    expect(settings.saveGeneral).toHaveBeenLastCalledWith(expect.objectContaining({ dateFormat: 'YearMonthDay', timeFormat: 'Hour24' }));
+    settings.saveGeneral.mockRejectedValue(new ValidationProblemError('Invalid', { dateFormat: ['Invalid date format'] }));
+    controls.dateFormat.setValue('DayMonthYear');
+    await vi.waitFor(() => expect(fixture.componentInstance['fieldFeedbackMessage']('dateFormat')).toBe('Invalid date format'));
   });
 
   it('shows a server validation error below the language select', async () => {

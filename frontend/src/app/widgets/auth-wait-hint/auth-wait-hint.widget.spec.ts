@@ -1,3 +1,4 @@
+import { formatAppDate } from '../../utils/format-app-date';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { AppI18nService } from '../../services/app-i18n.service';
 import { AppSettingsService } from '../../services/app-settings.service';
@@ -12,7 +13,15 @@ describe('AuthWaitHintWidget', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [AuthWaitHintWidget],
-      providers: [{ provide: AppSettingsService, useValue: { localeId: (): string => 'en-US' } }],
+      providers: [
+        {
+          provide: AppSettingsService,
+          useValue: {
+            formatDate: (value: string | number | Date, format = 'mediumDate') => formatAppDate(value, format, 'en-US'),
+            localeId: (): string => 'en-US',
+          },
+        },
+      ],
     }).compileComponents();
 
     TestBed.inject(AppI18nService).setLanguage('en');

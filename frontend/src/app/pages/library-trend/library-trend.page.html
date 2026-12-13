@@ -80,7 +80,7 @@
                   <table mat-table fixedLayout [dataSource]="historyEntries()">
                     <ng-container matColumnDef="occurredAt">
                       <th mat-header-cell *matHeaderCellDef>{{ timeLabel() }}</th>
-                      <td mat-cell *matCellDef="let entry">{{ entry.occurredAt | date: 'medium' }}</td>
+                      <td mat-cell *matCellDef="let entry">{{ entry.occurredAt | appDate: 'medium' }}</td>
                     </ng-container>
 
                     <ng-container matColumnDef="instanceName">

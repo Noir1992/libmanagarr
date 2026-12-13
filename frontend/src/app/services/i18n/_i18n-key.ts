@@ -2,6 +2,12 @@ import { WebhookTranslationKey } from './_i18n-webhooks';
 import { DownloadTranslationKey } from './_i18n-downloads';
 
 export type TranslationKey =
+  | 'settings.dateFormat'
+  | 'settings.timeFormat'
+  | 'settings.format.auto'
+  | 'settings.timeFormat.hour12'
+  | 'settings.timeFormat.hour24'
+  | 'settings.format.info'
   | WebhookTranslationKey
   | DownloadTranslationKey
   | 'settings.backup.errorSizeLimit'

@@ -14,7 +14,7 @@
             id="language-select"
             formControlName="language"
             [class.has-error]="fieldFeedbackMessage('language') !== null"
-            [attr.aria-labelledby]="'language-select-label'"
+            [aria-labelledby]="'language-select-label'"
           >
             @for (language of languageOptions; track language) {
               <mat-option [value]="language">{{ languageLabel(language) }}</mat-option>
@@ -43,7 +43,7 @@
             id="theme-select"
             formControlName="theme"
             [class.has-error]="fieldFeedbackMessage('theme') !== null"
-            [attr.aria-labelledby]="'theme-select-label'"
+            [aria-labelledby]="'theme-select-label'"
           >
             @for (theme of themeOptions; track theme) {
               <mat-option [value]="theme">{{ themeLabel(theme) }}</mat-option>
@@ -60,6 +60,40 @@
           <p class="field-error">{{ fieldFeedbackMessage('theme') }}</p>
         }
       </div>
+
+      @for (field of dateTimeFormatFields; track field) {
+        <div class="field">
+          <div class="field-label-row">
+            <label id="{{ field }}-select-label" for="{{ field }}-select">{{
+              field === 'dateFormat' ? dateFormatHeading() : timeFormatHeading()
+            }}</label>
+            <app-info-icon [messageText]="i18n.t('settings.format.info')" />
+          </div>
+
+          <div class="field-control-wrap">
+            <mat-select
+              id="{{ field }}-select"
+              [formControlName]="field"
+              [class.has-error]="fieldFeedbackMessage(field) !== null"
+              [aria-labelledby]="field + '-select-label'"
+            >
+              @for (format of field === 'dateFormat' ? dateFormatOptions : timeFormatOptions; track format) {
+                <mat-option [value]="format">{{ formatLabel(format) }}</mat-option>
+              }
+            </mat-select>
+            <app-feedback-icon
+              [state]="generalFieldSavingState()[field] ? 'loading' : fieldFeedback(field)"
+              variant="overlay-space"
+              [tooltipText]="fieldFeedbackMessage(field)"
+            />
+          </div>
+
+          @if (fieldFeedbackMessage(field)) {
+            <p class="field-error">{{ fieldFeedbackMessage(field) }}</p>
+          }
+        </div>
+      }
+
       <div class="field">
         <div class="field-label-row">
           <label id="size-unit-select-label" for="size-unit-select">{{ sizeUnitHeading() }}</label>

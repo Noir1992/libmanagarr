@@ -1,3 +1,4 @@
+import { formatAppDate } from '../../utils/format-app-date';
 import { MediaTitlesService } from '../../services/media-titles.service';
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -34,6 +35,10 @@ describe('LibraryPage control layout', () => {
         {
           provide: AppSettingsService,
           useValue: {
+            dateFormat: signal('Auto'),
+            timeFormat: signal('Auto'),
+            localeId: () => 'en-US',
+            formatDate: (value: string | number | Date, format = 'mediumDate') => formatAppDate(value, format, 'en-US'),
             sonarrInstances: signal([{ id: 's', name: 'Sonarr', baseUrl: '', apiKey: '' }]),
             radarrInstances: signal([{ id: 'r', name: 'Radarr', baseUrl: '', apiKey: '' }]),
             loadError: signal(null),

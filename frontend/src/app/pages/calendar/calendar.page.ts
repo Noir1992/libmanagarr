@@ -1,4 +1,3 @@
-import { formatDate } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, OnDestroy, OnInit, signal, WritableSignal } from '@angular/core';
 import { MatIcon } from '@angular/material/icon';
 import { MatDialog } from '@angular/material/dialog';
@@ -204,7 +203,7 @@ export class CalendarPage implements OnInit, OnDestroy {
   protected readonly rangeLabel = computed((): string => {
     const range = this.currentRange();
     if (this.viewMode() === 'week') {
-      return `${this.formatDate(range.start, 'd.M.yyyy')} – ${this.formatDate(addDays(range.end, -1), 'd.M.yyyy')}`;
+      return `${this.formatDate(range.start, 'mediumDate')} – ${this.formatDate(addDays(range.end, -1), 'mediumDate')}`;
     }
 
     return this.formatDate(range.start, 'LLLL y');
@@ -265,8 +264,8 @@ export class CalendarPage implements OnInit, OnDestroy {
       return {
         entry,
         showDate,
-        dayLabel: this.formatDate(parseDayKey(dayKey), 'EEE, d. MMM y'),
-        timeText: entryTimeLabel(entry) ?? this.i18n.t('calendar.allDay'),
+        dayLabel: this.formatDate(parseDayKey(dayKey), 'fullDate'),
+        timeText: entryTimeLabel(entry, (date) => this.appSettingsService.formatDate(date, 'shortTime')) ?? this.i18n.t('calendar.allDay'),
         typeAttr: entry.application === 'Radarr' ? 'movie' : 'tv',
         title: entry.title,
         status,
@@ -413,7 +412,7 @@ export class CalendarPage implements OnInit, OnDestroy {
       const status = deriveEntryStatus(entry, now);
       return {
         entry,
-        timeText: entryTimeLabel(entry) ?? '·',
+        timeText: entryTimeLabel(entry, (date) => this.appSettingsService.formatDate(date, 'shortTime')) ?? '·',
         status,
         statusLabel: this.i18n.t(CALENDAR_STATUS_LABEL_KEYS[status]),
         statusIcon: CALENDAR_STATUS_ICON_NAMES[status],
@@ -514,12 +513,10 @@ export class CalendarPage implements OnInit, OnDestroy {
   };
 
   private formatDate(date: Date, pattern: string): string {
-    return formatDate(date, pattern, this.appSettingsService.localeId());
+    return this.appSettingsService.formatDate(date, pattern);
   }
 
   private formatTime(date: Date): string {
-    const hours = date.getHours();
-    const minutes = date.getMinutes();
-    return `${hours < 10 ? '0' : ''}${hours}:${minutes < 10 ? '0' : ''}${minutes}`;
+    return this.appSettingsService.formatDate(date, 'shortTime');
   }
 }

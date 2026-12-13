@@ -1,3 +1,4 @@
+import { formatAppDate } from '../../utils/format-app-date';
 import { SizeUnitSystem } from '../../interfaces/general/size-unit-system';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
@@ -46,7 +47,14 @@ describe('Media detail dialogs', () => {
       providers: [
         { provide: MAT_DIALOG_DATA, useValue: movie },
         { provide: MatDialogRef, useValue: { close: () => undefined } },
-        { provide: AppSettingsService, useValue: { sizeUnitSystem: signal('Decimal'), localeId: signal('en-US') } },
+        {
+          provide: AppSettingsService,
+          useValue: {
+            sizeUnitSystem: signal('Decimal'),
+            formatDate: (value: string | number | Date, format = 'mediumDate') => formatAppDate(value, format, 'en-US'),
+            localeId: signal('en-US'),
+          },
+        },
       ],
     }).compileComponents();
     const fixture = TestBed.createComponent(MediaDetailsDialogWidget);
@@ -97,7 +105,14 @@ describe('Media detail dialogs', () => {
         providers: [
           { provide: MAT_DIALOG_DATA, useValue: { ...movie, mediaDetails: null, size, hasFile } },
           { provide: MatDialogRef, useValue: { close: () => undefined } },
-          { provide: AppSettingsService, useValue: { sizeUnitSystem: signal('Decimal'), localeId: signal('en-US') } },
+          {
+            provide: AppSettingsService,
+            useValue: {
+              sizeUnitSystem: signal('Decimal'),
+              formatDate: (value: string | number | Date, format = 'mediumDate') => formatAppDate(value, format, 'en-US'),
+              localeId: signal('en-US'),
+            },
+          },
         ],
       }).compileComponents();
       const fixture = TestBed.createComponent(MediaDetailsDialogWidget);
@@ -127,7 +142,14 @@ describe('Media detail dialogs', () => {
             useValue: { ...movie, episodeNumber: 1, seasonNumber: 1, mediaDetails: { ...movie.mediaDetails, size } },
           },
           { provide: MatDialogRef, useValue: { close: () => undefined } },
-          { provide: AppSettingsService, useValue: { sizeUnitSystem: signal('Decimal'), localeId: signal(locale) } },
+          {
+            provide: AppSettingsService,
+            useValue: {
+              sizeUnitSystem: signal('Decimal'),
+              formatDate: (value: string | number | Date, format = 'mediumDate') => formatAppDate(value, format, 'en-US'),
+              localeId: signal(locale),
+            },
+          },
         ],
       });
       const dialog = TestBed.runInInjectionContext(() => new MediaDetailsDialogWidget());
@@ -142,7 +164,14 @@ describe('Media detail dialogs', () => {
       providers: [
         { provide: MAT_DIALOG_DATA, useValue: movie },
         { provide: MatDialogRef, useValue: { close: () => undefined } },
-        { provide: AppSettingsService, useValue: { sizeUnitSystem, localeId: () => 'de-DE' } },
+        {
+          provide: AppSettingsService,
+          useValue: {
+            sizeUnitSystem,
+            formatDate: (value: string | number | Date, format = 'mediumDate') => formatAppDate(value, format, 'en-US'),
+            localeId: () => 'de-DE',
+          },
+        },
       ],
     }).compileComponents();
     const fixture = TestBed.createComponent(MediaDetailsDialogWidget);
@@ -165,7 +194,14 @@ describe('Media detail dialogs', () => {
       providers: [
         { provide: MAT_DIALOG_DATA, useValue: { ...movie, posterUrl: 'http://localhost/api/poster/1.jpg' } },
         { provide: MatDialogRef, useValue: { close: () => undefined } },
-        { provide: AppSettingsService, useValue: { sizeUnitSystem: signal('Decimal'), localeId: signal('en-US') } },
+        {
+          provide: AppSettingsService,
+          useValue: {
+            sizeUnitSystem: signal('Decimal'),
+            formatDate: (value: string | number | Date, format = 'mediumDate') => formatAppDate(value, format, 'en-US'),
+            localeId: signal('en-US'),
+          },
+        },
       ],
     }).compileComponents();
     const fixture = TestBed.createComponent(MediaDetailsDialogWidget);
@@ -184,7 +220,14 @@ describe('Media detail dialogs', () => {
       providers: [
         { provide: MAT_DIALOG_DATA, useValue: movie },
         { provide: MatDialogRef, useValue: { close: () => undefined } },
-        { provide: AppSettingsService, useValue: { sizeUnitSystem: signal('Decimal'), localeId: signal('en-US') } },
+        {
+          provide: AppSettingsService,
+          useValue: {
+            sizeUnitSystem: signal('Decimal'),
+            formatDate: (value: string | number | Date, format = 'mediumDate') => formatAppDate(value, format, 'en-US'),
+            localeId: signal('en-US'),
+          },
+        },
       ],
     }).compileComponents();
     const fixture = TestBed.createComponent(MediaDetailsDialogWidget);
@@ -208,7 +251,14 @@ describe('Media detail dialogs', () => {
           },
         },
         { provide: MatDialogRef, useValue: { close: () => undefined } },
-        { provide: AppSettingsService, useValue: { sizeUnitSystem: signal('Decimal'), localeId: signal('en-US') } },
+        {
+          provide: AppSettingsService,
+          useValue: {
+            sizeUnitSystem: signal('Decimal'),
+            formatDate: (value: string | number | Date, format = 'mediumDate') => formatAppDate(value, format, 'en-US'),
+            localeId: signal('en-US'),
+          },
+        },
       ],
     });
     const dialog = TestBed.runInInjectionContext(() => new MediaDetailsDialogWidget());
@@ -293,7 +343,14 @@ describe('Media detail dialogs', () => {
       providers: [
         { provide: MAT_DIALOG_DATA, useValue: data },
         { provide: MatDialogRef, useValue: { close: () => undefined } },
-        { provide: AppSettingsService, useValue: { sizeUnitSystem: signal('Decimal'), localeId: signal('en-US') } },
+        {
+          provide: AppSettingsService,
+          useValue: {
+            sizeUnitSystem: signal('Decimal'),
+            formatDate: (value: string | number | Date, format = 'mediumDate') => formatAppDate(value, format, 'en-US'),
+            localeId: signal('en-US'),
+          },
+        },
       ],
     });
     const rows = TestBed.runInInjectionContext(() => new MediaDetailsDialogWidget())['rows']();
@@ -303,7 +360,14 @@ describe('Media detail dialogs', () => {
       providers: [
         { provide: MAT_DIALOG_DATA, useValue: { ...data, episodeNumber: 1, seasonNumber: 1 } },
         { provide: MatDialogRef, useValue: { close: () => undefined } },
-        { provide: AppSettingsService, useValue: { sizeUnitSystem: signal('Decimal'), localeId: signal('en-US') } },
+        {
+          provide: AppSettingsService,
+          useValue: {
+            sizeUnitSystem: signal('Decimal'),
+            formatDate: (value: string | number | Date, format = 'mediumDate') => formatAppDate(value, format, 'en-US'),
+            localeId: signal('en-US'),
+          },
+        },
       ],
     });
     const episodeRows = TestBed.runInInjectionContext(() => new MediaDetailsDialogWidget())['rows']();
@@ -316,7 +380,14 @@ describe('Media detail dialogs', () => {
       providers: [
         { provide: MAT_DIALOG_DATA, useValue: movie },
         { provide: MatDialogRef, useValue: { close: () => undefined } },
-        { provide: AppSettingsService, useValue: { sizeUnitSystem: signal('Decimal'), localeId: signal('en-US') } },
+        {
+          provide: AppSettingsService,
+          useValue: {
+            sizeUnitSystem: signal('Decimal'),
+            formatDate: (value: string | number | Date, format = 'mediumDate') => formatAppDate(value, format, 'en-US'),
+            localeId: signal('en-US'),
+          },
+        },
       ],
     }).compileComponents();
     const fixture = TestBed.createComponent(MediaDetailsDialogWidget);
@@ -335,7 +406,14 @@ describe('Media detail dialogs', () => {
       providers: [
         { provide: MAT_DIALOG_DATA, useValue: { ...movie, status: 'announced', hasFile: false } },
         { provide: MatDialogRef, useValue: { close: () => undefined } },
-        { provide: AppSettingsService, useValue: { sizeUnitSystem: signal('Decimal'), localeId: signal('en-US') } },
+        {
+          provide: AppSettingsService,
+          useValue: {
+            sizeUnitSystem: signal('Decimal'),
+            formatDate: (value: string | number | Date, format = 'mediumDate') => formatAppDate(value, format, 'en-US'),
+            localeId: signal('en-US'),
+          },
+        },
       ],
     }).compileComponents();
     const fixture = TestBed.createComponent(MediaDetailsDialogWidget);
@@ -354,7 +432,14 @@ describe('Media detail dialogs', () => {
       providers: [
         { provide: MAT_DIALOG_DATA, useValue: movie },
         { provide: MatDialogRef, useValue: { close: () => undefined } },
-        { provide: AppSettingsService, useValue: { sizeUnitSystem: signal('Decimal'), localeId: signal('en-US') } },
+        {
+          provide: AppSettingsService,
+          useValue: {
+            sizeUnitSystem: signal('Decimal'),
+            formatDate: (value: string | number | Date, format = 'mediumDate') => formatAppDate(value, format, 'en-US'),
+            localeId: signal('en-US'),
+          },
+        },
       ],
     }).compileComponents();
     const fixture = TestBed.createComponent(MediaDetailsDialogWidget);

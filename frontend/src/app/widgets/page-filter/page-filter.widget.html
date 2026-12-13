@@ -172,24 +172,12 @@
       (rangeChange)="onDateTimeRangeChanged(filter, $event)"
     />
   } @else if (filter.type === 'DATE_RANGE') {
-    <div class="filter-date-only-inputs">
-      <input
-        type="date"
-        class="filter-date-input"
-        [class.filter-date-input-empty]="!filter.startDate"
-        [attr.aria-label]="filter.label + ': ' + labels().from"
-        [value]="filter.startDate"
-        (input)="onDateOnlyStartChanged(filter, $event)"
-      />
-      <span aria-hidden="true">–</span>
-      <input
-        type="date"
-        class="filter-date-input"
-        [class.filter-date-input-empty]="!filter.endDate"
-        [attr.aria-label]="filter.label + ': ' + labels().to"
-        [value]="filter.endDate"
-        (input)="onDateOnlyEndChanged(filter, $event)"
-      />
-    </div>
+    <app-date-range-time-picker
+      [label]="''"
+      [dateOnly]="true"
+      [startDate]="parseDateOnly(filter.startDate)"
+      [endDate]="parseDateOnly(filter.endDate)"
+      (rangeChange)="onDateOnlyRangeChanged(filter, $event)"
+    />
   }
 </ng-template>

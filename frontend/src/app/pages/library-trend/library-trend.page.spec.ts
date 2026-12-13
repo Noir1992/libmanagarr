@@ -1,3 +1,4 @@
+import { formatAppDate } from '../../utils/format-app-date';
 import { LibrarySortDirection } from '../../enums/library-sort-direction';
 import { SortControlWidget } from '../../widgets/sort-control/sort-control.widget';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -32,11 +33,14 @@ describe('LibraryTrendPage', () => {
 
     const appSettingsService: Pick<
       AppSettingsService,
-      'loadInstances' | 'localeId' | 'sonarrInstances' | 'radarrInstances' | 'sizeUnitSystem'
+      'dateFormat' | 'timeFormat' | 'formatDate' | 'loadInstances' | 'localeId' | 'sonarrInstances' | 'radarrInstances' | 'sizeUnitSystem'
     > = {
       loadInstances: vi.fn().mockResolvedValue(undefined),
       sizeUnitSystem: signal('Decimal'),
       localeId: vi.fn().mockReturnValue('en-US'),
+      dateFormat: signal('Auto'),
+      timeFormat: signal('Auto'),
+      formatDate: (value: string | number | Date, format = 'mediumDate') => formatAppDate(value, format, 'en-US'),
       sonarrInstances: sonarrInstancesSignal,
       radarrInstances: radarrInstancesSignal,
     };

@@ -24,19 +24,23 @@ export function buildTaskRows(scheduledTasks: ScheduledTasks, translate: Transla
     .sort((left, right) => left.name.localeCompare(right.name, undefined, { sensitivity: 'base' }));
 }
 
-export function describeTaskRunSchedule(task: ScheduledTaskRow, translate: TranslateFn): string {
+export function describeTaskRunSchedule(
+  task: ScheduledTaskRow,
+  translate: TranslateFn,
+  displayTime: (hour: number, minute: number) => string = formatTime,
+): string {
   switch (task.scheduleMode) {
     case 'DailyAtTime':
       if (task.timeHour === 0 && task.timeMinute === 0) {
         return translate('settings.tasks.scheduleInfo.dailyAtMidnight');
       }
       return translate('settings.tasks.scheduleInfo.dailyAtTime', {
-        time: formatTime(task.timeHour, task.timeMinute),
+        time: displayTime(task.timeHour, task.timeMinute),
       });
     case 'EveryNDaysAtTime':
       return translate('settings.tasks.scheduleInfo.everyNDaysAtTime', {
         days: task.everyNDays.toString(),
-        time: formatTime(task.timeHour, task.timeMinute),
+        time: displayTime(task.timeHour, task.timeMinute),
       });
     case 'Interval':
     default:

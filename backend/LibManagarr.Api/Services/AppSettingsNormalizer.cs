@@ -10,6 +10,8 @@ public static class AppSettingsNormalizer
         return new AppSettings
         {
             Language = settings.Language,
+            DateFormat = settings.DateFormat,
+            TimeFormat = settings.TimeFormat,
             TitleSorting = TitleSortingSettingsRules.Normalize(settings.TitleSorting),
             Theme = settings.Theme,
             SizeUnitSystem = settings.SizeUnitSystem,

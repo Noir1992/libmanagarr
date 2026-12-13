@@ -96,7 +96,7 @@
                     <td class="series-dialog-title-cell">{{ ep.title || naLabel() }}</td>
                     <td>
                       @if (ep.airDateUtc) {
-                        {{ ep.airDateUtc | date: 'yyyy-MM-dd' }}
+                        {{ ep.airDateUtc | appDate: 'mediumDate' }}
                       } @else {
                         {{ naLabel() }}
                       }

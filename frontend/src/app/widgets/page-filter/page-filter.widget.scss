@@ -195,15 +195,13 @@ button {
   min-width: 0;
   font-size: 0.82rem;
 }
-.filter-range-inputs,
-.filter-date-only-inputs {
+.filter-range-inputs {
   display: flex;
   align-items: center;
   gap: 6px;
   color: var(--theme-muted);
 }
-.filter-range-input.mat-mdc-input-element,
-.filter-date-input {
+.filter-range-input.mat-mdc-input-element {
   box-sizing: border-box;
   width: 0;
   min-width: 0;
@@ -237,13 +235,6 @@ button {
   margin: 0;
   color: var(--theme-muted);
   font-size: 0.8rem;
-}
-.filter-date-input {
-  color-scheme: var(--theme-color-scheme, light);
-
-  &.filter-date-input-empty {
-    color: var(--mat-select-placeholder-text-color, var(--mat-sys-on-surface-variant, var(--theme-muted)));
-  }
 }
 
 // Split layout (opt-in `bubblesBelow`): the host box dissolves so the filter bar and the bubble

@@ -1,4 +1,3 @@
-import { formatDate } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, OnInit, Signal } from '@angular/core';
 import { MatIcon } from '@angular/material/icon';
 import { ReleaseOverview } from '../../interfaces/releases/release-overview';
@@ -80,6 +79,6 @@ export class ReleasesPage implements OnInit {
 
   /* Helpers */
   private formatInstant(instant: string): string {
-    return formatDate(instant, 'medium', this.appSettingsService.localeId());
+    return this.appSettingsService.formatDate(instant, 'medium');
   }
 }

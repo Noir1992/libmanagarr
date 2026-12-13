@@ -1,3 +1,4 @@
+import { formatAppDate } from '../../utils/format-app-date';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
@@ -52,7 +53,14 @@ describe('Download status placement', () => {
         providers: [
           { provide: MAT_DIALOG_DATA, useValue: { ...current(), liveData: current } },
           { provide: MatDialogRef, useValue: { close: () => undefined } },
-          { provide: AppSettingsService, useValue: { sizeUnitSystem: signal('Decimal'), localeId: signal('en-US') } },
+          {
+            provide: AppSettingsService,
+            useValue: {
+              sizeUnitSystem: signal('Decimal'),
+              formatDate: (value: string | number | Date, format = 'mediumDate') => formatAppDate(value, format, 'en-US'),
+              localeId: signal('en-US'),
+            },
+          },
         ],
       });
       const fixture = TestBed.createComponent(MediaDetailsDialogWidget);

@@ -1,3 +1,4 @@
+import { formatAppDate } from '../../utils/format-app-date';
 import { LibrarySortDirection } from '../../enums/library-sort-direction';
 import { SortControlWidget } from '../../widgets/sort-control/sort-control.widget';
 import { CdkVirtualScrollViewport } from '@angular/cdk/scrolling';
@@ -17,13 +18,22 @@ import { LogsPage } from './logs.page';
 describe('LogsPage', () => {
   let fixture: ComponentFixture<LogsPage>;
   let httpTestingController: HttpTestingController;
-  let appSettingsService: { loadError: WritableSignal<string | null>; localeId: WritableSignal<string> };
+  let appSettingsService: {
+    loadError: WritableSignal<string | null>;
+    localeId: WritableSignal<string>;
+    formatDate: AppSettingsService['formatDate'];
+    dateFormat: AppSettingsService['dateFormat'];
+    timeFormat: AppSettingsService['timeFormat'];
+  };
 
   beforeEach(async () => {
     globalThis.localStorage.clear();
     appSettingsService = {
       loadError: signal<string | null>(null),
       localeId: signal<string>('en-US'),
+      dateFormat: signal('Auto'),
+      timeFormat: signal('Auto'),
+      formatDate: (value: string | number | Date, format = 'mediumDate') => formatAppDate(value, format, 'en-US'),
     };
 
     await TestBed.configureTestingModule({

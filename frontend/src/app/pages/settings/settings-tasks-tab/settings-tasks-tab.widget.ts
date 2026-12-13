@@ -1,3 +1,4 @@
+import { AppSettingsService } from '../../../services/app-settings.service';
 import { Component, computed, inject, OnInit, Signal, ChangeDetectionStrategy } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
@@ -34,6 +35,7 @@ import { buildTaskRows, describeTaskRunSchedule } from './settings-tasks-tab.uti
   styleUrl: './settings-tasks-tab.widget.scss',
 })
 export class SettingsTasksTabWidget implements OnInit, CanDeactivateWithPendingChanges {
+  private readonly settings = inject(AppSettingsService);
   private readonly i18n: AppI18nService = inject(AppI18nService);
   protected readonly taskService: ScheduledTaskService = inject(ScheduledTaskService);
   private readonly dialog: MatDialog = inject(MatDialog);
@@ -98,7 +100,7 @@ export class SettingsTasksTabWidget implements OnInit, CanDeactivateWithPendingC
   }
 
   protected taskInfoMessage(row: ScheduledTaskRow): string {
-    return `${this.readOnlyTaskReason()} ${describeTaskRunSchedule(row, this.i18n.t.bind(this.i18n))}`;
+    return `${this.readOnlyTaskReason()} ${describeTaskRunSchedule(row, this.i18n.t.bind(this.i18n), (hour, minute) => this.settings.formatDate(new Date(2000, 0, 1, hour, minute), 'shortTime'))}`;
   }
 
   protected taskFeedback(row: ScheduledTaskRow): FeedbackState {

@@ -1,3 +1,7 @@
+import { formatDate, registerLocaleData } from '@angular/common';
+import localeDe from '@angular/common/locales/de';
+import localeFr from '@angular/common/locales/fr';
+import { AppSettingsService } from '../../services/app-settings.service';
 import { TestBed } from '@angular/core/testing';
 import { OverlayContainer } from '@angular/cdk/overlay';
 import { DownloadActivityWidget } from './download-activity.widget';
@@ -107,6 +111,9 @@ describe('DownloadActivityWidget', () => {
     async (language, queued, paused, delayed, until, reason, locale) => {
       const fixture = TestBed.createComponent(DownloadActivityWidget);
       TestBed.inject(AppI18nService).setLanguage(language);
+      registerLocaleData(localeDe);
+      registerLocaleData(localeFr);
+      vi.spyOn(TestBed.inject(AppSettingsService), 'localeId').mockReturnValue(locale);
       fixture.componentRef.setInput('iconOnly', true);
       const deadline = '2026-12-12T20:30:00Z';
       for (const [status, label] of [
@@ -123,11 +130,11 @@ describe('DownloadActivityWidget', () => {
         await fixture.whenStable();
         const icon = fixture.nativeElement.querySelector('app-info-icon button') as HTMLElement;
         expect(icon.getAttribute('aria-label')).toBe(label);
-        const expectedStatus = status === 'delay' ? `${until} ${new Date(deadline).toLocaleString(locale)}` : label;
+        const expectedStatus = status === 'delay' ? `${until} ${formatDate(deadline, 'medium', locale)}` : label;
         expect(icon.getAttribute('aria-description')!.split('\n')).toEqual([expectedStatus, `${reason} Download client message`]);
         expect(icon.getAttribute('aria-description')!).toContain(`${reason} Download client message`);
         expect(icon.hasAttribute('title')).toBe(false);
-        expect(icon.getAttribute('aria-description')!.includes(`${until} ${new Date(deadline).toLocaleString(locale)}`)).toBe(
+        expect(icon.getAttribute('aria-description')!.includes(`${until} ${formatDate(deadline, 'medium', locale)}`)).toBe(
           status === 'delay',
         );
       }

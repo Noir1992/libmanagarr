@@ -1,3 +1,4 @@
+import { formatAppDate } from '../../../utils/format-app-date';
 import { MatDialog } from '@angular/material/dialog';
 import type { Mock } from 'vitest';
 import { of } from 'rxjs';
@@ -96,6 +97,7 @@ describe('SettingsSymlinksTabWidget', () => {
     };
     dialogStub = { open: vi.fn().mockReturnValue({ afterClosed: () => of(undefined) }) };
     settingsStub = {
+      formatDate: (value: string | number | Date, format = 'mediumDate') => formatAppDate(value, format, 'en-US'),
       localeId: () => 'en-US',
       loadInstances: vi.fn().mockResolvedValue(undefined),
       radarrInstances: signal([{ id: 'radarr-1', name: 'Movies on the NAS', baseUrl: 'http://localhost:7878', apiKey: 'secret' }]),

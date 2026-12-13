@@ -118,7 +118,7 @@ describe('PageFilterWidget active filter bubbles', () => {
     fixture.componentRef.setInput('filters', rangeFilters);
     await fixture.whenStable();
     expect(bubbles()[0].textContent).toContain('Score: 0 – …');
-    expect(bubbles()[1].textContent).toContain('Erstausstrahlung: … – 2026-10-01');
+    expect(bubbles()[1].textContent).toContain('Erstausstrahlung: … – Oct 1, 2026');
 
     for (const bubble of bubbles()) {
       bubble.querySelector('button')!.click();
