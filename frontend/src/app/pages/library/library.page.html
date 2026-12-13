@@ -78,8 +78,17 @@
                     @for (column of radarrColumns(); track column.key) {
                       <ng-template appTableColumn [appTableColumnConfig]="column" let-row>
                         @if ('title' === column.key && row.url) {
-                          <a [href]="row.url" class="text-link" target="_blank" rel="noopener" (click)="$event.stopPropagation()">
-                            {{ row[column.key] }}
+                          {{ row[column.key] }}
+                          <a
+                            [href]="row.url"
+                            class="instance-link"
+                            target="_blank"
+                            rel="noopener"
+                            [title]="instanceLinkLabel(table.instanceName)"
+                            [attr.aria-label]="instanceLinkLabel(table.instanceName)"
+                            (click)="$event.stopPropagation()"
+                          >
+                            <span class="material-symbols-outlined" aria-hidden="true">link</span>
                           </a>
                           @if (row.downloadActivity) {
                             <app-download-activity [activity]="row.downloadActivity" [iconOnly]="true" />
@@ -87,11 +96,20 @@
                         } @else if ('airDateUtc' === column.key) {
                           {{ row.airDateUtc | appDate: 'mediumDate' }}
                         } @else if ('status' === column.key) {
-                          {{ airStatusLabel(row.status) }}
+                          <span [attr.data-tone]="airStatusTone(row.status)">{{ airStatusLabel(row.status) }}</span>
                         } @else if ('hasFile' === column.key) {
-                          {{ fileStatusLabel(row.hasFile) }}
+                          <span [attr.data-tone]="fileStatusTone(row.hasFile)">{{ fileStatusLabel(row.hasFile) }}</span>
                         } @else if ('customFormatScore' === column.key) {
-                          {{ row.customFormatScore ?? naLabel() }}
+                          <span
+                            [class.score-reached]="
+                              scoreTone(row.customFormatScore, row.upgradeUntilCustomFormatScore, row.hasFile) === 'reached'
+                            "
+                            [class.score-below]="
+                              scoreTone(row.customFormatScore, row.upgradeUntilCustomFormatScore, row.hasFile) === 'below'
+                            "
+                          >
+                            {{ row.hasFile === false ? naLabel() : (row.customFormatScore ?? naLabel()) }}
+                          </span>
                         } @else if ('upgradeUntilCustomFormatScore' === column.key) {
                           {{ row.upgradeUntilCustomFormatScore ?? naLabel() }}
                         } @else {
@@ -111,18 +129,48 @@
                     @for (column of sonarrSeriesColumns(); track column.key) {
                       <ng-template appTableColumn [appTableColumnConfig]="column" let-row>
                         @if ('title' === column.key && row.url) {
-                          <a [href]="row.url" class="text-link" target="_blank" rel="noopener" (click)="$event.stopPropagation()">
-                            {{ row[column.key] }}
+                          {{ row[column.key] }}
+                          <a
+                            [href]="row.url"
+                            class="instance-link"
+                            target="_blank"
+                            rel="noopener"
+                            [title]="instanceLinkLabel(table.instanceName)"
+                            [attr.aria-label]="instanceLinkLabel(table.instanceName)"
+                            (click)="$event.stopPropagation()"
+                          >
+                            <span class="material-symbols-outlined" aria-hidden="true">link</span>
                           </a>
                           @if (row.downloadActivity) {
                             <app-download-activity [activity]="row.downloadActivity" [iconOnly]="true" />
                           }
+                        } @else if ('affectedSeasons' === column.key || 'affectedEpisodes' === column.key) {
+                          @let count = seriesAvailability(row, column.key === 'affectedSeasons' ? 'seasons' : 'episodes');
+                          <span
+                            class="availability-count"
+                            [attr.data-tone]="count.tone"
+                            [title]="count.monitoringLabel"
+                            [attr.aria-label]="count.available + '/' + count.total + ', ' + count.monitoringLabel"
+                          >
+                            {{ count.available }}/{{ count.total }}
+                          </span>
+                        } @else if ('libraryStatus' === column.key) {
+                          <span [attr.data-tone]="seriesFileStatusTone(row)">{{ seriesFileStatusLabel(row) }}</span>
                         } @else if ('status' === column.key) {
-                          {{ airStatusLabel(row.status) }}
+                          <span [attr.data-tone]="airStatusTone(row.status)">{{ airStatusLabel(row.status) }}</span>
                         } @else if ('hasFile' === column.key) {
-                          {{ fileStatusLabel(row.hasFile) }}
+                          <span [attr.data-tone]="fileStatusTone(row.hasFile)">{{ fileStatusLabel(row.hasFile) }}</span>
                         } @else if ('customFormatScore' === column.key) {
-                          {{ row.customFormatScore ?? naLabel() }}
+                          <span
+                            [class.score-reached]="
+                              scoreTone(row.customFormatScore, row.upgradeUntilCustomFormatScore, row.hasFile) === 'reached'
+                            "
+                            [class.score-below]="
+                              scoreTone(row.customFormatScore, row.upgradeUntilCustomFormatScore, row.hasFile) === 'below'
+                            "
+                          >
+                            {{ row.hasFile === false ? naLabel() : (row.customFormatScore ?? naLabel()) }}
+                          </span>
                         } @else if ('upgradeUntilCustomFormatScore' === column.key) {
                           {{ row.upgradeUntilCustomFormatScore ?? naLabel() }}
                         } @else {
@@ -132,9 +180,19 @@
                     }
 
                     @for (column of sonarrSeasonColumns(); track column.key) {
-                      <ng-template appTableColumn [appTableColumnConfig]="column" let-season>
+                      <ng-template appTableColumn [appTableColumnConfig]="column" let-season let-series="series">
                         @if (column.key === 'number') {
                           {{ seasonNumberLabel(season.number) }}
+                        } @else if (column.key === 'episodes') {
+                          @let count = seasonAvailability(season, series);
+                          <span
+                            class="availability-count"
+                            [attr.data-tone]="count.tone"
+                            [title]="count.monitoringLabel"
+                            [attr.aria-label]="count.available + '/' + count.total + ', ' + count.monitoringLabel"
+                          >
+                            {{ count.available }}/{{ count.total }}
+                          </span>
                         } @else {
                           {{ season[column.key] }}
                         }
@@ -142,7 +200,7 @@
                     }
 
                     @for (column of sonarrEpisodeColumns(); track column.key) {
-                      <ng-template appTableColumn [appTableColumnConfig]="column" let-episode>
+                      <ng-template appTableColumn [appTableColumnConfig]="column" let-episode let-series="series">
                         @if ('title' === column.key) {
                           {{ episode.title }}
                         } @else if ('number' === column.key) {
@@ -151,11 +209,20 @@
                             <app-download-activity [activity]="episode.downloadActivity" [iconOnly]="true" />
                           }
                         } @else if ('hasFile' === column.key) {
-                          {{ fileStatusLabel(episode.hasFile) }}
+                          <span [attr.data-tone]="fileStatusTone(episode.hasFile)">{{ fileStatusLabel(episode.hasFile) }}</span>
                         } @else if ('monitored' === column.key) {
                           {{ monitoredLabel(episode.monitored) }}
                         } @else if ('customFormatScore' === column.key) {
-                          {{ episode.customFormatScore ?? naLabel() }}
+                          <span
+                            [class.score-reached]="
+                              scoreTone(episode.customFormatScore, series.upgradeUntilCustomFormatScore, episode.hasFile) === 'reached'
+                            "
+                            [class.score-below]="
+                              scoreTone(episode.customFormatScore, series.upgradeUntilCustomFormatScore, episode.hasFile) === 'below'
+                            "
+                          >
+                            {{ episode.hasFile === false ? naLabel() : (episode.customFormatScore ?? naLabel()) }}
+                          </span>
                         } @else if ('airDateUtc' === column.key) {
                           {{ episode.airDateUtc | appDate: 'mediumDate' }}
                         } @else {
