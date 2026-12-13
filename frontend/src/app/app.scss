@@ -250,15 +250,16 @@
   color: var(--theme-success-color);
 }
 
-.app-title-badge {
-  flex: 0 0 auto;
-  align-self: center;
-  margin-left: 8px;
-  mat-icon {
-    width: 18px;
-    height: 18px;
-    font-size: 15px;
-    line-height: 16px;
-    text-align: center;
+.navigation-toggle {
+  position: relative;
+
+  .navigation-toggle-badge {
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 16px;
+    height: 16px;
+    font-size: 13px;
+    pointer-events: none;
   }
 }
