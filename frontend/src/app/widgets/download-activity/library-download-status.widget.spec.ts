@@ -135,6 +135,8 @@ describe('Download status placement', () => {
     const fixture = TestBed.createComponent(SonarrSeriesDialogWidget);
     await fixture.whenStable();
     const element = fixture.nativeElement as HTMLElement;
+    element.querySelector<HTMLButtonElement>('.series-dialog-season-header button')!.click();
+    fixture.detectChanges();
     const rows = element.querySelectorAll('tbody tr');
     expect(rows[0].querySelector('td:first-child app-download-activity button')?.getAttribute('aria-label')).toBe('Downloading');
     const numberCell = rows[0].querySelector('td:first-child') as HTMLElement;

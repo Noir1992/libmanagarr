@@ -54,11 +54,17 @@
           <span class="series-dialog-season-label">
             {{ seasonTitle(season.number) }}
 
-            <span class="series-dialog-count">
-              ({{ season.episodes.length }} {{ i18n.tCount(season.episodes.length, 'common.episodeCountOne', 'common.episodeCount') }})
+            <span class="series-dialog-count" [attr.data-tone]="season.tone" [title]="season.monitoringLabel">
+              {{ season.available }}/{{ season.total }}
             </span>
           </span>
-          <button type="button" mat-icon-button (click)="toggleSeason(season.number)">
+          <button
+            type="button"
+            mat-icon-button
+            (click)="toggleSeason(season.number)"
+            [attr.aria-expanded]="isSeasonExpanded(season.number)"
+            [attr.aria-label]="seasonTitle(season.number)"
+          >
             <span class="material-symbols-outlined collapse-icon" [class.is-collapsed]="!isSeasonExpanded(season.number)">
               expand_more
             </span>

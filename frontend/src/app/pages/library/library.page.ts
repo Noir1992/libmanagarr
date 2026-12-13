@@ -252,6 +252,7 @@ export class LibraryPage implements OnInit, OnDestroy {
           seriesData: {
             seasons: series.seasons.map((s) => ({
               number: s.number,
+              monitored: s.monitored,
               episodes: s.episodes.map((e) => ({
                 details: episodeDetailData(e, s.number, series, table.instanceName),
                 downloadActivity: e.downloadActivity,

@@ -279,6 +279,8 @@ describe('Media detail dialogs', () => {
     open.mockClear();
     const series = TestBed.createComponent(SonarrSeriesDialogWidget);
     series.detectChanges();
+    (series.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.series-dialog-season-header button')!.click();
+    series.detectChanges();
     (series.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.episode-details-button')!.click();
     expect(open).toHaveBeenCalledExactlyOnceWith(
       MediaDetailsDialogWidget,

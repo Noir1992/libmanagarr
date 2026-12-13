@@ -351,7 +351,7 @@ describe('LibraryPage instance filters', () => {
           status: 'continuing',
           addedAt: '2026-01-11T12:00:00Z',
           monitored: true,
-          seasons: [],
+          seasons: [{ number: 1, monitored: false, episodes: [] }],
           totalEpisodes: 0,
           airedEpisodes: 0,
         },
@@ -363,6 +363,7 @@ describe('LibraryPage instance filters', () => {
     const cards = page['gridItems']();
     expect(cards.find((item) => item.kind === 'movie')?.movieData?.addedAt).toBe('2026-01-10T12:00:00Z');
     expect(cards.find((item) => item.kind === 'series')?.seriesData?.addedAt).toBe('2026-01-11T12:00:00Z');
+    expect(cards.find((item) => item.kind === 'series')?.seriesData?.seasons[0].monitored).toBe(false);
   });
 
   it('labels season 0 with the specials translation in season table rows', () => {
