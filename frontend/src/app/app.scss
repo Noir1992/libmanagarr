@@ -140,10 +140,9 @@
           flex: 0 0 auto;
           width: 18px;
           height: 18px;
-          font-size: 18px;
-          line-height: 18px;
-          color: var(--theme-update-indicator);
+          font-size: 15px;
           visibility: hidden;
+          text-align: center;
 
           &.is-visible {
             visibility: visible;
@@ -241,4 +240,26 @@
   font-size: 18px;
   margin-right: 6px;
   vertical-align: middle;
+}
+
+.download-badge {
+  box-sizing: border-box;
+  border: 1px solid color-mix(in srgb, var(--theme-success-color) 45%, transparent);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--theme-success-color) 12%, var(--theme-panel-bg));
+  color: var(--theme-success-color);
+}
+
+.navigation-toggle {
+  position: relative;
+
+  .navigation-toggle-badge {
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 16px;
+    height: 16px;
+    font-size: 13px;
+    pointer-events: none;
+  }
 }

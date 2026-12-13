@@ -59,6 +59,7 @@ describe('App', () => {
     const hiddenIcon: Element | null = fixture.nativeElement.querySelector('.navigation-version-icon');
 
     expect(hiddenIcon?.classList.contains('is-visible')).toBe(false);
+    expect(fixture.nativeElement.querySelector('.navigation-toggle-badge')).toBeNull();
 
     overview.set(overviewWith('1.3.0', true));
     fixture.detectChanges();
@@ -66,6 +67,13 @@ describe('App', () => {
     const visibleIcon: Element | null = fixture.nativeElement.querySelector('.navigation-version-icon');
 
     expect(visibleIcon?.classList.contains('is-visible')).toBe(true);
+    expect(visibleIcon?.textContent?.trim()).toBe('download');
+    expect(fixture.nativeElement.querySelector('.navigation-toggle-badge')?.textContent?.trim()).toBe('download');
+
+    overview.set(overviewWith('1.4.0', false));
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.navigation-toggle-badge')).toBeNull();
+    expect(visibleIcon?.classList.contains('is-visible')).toBe(false);
   });
 
   // The frame is the entry's own identity, so the rules resolving in the browser are the proof:

@@ -77,7 +77,7 @@ export const i18nEn: Record<TranslationKey, string> = {
   'releases.title': "What's new",
   'releases.description': 'Every published version with the changes it brought.',
   'releases.current': 'Current version',
-  'releases.newer': 'Newer than installed',
+  'releases.newest': 'Newest',
   'releases.prerelease': 'Prerelease',
   'releases.empty': 'No published releases are available yet.',
   'releases.unreachable': 'The published releases could not be fetched.',

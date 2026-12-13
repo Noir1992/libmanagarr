@@ -76,7 +76,7 @@ export const i18nDe: Record<TranslationKey, string> = {
   'releases.title': 'Neuerungen',
   'releases.description': 'Alle veröffentlichten Versionen mit ihren Änderungen.',
   'releases.current': 'Aktuelle Version',
-  'releases.newer': 'Neuer als installiert',
+  'releases.newest': 'Neueste',
   'releases.prerelease': 'Vorabveröffentlichung',
   'releases.empty': 'Es sind noch keine Veröffentlichungen hinterlegt.',
   'releases.unreachable': 'Die Veröffentlichungen konnten nicht abgerufen werden.',
