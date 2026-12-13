@@ -1,3 +1,4 @@
+import { formatAppDate } from '../../../utils/format-app-date';
 import { signal } from '@angular/core';
 import type { MockInstance } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -58,7 +59,13 @@ describe('SettingsTasksTabWidget', () => {
               })[key] ?? key,
           },
         },
-        { provide: AppSettingsService, useValue: { localeId: () => 'en-US' } },
+        {
+          provide: AppSettingsService,
+          useValue: {
+            formatDate: (value: string | number | Date, format = 'mediumDate') => formatAppDate(value, format, 'en-US'),
+            localeId: () => 'en-US',
+          },
+        },
         { provide: ScheduledTaskService, useValue: service },
         { provide: MatDialog, useValue: dialog },
       ],

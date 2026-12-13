@@ -86,7 +86,7 @@
                 </div>
 
                 @if (request.requestedAt) {
-                  <span class="requests-item-date">{{ requestedAtLabel() }}: {{ request.requestedAt | date: 'medium' }}</span>
+                  <span class="requests-item-date">{{ requestedAtLabel() }}: {{ request.requestedAt | appDate: 'medium' }}</span>
                 }
               </div>
 

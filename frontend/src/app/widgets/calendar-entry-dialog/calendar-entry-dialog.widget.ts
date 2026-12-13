@@ -1,4 +1,3 @@
-import { formatDate } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, Signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
@@ -72,9 +71,12 @@ export class CalendarEntryDialogWidget {
     return `${normalizeBaseUrl(instance.baseUrl)}/${section}/${entry.titleSlug}`;
   });
   protected readonly dateLabel: Signal<string> = computed((): string =>
-    formatDate(parseDayKey(entryDayKey(this.data.entry)), 'EEEE, d. MMMM y', this.appSettingsService.localeId()),
+    this.appSettingsService.formatDate(parseDayKey(entryDayKey(this.data.entry)), 'fullDate'),
   );
-  protected readonly timeLabel: Signal<string> = computed((): string => entryTimeLabel(this.data.entry) ?? this.i18n.t('calendar.allDay'));
+  protected readonly timeLabel: Signal<string> = computed(
+    (): string =>
+      entryTimeLabel(this.data.entry, (date) => this.appSettingsService.formatDate(date, 'shortTime')) ?? this.i18n.t('calendar.allDay'),
+  );
 
   protected readonly statusRowLabel: Signal<string> = computed((): string => this.i18n.t('common.column.status'));
   protected readonly seasonEpisodeRowLabel: Signal<string> = computed((): string => this.i18n.t('calendar.column.seasonEpisode'));

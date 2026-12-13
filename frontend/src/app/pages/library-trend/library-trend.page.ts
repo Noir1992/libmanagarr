@@ -2,7 +2,7 @@ import { LibrarySortDirection } from '../../enums/library-sort-direction';
 import { SortControlWidget, SortFieldOption } from '../../widgets/sort-control/sort-control.widget';
 import { restoreTableSort, sortTableEntries } from '../../utils/table-sort-utils';
 import { CdkVirtualScrollViewport, ScrollingModule } from '@angular/cdk/scrolling';
-import { DatePipe } from '@angular/common';
+import { AppDatePipe } from '../../pipes/app-date.pipe';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -53,7 +53,7 @@ const CHART_PADDING: Readonly<{ top: number; right: number; bottom: number; left
   selector: 'app-library-trend-page',
   imports: [
     SortControlWidget,
-    DatePipe,
+    AppDatePipe,
     LoadingErrorSectionWidget,
     LoadingSectionWidget,
     NoArrInstancesConfiguredSectionWidget,
@@ -586,9 +586,7 @@ export class LibraryTrendPage implements OnInit {
   }
 
   private formatTimestamp(value: string): string {
-    return new Intl.DateTimeFormat(this.localeId(), {
-      dateStyle: 'medium',
-    }).format(new Date(value));
+    return this.appSettingsService.formatDate(value);
   }
 
   protected formatNumber(value: number): string {

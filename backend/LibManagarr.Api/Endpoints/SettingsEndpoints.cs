@@ -47,6 +47,8 @@ public static class SettingsEndpoints
             Language = settings.Language,
             Theme = settings.Theme,
             SizeUnitSystem = settings.SizeUnitSystem,
+            DateFormat = settings.DateFormat,
+            TimeFormat = settings.TimeFormat,
             TitleSorting = TitleSortingSettingsRules.Normalize(settings.TitleSorting),
             AuthProtection = settings.AuthProtection
         });
@@ -115,6 +117,8 @@ public static class SettingsEndpoints
                 return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["titleSorting"] = ["Provide enabled and ignoredLeadingWords."] });
         }
         if (!hasTitleSorting) settings.TitleSorting = currentSettings.TitleSorting;
+        if (!HasProperty(request, "dateFormat")) settings.DateFormat = currentSettings.DateFormat;
+        if (!HasProperty(request, "timeFormat")) settings.TimeFormat = currentSettings.TimeFormat;
         if (!HasProperty(request, "sizeUnitSystem")) settings.SizeUnitSystem = currentSettings.SizeUnitSystem;
         if (!HasProperty(request, "authProtection")) settings.AuthProtection = currentSettings.AuthProtection;
         settings.LibraryFilterValues = currentSettings.LibraryFilterValues;
@@ -186,6 +190,8 @@ public static class SettingsEndpoints
         AppSettings updatedSettings = currentSettings;
         updatedSettings.Language = settings.Language;
         updatedSettings.Theme = settings.Theme;
+        if (settings.DateFormat is { } dateFormat) updatedSettings.DateFormat = dateFormat;
+        if (settings.TimeFormat is { } timeFormat) updatedSettings.TimeFormat = timeFormat;
         if (settings.SizeUnitSystem is { } sizeUnitSystem)
         {
             updatedSettings.SizeUnitSystem = sizeUnitSystem;

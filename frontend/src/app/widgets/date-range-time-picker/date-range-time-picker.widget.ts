@@ -1,3 +1,4 @@
+import { APP_DATE_ADAPTER_PROVIDERS } from '../../services/app-date-adapter';
 import { ChangeDetectionStrategy, Component, computed, inject, input, InputSignal, output, OutputEmitterRef, Signal } from '@angular/core';
 import { MatNativeDateModule } from '@angular/material/core';
 import { MatDatepickerModule } from '@angular/material/datepicker';
@@ -13,6 +14,7 @@ export type DateRangeTimeValue = {
 
 @Component({
   selector: 'app-date-range-time-picker',
+  providers: APP_DATE_ADAPTER_PROVIDERS,
   imports: [
     MatDatepickerModule,
     MatNativeDateModule,
@@ -28,6 +30,7 @@ export type DateRangeTimeValue = {
 })
 export class DateRangeTimePickerWidget {
   protected readonly i18n: AppI18nService = inject(AppI18nService);
+  readonly dateOnly = input(false);
   readonly label: InputSignal<string> = input.required<string>();
   readonly startDate: InputSignal<Date | null> = input.required<Date | null>();
   readonly endDate: InputSignal<Date | null> = input.required<Date | null>();
@@ -44,6 +47,12 @@ export class DateRangeTimePickerWidget {
   protected readonly endTimeValue: Signal<Date | null> = computed(() => this.extractTime(this.endDate()));
 
   protected onDateChanged(boundary: 'start' | 'end', value: Date | null): void {
+    if (value === null && this.dateOnly()) {
+      this.rangeChange.emit(
+        boundary === 'start' ? { startDate: null, endDate: this.endDate() } : { startDate: this.startDate(), endDate: null },
+      );
+      return;
+    }
     if (value === null || Number.isNaN(value.getTime())) {
       return;
     }

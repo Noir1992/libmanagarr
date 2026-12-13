@@ -1,4 +1,3 @@
-import { formatDate } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, Signal } from '@angular/core';
 import { AppI18nService } from '../../services/app-i18n.service';
 import { AppSettingsService } from '../../services/app-settings.service';
@@ -55,7 +54,7 @@ export class AuthWaitHintWidget {
     }
 
     const endsAt: string | null = this.authWaitService.endsAtOf('account_lock');
-    const time: string = endsAt === null ? '' : formatDate(endsAt, 'shortTime', this.appSettingsService.localeId());
+    const time: string = endsAt === null ? '' : this.appSettingsService.formatDate(endsAt, 'shortTime');
 
     return this.i18n.t('auth.accountLockedUntil', { time });
   }

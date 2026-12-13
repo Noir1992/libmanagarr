@@ -120,6 +120,51 @@ public sealed class GeneralSettingsPreservationTests
         Assert.Null(service.Saved);
     }
 
+    [Fact]
+    public async Task DisplayFormats_DefaultToAuto_AndRoundTripWithoutResettingOnPartialUpdates()
+    {
+        AppSettings legacy = JsonSerializer.Deserialize<AppSettings>("{}")!;
+        Assert.Equal(DateDisplayFormat.Auto, legacy.DateFormat);
+        Assert.Equal(TimeDisplayFormat.Auto, legacy.TimeFormat);
+        StubSettingsService service = new(legacy);
+        Assert.IsType<NoContent>((await SaveGeneral(new()
+        {
+            DateFormat = DateDisplayFormat.YearMonthDay,
+            TimeFormat = TimeDisplayFormat.Hour12
+        }, service)).Result);
+        Assert.IsType<NoContent>((await SaveGeneral(new() { Language = AppLanguage.Fr }, service)).Result);
+        Assert.IsType<NoContent>((await SaveFull("""{"language":"de","theme":"dark"}""", service)).Result);
+        var response = await Invoke<Ok<GeneralSettingsDto>>("GetGeneralSettingsAsync", service, CancellationToken.None);
+        Assert.Equal(DateDisplayFormat.YearMonthDay, response.Value!.DateFormat);
+        Assert.Equal(TimeDisplayFormat.Hour12, response.Value.TimeFormat);
+        AppSettings normalized = AppSettingsNormalizer.Normalize(service.Saved!);
+        Assert.Equal(DateDisplayFormat.YearMonthDay, normalized.DateFormat);
+        Assert.Equal(TimeDisplayFormat.Hour12, normalized.TimeFormat);
+        Assert.IsType<NoContent>((await SaveGeneral(new()
+        {
+            DateFormat = DateDisplayFormat.Auto,
+            TimeFormat = TimeDisplayFormat.Auto
+        }, service)).Result);
+        Assert.Equal(DateDisplayFormat.Auto, service.Saved!.DateFormat);
+        Assert.Equal(TimeDisplayFormat.Auto, service.Saved.TimeFormat);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task DisplayFormats_RejectUndefinedValues(bool dateFormat)
+    {
+        StubSettingsService service = new(new());
+        var result = await SaveGeneral(new()
+        {
+            DateFormat = dateFormat ? (DateDisplayFormat)99 : DateDisplayFormat.Auto,
+            TimeFormat = dateFormat ? TimeDisplayFormat.Auto : (TimeDisplayFormat)99
+        }, service);
+        var problem = Assert.IsType<ValidationProblem>(result.Result);
+        Assert.Contains(dateFormat ? "dateFormat" : "timeFormat", problem.ProblemDetails.Errors.Keys);
+        Assert.Null(service.Saved);
+    }
+
     private static Task<Results<NoContent, ValidationProblem>> SaveGeneral(
         GeneralSettingsUpdateRequest request,
         ISettingsService service) =>

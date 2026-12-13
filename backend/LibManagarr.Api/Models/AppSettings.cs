@@ -2,6 +2,10 @@ namespace LibManagarr.Api.Models;
 
 public sealed class AppSettings
 {
+    public DateDisplayFormat DateFormat { get; set; } = DateDisplayFormat.Auto;
+
+    public TimeDisplayFormat TimeFormat { get; set; } = TimeDisplayFormat.Auto;
+
     public AppLanguage Language { get; set; } = AppLanguage.En;
 
     public SizeUnitSystem SizeUnitSystem { get; set; } = SizeUnitSystem.Decimal;

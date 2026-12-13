@@ -1,4 +1,3 @@
-import { formatDate } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { MatIconButton } from '@angular/material/button';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
@@ -44,7 +43,7 @@ export class MediaDetailsDialogWidget {
     const formattedSize = size == null ? na : this.fileSize.format(size, this.settings.localeId());
     const value = (v: string | number | null | undefined) => (v == null || v === '' ? na : String(v));
     const list = (v: string[] | undefined) => (v?.length ? v.join(', ') : na);
-    const date = (v: string | null | undefined) => (v ? formatDate(v, 'medium', this.settings.localeId()) : na);
+    const date = (v: string | null | undefined) => (v ? this.settings.formatDate(v, 'medium') : na);
     const flag = (v: boolean | undefined, yes: TranslationKey, no: TranslationKey) => (v === undefined ? na : this.i18n.t(v ? yes : no));
     const row = (key: TranslationKey, v: string, tone?: MediaGridDetailTone) => ({ key, label: this.i18n.t(key), value: v, tone });
     const score = d.hasFile === false ? null : d.customFormatScore;

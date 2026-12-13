@@ -1,3 +1,4 @@
+import { AppSettingsService } from '../../services/app-settings.service';
 import { ChangeDetectionStrategy, Component, computed, inject, input, InputSignal, Signal } from '@angular/core';
 import { MatIcon } from '@angular/material/icon';
 import { CalendarEntry } from '../../interfaces/calendar/calendar-entry';
@@ -22,6 +23,7 @@ import {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CalendarEntryCardWidget {
+  private readonly settings = inject(AppSettingsService);
   private readonly i18n: AppI18nService = inject(AppI18nService);
 
   readonly entry: InputSignal<CalendarEntry> = input.required<CalendarEntry>();
@@ -33,7 +35,9 @@ export class CalendarEntryCardWidget {
   protected readonly statusLabel: Signal<string> = computed((): string => this.i18n.t(CALENDAR_STATUS_LABEL_KEYS[this.status()]));
   protected readonly statusIcon: Signal<string> = computed((): string => CALENDAR_STATUS_ICON_NAMES[this.status()]);
   protected readonly episodeCode: Signal<string | null> = computed((): string | null => episodeLabel(this.entry()));
-  protected readonly timeText: Signal<string> = computed((): string => entryTimeLabel(this.entry()) ?? this.i18n.t('calendar.allDay'));
+  protected readonly timeText: Signal<string> = computed(
+    (): string => entryTimeLabel(this.entry(), (date) => this.settings.formatDate(date, 'shortTime')) ?? this.i18n.t('calendar.allDay'),
+  );
   protected readonly releaseTypeLabel: Signal<string | null> = computed((): string | null => {
     const releaseType = this.entry().releaseType;
     return releaseType === 'Episode' ? null : this.i18n.t(CALENDAR_RELEASE_TYPE_LABEL_KEYS[releaseType]);

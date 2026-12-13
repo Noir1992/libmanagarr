@@ -1,3 +1,4 @@
+import { AppSettingsService } from '../../services/app-settings.service';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -70,6 +71,7 @@ type StoredNumberRangeValue = {
 })
 export class PageFilterWidget {
   private static readonly EMPTY_MULTISELECT_DEFAULTS_KEY = '__emptyMultiselectDefaults';
+  private readonly settings = inject(AppSettingsService);
   private readonly i18n: AppI18nService = inject(AppI18nService);
 
   protected readonly filterTitle: Signal<string> = computed((): string => this.i18n.t('filter.title'));
@@ -162,9 +164,9 @@ export class PageFilterWidget {
       case FilterOptionType.NUMBER_RANGE:
         return `${filter.minValue ?? '…'} – ${filter.maxValue ?? '…'}`;
       case FilterOptionType.DATE_RANGE:
-        return `${filter.startDate || '…'} – ${filter.endDate || '…'}`;
+        return `${filter.startDate ? this.settings.formatDate(filter.startDate) : '…'} – ${filter.endDate ? this.settings.formatDate(filter.endDate) : '…'}`;
       case FilterOptionType.DATE_TIME_RANGE:
-        return `${filter.startDate?.toLocaleString() ?? '…'} – ${filter.endDate?.toLocaleString() ?? '…'}`;
+        return `${filter.startDate ? this.settings.formatDate(filter.startDate, 'medium') : '…'} – ${filter.endDate ? this.settings.formatDate(filter.endDate, 'medium') : '…'}`;
       case FilterOptionType.SWITCH:
         return '';
     }
@@ -294,25 +296,19 @@ export class PageFilterWidget {
     this.persistCurrentFilters();
   }
 
-  protected onDateOnlyStartChanged(filter: FilterOption, event: Event): void {
-    if (filter.type !== FilterOptionType.DATE_RANGE) {
-      return;
-    }
-
-    const target = event.target as HTMLInputElement;
-    filter.startDate = target.value;
-    filter.onChanged({ startDate: target.value, endDate: filter.endDate });
-    this.persistCurrentFilters();
+  protected parseDateOnly(value: string | null): Date | null {
+    if (!value) return null;
+    const [year, month, day] = value.split('-').map(Number);
+    return new Date(year, month - 1, day);
   }
 
-  protected onDateOnlyEndChanged(filter: FilterOption, event: Event): void {
-    if (filter.type !== FilterOptionType.DATE_RANGE) {
-      return;
-    }
-
-    const target = event.target as HTMLInputElement;
-    filter.endDate = target.value;
-    filter.onChanged({ startDate: filter.startDate, endDate: target.value });
+  protected onDateOnlyRangeChanged(filter: FilterOption, value: DateRangeTimeValue): void {
+    if (filter.type !== FilterOptionType.DATE_RANGE) return;
+    const dayKey = (date: Date | null): string | null =>
+      date ? `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}` : null;
+    filter.startDate = dayKey(value.startDate);
+    filter.endDate = dayKey(value.endDate);
+    filter.onChanged({ startDate: filter.startDate, endDate: filter.endDate });
     this.persistCurrentFilters();
   }
 

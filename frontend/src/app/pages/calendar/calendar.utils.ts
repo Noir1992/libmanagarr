@@ -166,12 +166,13 @@ export function deriveEntryStatus(entry: CalendarEntry, now: Date): CalendarEntr
   return 'missing';
 }
 
-export function entryTimeLabel(entry: CalendarEntry): string | null {
+export function entryTimeLabel(entry: CalendarEntry, formatTime?: (date: Date) => string): string | null {
   const instant = entryInstant(entry);
   if (instant === null) {
     return null;
   }
 
+  if (formatTime) return formatTime(instant);
   return `${padTwo(instant.getHours())}:${padTwo(instant.getMinutes())}`;
 }
 

@@ -1,4 +1,5 @@
-import { DatePipe, formatDate } from '@angular/common';
+import { AppDatePipe } from '../../pipes/app-date.pipe';
+import { AppSettingsService } from '../../services/app-settings.service';
 import { ChangeDetectionStrategy, Component, computed, inject, LOCALE_ID, signal, Signal, WritableSignal } from '@angular/core';
 import { MatIconButton } from '@angular/material/button';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef, MatDialog } from '@angular/material/dialog';
@@ -16,7 +17,7 @@ import { DownloadActivityWidget } from '../download-activity/download-activity.w
 
 @Component({
   selector: 'app-sonarr-series-dialog',
-  imports: [DatePipe, MatDialogModule, MatIconButton, DownloadActivityWidget],
+  imports: [AppDatePipe, MatDialogModule, MatIconButton, DownloadActivityWidget],
   templateUrl: './sonarr-series-dialog.widget.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './sonarr-series-dialog.widget.scss',
@@ -27,6 +28,7 @@ export class SonarrSeriesDialogWidget {
   private readonly dialogRef: MatDialogRef<SonarrSeriesDialogWidget> = inject(MatDialogRef<SonarrSeriesDialogWidget>);
   private readonly dialog = inject(MatDialog);
   private readonly locale = inject(LOCALE_ID);
+  private readonly settings = inject(AppSettingsService);
   private readonly initialData: MediaGridItem = inject(MAT_DIALOG_DATA);
   get data(): MediaGridItem {
     return this.initialData.liveData?.() ?? this.initialData;
@@ -77,7 +79,7 @@ export class SonarrSeriesDialogWidget {
       row('filter.genres', series?.genres?.join(', ')),
       row('common.column.instance', series?.instanceName),
       row('filter.seriesMonitored', flag(series?.monitored, 'library.details.yes', 'library.details.no')),
-      row('filter.addedRange', series?.addedAt ? formatDate(series.addedAt, 'medium', this.locale) : na),
+      row('filter.addedRange', series?.addedAt ? this.settings.formatDate(series.addedAt, 'medium') : na),
       row('library.details.totalSize', this.data.size == null ? na : this.fileSize.format(this.data.size, this.locale)),
       row('common.column.profile', series?.qualityProfileName),
       row('filter.tags', series?.tags?.join(', ')),

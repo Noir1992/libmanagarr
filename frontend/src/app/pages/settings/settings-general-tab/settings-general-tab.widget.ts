@@ -1,3 +1,4 @@
+import { DateDisplayFormat, TimeDisplayFormat } from '../../../interfaces/general/date-time-format';
 import { SizeUnitSystem } from '../../../interfaces/general/size-unit-system';
 import {
   ChangeDetectionStrategy,
@@ -33,6 +34,8 @@ import {
 } from './settings-general-tab.util';
 
 type GeneralSettingsFormGroup = FormGroup<{
+  dateFormat: FormControl<DateDisplayFormat>;
+  timeFormat: FormControl<TimeDisplayFormat>;
   language: FormControl<AppLanguage>;
   theme: FormControl<AppTheme>;
   sizeUnitSystem: FormControl<SizeUnitSystem>;
@@ -58,7 +61,13 @@ export class SettingsGeneralTabWidget extends SettingsUnsavedChangesBase impleme
   private readonly formBuilder: NonNullableFormBuilder = inject(NonNullableFormBuilder);
   private readonly subscriptions: Subscription = new Subscription();
   private readonly feedbackTimeouts: Partial<Record<GeneralField, ReturnType<typeof setTimeout>>> = {};
-  private readonly generalFieldAutoSaveVersion: Record<GeneralField, number> = { language: 0, theme: 0, sizeUnitSystem: 0 };
+  private readonly generalFieldAutoSaveVersion: Record<GeneralField, number> = {
+    language: 0,
+    theme: 0,
+    sizeUnitSystem: 0,
+    dateFormat: 0,
+    timeFormat: 0,
+  };
   @ViewChild(LoggingSettingsCardWidget)
   private readonly loggingSettingsCardWidget?: LoggingSettingsCardWidget;
   @ViewChild(AuthProtectionSettingsCardWidget)
@@ -79,24 +88,53 @@ export class SettingsGeneralTabWidget extends SettingsUnsavedChangesBase impleme
   protected sizeUnitLabel(value: SizeUnitSystem): string {
     return this.i18n.t(value === 'Binary' ? 'settings.sizeUnits.binary' : 'settings.sizeUnits.decimal');
   }
+  readonly dateTimeFormatFields = ['dateFormat', 'timeFormat'] as const;
+  readonly dateFormatOptions: readonly DateDisplayFormat[] = ['Auto', 'DayMonthYear', 'MonthDayYear', 'YearMonthDay'];
+  readonly timeFormatOptions: readonly TimeDisplayFormat[] = ['Auto', 'Hour12', 'Hour24'];
+  readonly dateFormatHeading = computed(() => this.i18n.t('settings.dateFormat'));
+  readonly timeFormatHeading = computed(() => this.i18n.t('settings.timeFormat'));
+  protected formatLabel(value: DateDisplayFormat | TimeDisplayFormat): string {
+    switch (value) {
+      case 'DayMonthYear':
+        return 'DD.MM.YYYY';
+      case 'MonthDayYear':
+        return 'MM/DD/YYYY';
+      case 'YearMonthDay':
+        return 'YYYY-MM-DD';
+      case 'Hour12':
+        return this.i18n.t('settings.timeFormat.hour12');
+      case 'Hour24':
+        return this.i18n.t('settings.timeFormat.hour24');
+      default:
+        return this.i18n.t('settings.format.auto');
+    }
+  }
   readonly themeOptions: readonly AppTheme[] = ['light', 'dark', 'system'];
 
   protected readonly generalFieldSavingState: WritableSignal<Record<GeneralField, boolean>> = signal({
     language: false,
     theme: false,
     sizeUnitSystem: false,
+    dateFormat: false,
+    timeFormat: false,
   });
   protected readonly generalFieldFeedbackState: WritableSignal<Record<GeneralField, FeedbackState>> = signal({
     language: null,
     theme: null,
     sizeUnitSystem: null,
+    dateFormat: null,
+    timeFormat: null,
   });
   protected readonly generalFieldErrorState: WritableSignal<Record<GeneralField, string | null>> = signal({
     language: null,
     theme: null,
     sizeUnitSystem: null,
+    dateFormat: null,
+    timeFormat: null,
   });
   protected readonly settingsForm: GeneralSettingsFormGroup = this.formBuilder.group({
+    dateFormat: this.formBuilder.control<DateDisplayFormat>('Auto'),
+    timeFormat: this.formBuilder.control<TimeDisplayFormat>('Auto'),
     language: this.formBuilder.control<AppLanguage>('en'),
     theme: this.formBuilder.control<AppTheme>('system'),
     sizeUnitSystem: this.formBuilder.control<SizeUnitSystem>('Decimal'),
@@ -105,6 +143,8 @@ export class SettingsGeneralTabWidget extends SettingsUnsavedChangesBase impleme
     const language: AppLanguage = this.appSettingsService.language();
     const theme: AppTheme = this.appSettingsService.theme();
     const sizeUnitSystem = this.appSettingsService.sizeUnitSystem();
+    this.appSettingsService.dateFormat();
+    this.appSettingsService.timeFormat();
     if (this.settingsForm.dirty) {
       return;
     }
@@ -113,6 +153,16 @@ export class SettingsGeneralTabWidget extends SettingsUnsavedChangesBase impleme
   });
 
   ngOnInit(): void {
+    this.subscriptions.add(
+      this.settingsForm.controls.dateFormat.valueChanges.pipe(debounceTime(300)).subscribe(() => {
+        void this.autoSaveGeneralField('dateFormat');
+      }),
+    );
+    this.subscriptions.add(
+      this.settingsForm.controls.timeFormat.valueChanges.pipe(debounceTime(300)).subscribe(() => {
+        void this.autoSaveGeneralField('timeFormat');
+      }),
+    );
     void this.initializeLoggingSettingsAsync();
     this.subscriptions.add(
       this.settingsForm.controls.sizeUnitSystem.valueChanges.pipe(debounceTime(300)).subscribe(() => {
@@ -192,6 +242,8 @@ export class SettingsGeneralTabWidget extends SettingsUnsavedChangesBase impleme
       if (error instanceof ValidationProblemError) {
         for (const appliedError of applyGeneralValidationProblemErrors(
           {
+            dateFormat: this.settingsForm.controls.dateFormat,
+            timeFormat: this.settingsForm.controls.timeFormat,
             language: this.settingsForm.controls.language,
             theme: this.settingsForm.controls.theme,
             sizeUnitSystem: this.settingsForm.controls.sizeUnitSystem,
@@ -219,11 +271,15 @@ export class SettingsGeneralTabWidget extends SettingsUnsavedChangesBase impleme
 
   private async saveGeneralSettingsAsync(): Promise<void> {
     await this.appSettingsService.saveGeneral({
+      dateFormat: this.settingsForm.controls.dateFormat.getRawValue(),
+      timeFormat: this.settingsForm.controls.timeFormat.getRawValue(),
       language: this.settingsForm.controls.language.getRawValue(),
       theme: this.settingsForm.controls.theme.getRawValue(),
       sizeUnitSystem: this.settingsForm.controls.sizeUnitSystem.getRawValue(),
     });
 
+    this.settingsForm.controls.dateFormat.markAsPristine();
+    this.settingsForm.controls.timeFormat.markAsPristine();
     this.settingsForm.controls.language.markAsPristine();
     this.settingsForm.controls.theme.markAsPristine();
     this.settingsForm.controls.sizeUnitSystem.markAsPristine();
@@ -256,6 +312,8 @@ export class SettingsGeneralTabWidget extends SettingsUnsavedChangesBase impleme
 
   protected override isBusy(): boolean {
     return (
+      this.generalFieldSavingState().dateFormat ||
+      this.generalFieldSavingState().timeFormat ||
       this.generalFieldSavingState().language ||
       this.generalFieldSavingState().theme ||
       this.generalFieldSavingState().sizeUnitSystem ||
@@ -279,13 +337,15 @@ export class SettingsGeneralTabWidget extends SettingsUnsavedChangesBase impleme
     this.authProtectionSettingsCardWidget?.discardUnsavedChanges();
     this.loggingSettingsCardWidget?.discardUnsavedChanges();
     this.titleSortingSettingsCardWidget?.discardUnsavedChanges();
-    this.generalFieldSavingState.set({ language: false, theme: false, sizeUnitSystem: false });
-    this.generalFieldFeedbackState.set({ language: null, theme: null, sizeUnitSystem: null });
-    this.generalFieldErrorState.set({ language: null, theme: null, sizeUnitSystem: null });
+    this.generalFieldSavingState.set({ language: false, theme: false, sizeUnitSystem: false, dateFormat: false, timeFormat: false });
+    this.generalFieldFeedbackState.set({ language: null, theme: null, sizeUnitSystem: null, dateFormat: null, timeFormat: null });
+    this.generalFieldErrorState.set({ language: null, theme: null, sizeUnitSystem: null, dateFormat: null, timeFormat: null });
   }
 
   protected override collectUnsavedChangeDescriptions(): string[] {
     const changedFields: string[] = [];
+    if (this.settingsForm.controls.dateFormat.dirty) changedFields.push(this.dateFormatHeading());
+    if (this.settingsForm.controls.timeFormat.dirty) changedFields.push(this.timeFormatHeading());
 
     if (this.settingsForm.controls.language.dirty) {
       changedFields.push(this.i18n.t('settings.language'));
@@ -306,11 +366,15 @@ export class SettingsGeneralTabWidget extends SettingsUnsavedChangesBase impleme
   }
 
   private hydrateForm(language: AppLanguage, theme: AppTheme, sizeUnitSystem: SizeUnitSystem): void {
+    this.settingsForm.controls.dateFormat.setValue(this.appSettingsService.dateFormat(), { emitEvent: false });
+    this.settingsForm.controls.timeFormat.setValue(this.appSettingsService.timeFormat(), { emitEvent: false });
     this.settingsForm.controls.language.setValue(language, { emitEvent: false });
     this.settingsForm.controls.theme.setValue(theme, { emitEvent: false });
     this.settingsForm.controls.sizeUnitSystem.setValue(sizeUnitSystem, { emitEvent: false });
     this.settingsForm.markAsPristine();
     clearGeneralFieldValidationErrors({
+      dateFormat: this.settingsForm.controls.dateFormat,
+      timeFormat: this.settingsForm.controls.timeFormat,
       language: this.settingsForm.controls.language,
       theme: this.settingsForm.controls.theme,
       sizeUnitSystem: this.settingsForm.controls.sizeUnitSystem,

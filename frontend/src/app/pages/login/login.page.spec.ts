@@ -1,3 +1,4 @@
+import { formatAppDate } from '../../utils/format-app-date';
 import { Component } from '@angular/core';
 import type { MockInstance } from 'vitest';
 import { provideHttpClient } from '@angular/common/http';
@@ -38,7 +39,14 @@ describe('LoginPage', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         { provide: AppI18nService, useValue: i18nSpy },
-        { provide: AppSettingsService, useValue: { load: settingsLoadSpy, localeId: (): string => 'en-US' } },
+        {
+          provide: AppSettingsService,
+          useValue: {
+            load: settingsLoadSpy,
+            formatDate: (value: string | number | Date, format = 'mediumDate') => formatAppDate(value, format, 'en-US'),
+            localeId: (): string => 'en-US',
+          },
+        },
       ],
     });
 

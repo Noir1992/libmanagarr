@@ -1,3 +1,4 @@
+import { formatAppDate } from '../../utils/format-app-date';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -33,7 +34,13 @@ describe('ReleasesPage', () => {
               })[key] ?? key,
           },
         },
-        { provide: AppSettingsService, useValue: { localeId: (): string => 'en-US' } },
+        {
+          provide: AppSettingsService,
+          useValue: {
+            formatDate: (value: string | number | Date, format = 'mediumDate') => formatAppDate(value, format, 'en-US'),
+            localeId: (): string => 'en-US',
+          },
+        },
       ],
     }).compileComponents();
 
