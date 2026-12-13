@@ -14,7 +14,7 @@
             id="language-select"
             formControlName="language"
             [class.has-error]="fieldFeedbackMessage('language') !== null"
-            [attr.aria-labelledby]="'language-select-label'"
+            [aria-labelledby]="'language-select-label'"
           >
             @for (language of languageOptions; track language) {
               <mat-option [value]="language">{{ languageLabel(language) }}</mat-option>
@@ -43,7 +43,7 @@
             id="theme-select"
             formControlName="theme"
             [class.has-error]="fieldFeedbackMessage('theme') !== null"
-            [attr.aria-labelledby]="'theme-select-label'"
+            [aria-labelledby]="'theme-select-label'"
           >
             @for (theme of themeOptions; track theme) {
               <mat-option [value]="theme">{{ themeLabel(theme) }}</mat-option>
@@ -75,7 +75,7 @@
               id="{{ field }}-select"
               [formControlName]="field"
               [class.has-error]="fieldFeedbackMessage(field) !== null"
-              [attr.aria-labelledby]="field + '-select-label'"
+              [aria-labelledby]="field + '-select-label'"
             >
               @for (format of field === 'dateFormat' ? dateFormatOptions : timeFormatOptions; track format) {
                 <mat-option [value]="format">{{ formatLabel(format) }}</mat-option>
