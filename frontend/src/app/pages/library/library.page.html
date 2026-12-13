@@ -78,7 +78,7 @@
                     @for (column of radarrColumns(); track column.key) {
                       <ng-template appTableColumn [appTableColumnConfig]="column" let-row>
                         @if ('title' === column.key && row.url) {
-                          {{ row[column.key] }}
+                          <span>{{ row[column.key] }}</span>
                           <a
                             [href]="row.url"
                             class="instance-link"
@@ -129,7 +129,7 @@
                     @for (column of sonarrSeriesColumns(); track column.key) {
                       <ng-template appTableColumn [appTableColumnConfig]="column" let-row>
                         @if ('title' === column.key && row.url) {
-                          {{ row[column.key] }}
+                          <span>{{ row[column.key] }}</span>
                           <a
                             [href]="row.url"
                             class="instance-link"

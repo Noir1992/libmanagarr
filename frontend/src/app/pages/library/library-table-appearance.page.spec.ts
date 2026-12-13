@@ -1,3 +1,4 @@
+import { page } from 'vitest/browser';
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
@@ -46,7 +47,7 @@ describe('Library table appearance', () => {
     await vi.waitUntil(() => fixture.componentInstance['initialLoadComplete']());
     series = {
       id: 1,
-      title: 'Series',
+      title: 'Kabaneri of the Iron Fortress',
       titleSlug: 'series',
       url: 'http://sonarr/series/series',
       status: 'continuing',
@@ -85,7 +86,7 @@ describe('Library table appearance', () => {
         movies: [
           {
             id: 2,
-            title: 'Movie',
+            title: 'My Neighbor Totoro',
             titleSlug: 'movie',
             url: 'http://radarr/movie/movie',
             status: 'released',
@@ -111,6 +112,11 @@ describe('Library table appearance', () => {
     if (!result) throw new Error(`Missing ${selector}`);
     return result;
   }
+
+  it('finds movie and series titles by exact text independently of their link and expand icons', () => {
+    expect(page.getByText('Kabaneri of the Iron Fortress', { exact: true }).element()).toBeVisible();
+    expect(page.getByText('My Neighbor Totoro', { exact: true }).element()).toBeVisible();
+  });
 
   it('renders plural headings, colored statuses, target-relative movie scores and icon-only links', () => {
     const headers = Array.from(element.querySelectorAll('app-sonarr-table th')).map((header) => header.textContent?.trim());
