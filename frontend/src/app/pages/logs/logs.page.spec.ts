@@ -1,3 +1,5 @@
+import { LibrarySortDirection } from '../../enums/library-sort-direction';
+import { SortControlWidget } from '../../widgets/sort-control/sort-control.widget';
 import { CdkVirtualScrollViewport } from '@angular/cdk/scrolling';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -18,6 +20,7 @@ describe('LogsPage', () => {
   let appSettingsService: { loadError: WritableSignal<string | null>; localeId: WritableSignal<string> };
 
   beforeEach(async () => {
+    globalThis.localStorage.clear();
     appSettingsService = {
       loadError: signal<string | null>(null),
       localeId: signal<string>('en-US'),
@@ -160,7 +163,7 @@ describe('LogsPage', () => {
     expect(fixture.nativeElement.querySelector('table')).toBeNull();
 
     await search('   ');
-    expect(fixture.componentInstance['visibleLogs']()).toEqual(entries);
+    expect(fixture.componentInstance['visibleLogs']()).toEqual([...entries].reverse());
     expect(fixture.componentInstance['isFiltered']()).toBe(false);
     (fixture.nativeElement.querySelector('app-search-clear button') as HTMLButtonElement).click();
     fixture.detectChanges();
@@ -168,7 +171,7 @@ describe('LogsPage', () => {
     expect(input.value).toBe('');
     expect(document.activeElement).toBe(input);
     expect(fixture.nativeElement.querySelector('app-search-clear')).toBeNull();
-    expect(fixture.componentInstance['visibleLogs']()).toEqual(entries);
+    expect(fixture.componentInstance['visibleLogs']()).toEqual([...entries].reverse());
     expect(fixture.componentInstance['logsState']()).toEqual(entries);
   });
 
@@ -202,6 +205,35 @@ describe('LogsPage', () => {
     fixture.detectChanges();
     expect(fixture.componentInstance['visibleLogs']()).toHaveLength(2);
     expect(fixture.componentInstance['isFiltered']()).toBe(true);
+  });
+
+  it('sorts filtered logs and persists the selection without reloading', async () => {
+    fixture.detectChanges();
+    const entries: LogEntry[] = [
+      { timestamp: '2026-05-26T08:15:00Z', level: 'Error', source: 'Zulu', message: 'Match first' },
+      { timestamp: '2026-05-26T08:16:00Z', level: 'Debug', source: 'Alpha', message: 'Match second' },
+      { timestamp: '2026-05-26T08:17:00Z', level: 'Warning', source: 'Beta', message: 'Other' },
+    ];
+    httpTestingController.expectOne((request) => request.url === '/api/logs/').flush(entries);
+    await fixture.whenStable();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    fixture.detectChanges();
+    const page = fixture.componentInstance;
+    expect(page['visibleLogs']()).toEqual([...entries].reverse());
+    const sort = fixture.debugElement.query(By.directive(SortControlWidget)).componentInstance as SortControlWidget<'source'>;
+    page['logSearch'].set('match');
+    sort.sortFieldChange.emit('source');
+    sort.sortDirectionChange.emit(LibrarySortDirection.ASCENDING);
+    expect(page['visibleLogs']()).toEqual([entries[1], entries[0]]);
+    sort.sortDirectionChange.emit(LibrarySortDirection.DESCENDING);
+    expect(page['visibleLogs']()).toEqual([entries[0], entries[1]]);
+    expect(globalThis.localStorage.getItem('sort:logs')).toBe('source:descending');
+    const restored = TestBed.createComponent(LogsPage);
+    expect(restored.componentInstance['sortField']()).toBe('source');
+    expect(restored.componentInstance['sortDirection']()).toBe(LibrarySortDirection.DESCENDING);
+    restored.destroy();
+    expect(page['logsState']()).toEqual(entries);
+    httpTestingController.expectNone((request) => request.url === '/api/logs/');
   });
 
   it('shows a no data section when no log entries are returned', async () => {

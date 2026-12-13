@@ -5,8 +5,8 @@ import { LibrarySortDirection } from '../../enums/library-sort-direction';
 import { LibrarySortField } from '../../enums/library-sort-field';
 import { AppI18nService } from '../../services/app-i18n.service';
 
-export type SortFieldOption = {
-  value: LibrarySortField;
+export type SortFieldOption<T extends string = LibrarySortField> = {
+  value: T;
   label: string;
 };
 
@@ -17,29 +17,30 @@ export type SortFieldOption = {
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './sort-control.widget.scss',
 })
-export class SortControlWidget {
+export class SortControlWidget<T extends string = LibrarySortField> {
   private readonly i18n: AppI18nService = inject(AppI18nService);
 
-  readonly sortField: InputSignal<LibrarySortField> = input.required<LibrarySortField>();
+  readonly sortField: InputSignal<T> = input.required<T>();
   readonly sortDirection: InputSignal<LibrarySortDirection> = input.required<LibrarySortDirection>();
 
-  readonly fieldOptions = input<readonly SortFieldOption[] | null>(null);
+  readonly fieldOptions = input<readonly SortFieldOption<T>[] | null>(null);
 
-  readonly sortFieldChange: OutputEmitterRef<LibrarySortField> = output<LibrarySortField>();
+  readonly sortFieldChange: OutputEmitterRef<T> = output<T>();
   readonly sortDirectionChange: OutputEmitterRef<LibrarySortDirection> = output<LibrarySortDirection>();
 
   protected readonly labels = computed(() => ({
     title: this.i18n.t('sort.title'),
   }));
 
-  protected readonly options: Signal<readonly SortFieldOption[]> = computed(
-    (): readonly SortFieldOption[] =>
-      this.fieldOptions() ?? [
+  protected readonly options: Signal<readonly SortFieldOption<T>[]> = computed(
+    (): readonly SortFieldOption<T>[] =>
+      this.fieldOptions() ??
+      ([
         { value: LibrarySortField.ALPHABETICAL, label: this.i18n.t('sort.field.alphabetical') },
         { value: LibrarySortField.AIRED, label: this.i18n.t('sort.field.aired') },
         { value: LibrarySortField.ADDED, label: this.i18n.t('sort.field.added') },
         { value: LibrarySortField.SIZE, label: this.i18n.t('sort.field.size') },
-      ],
+      ] as unknown as readonly SortFieldOption<T>[]),
   );
 
   protected readonly directionIcon: Signal<string> = computed((): string =>
@@ -47,7 +48,7 @@ export class SortControlWidget {
   );
 
   // Picking another field sorts ascending; re-picking the active field flips its direction.
-  protected onFieldPicked(field: LibrarySortField): void {
+  protected onFieldPicked(field: T): void {
     if (field === this.sortField()) {
       this.sortDirectionChange.emit(
         this.sortDirection() === LibrarySortDirection.ASCENDING ? LibrarySortDirection.DESCENDING : LibrarySortDirection.ASCENDING,

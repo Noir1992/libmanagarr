@@ -1,3 +1,5 @@
+import { LibrarySortDirection } from '../../enums/library-sort-direction';
+import { SortControlWidget } from '../../widgets/sort-control/sort-control.widget';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import type { MockInstance } from 'vitest';
 import { signal, WritableSignal } from '@angular/core';
@@ -316,6 +318,35 @@ describe('LibraryTrendPage', () => {
     };
     expect(page['buildTooltipLines'](point, 'storage').at(-1)).toBe('Unknown');
     expect(page['buildTooltipLines'](point, 'media').at(-1)).toBe('No change');
+  });
+
+  it('sorts signed storage deltas with unknown values last and preserves chart order', async () => {
+    const entries = [
+      { ...buildHistoryEntry('2026-05-01T12:00:00Z'), deltaSizeBytes: 200 },
+      { ...buildHistoryEntry('2026-05-02T12:00:00Z'), deltaSizeBytes: -100 },
+      { ...buildHistoryEntry('2026-05-03T12:00:00Z'), deltaSizeBytes: 0, isSizeDeltaKnown: false },
+    ];
+    const page = await loadPageWithHistory(entries);
+    expect(page['historyEntries']()).toEqual([...entries].reverse());
+    const chart = page['storageChartModel']();
+    const calls = apiService.fetchLibraryTrendStatistics.mock.calls.length;
+    const sort = fixture.debugElement.query(By.directive(SortControlWidget)).componentInstance as SortControlWidget<'deltaSizeBytes'>;
+    sort.sortFieldChange.emit('deltaSizeBytes');
+    sort.sortDirectionChange.emit(LibrarySortDirection.ASCENDING);
+    expect(page['historyEntries']()).toEqual([entries[1], entries[0], entries[2]]);
+    expect(
+      page['findHistoryEntryIndexForDay'](
+        page['historyEntries'](),
+        new Date('2026-05-01T00:00:00Z').getTime(),
+        new Date('2026-05-02T00:00:00Z').getTime(),
+      ),
+    ).toBe(1);
+    sort.sortDirectionChange.emit(LibrarySortDirection.DESCENDING);
+    expect(page['historyEntries']()).toEqual([entries[0], entries[1], entries[2]]);
+    expect(globalThis.localStorage.getItem('sort:library-trend-history')).toBe('deltaSizeBytes:descending');
+    expect(page['storageChartModel']()).toBe(chart);
+    expect(apiService.fetchLibraryTrendStatistics.mock.calls.length).toBe(calls);
+    expect(page['stats']()?.history).toEqual(entries);
   });
 
   it('highlights every history entry of the clicked day and scrolls the first one into the center', async () => {
