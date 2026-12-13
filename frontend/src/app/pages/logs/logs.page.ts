@@ -1,3 +1,6 @@
+import { LibrarySortDirection } from '../../enums/library-sort-direction';
+import { SortControlWidget, SortFieldOption } from '../../widgets/sort-control/sort-control.widget';
+import { restoreTableSort, sortTableEntries } from '../../utils/table-sort-utils';
 import { SearchClearWidget } from '../../widgets/search-clear/search-clear.widget';
 import { ScrollingModule } from '@angular/cdk/scrolling';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, OnInit, signal, Signal, WritableSignal } from '@angular/core';
@@ -16,11 +19,15 @@ import { LoadingErrorSectionWidget } from '../../widgets/sections/loading-error-
 import { LoadingSectionWidget } from '../../widgets/sections/loading-section/loading-section.widget';
 import { NoDataSectionWidget } from '../../widgets/sections/no-data-section/no-data-section.widget';
 
+type LogSortField = 'timestamp' | 'level' | 'source' | 'message';
+const SORT_FIELDS: readonly LogSortField[] = ['timestamp', 'level', 'source', 'message'];
+
 const LOG_LEVELS: readonly AppLogLevel[] = ['Debug', 'Information', 'Warning', 'Error'];
 
 @Component({
   selector: 'app-logs-page',
   imports: [
+    SortControlWidget,
     SearchClearWidget,
     MatTableModule,
     MatInputModule,
@@ -69,9 +76,21 @@ export class LogsPage implements OnInit {
   protected readonly isFiltered: Signal<boolean> = computed((): boolean => this.hasActiveFilters() || this.logSearch().trim().length > 0);
   protected readonly visibleLogs: Signal<readonly LogEntry[]> = computed((): readonly LogEntry[] => {
     const query: string = this.logSearch().trim().toLowerCase();
-    return query.length === 0
-      ? this.logsState()
-      : this.logsState().filter((entry) => entry.source.toLowerCase().includes(query) || entry.message.toLowerCase().includes(query));
+    const entries =
+      query.length === 0
+        ? this.logsState()
+        : this.logsState().filter((entry) => entry.source.toLowerCase().includes(query) || entry.message.toLowerCase().includes(query));
+    return sortTableEntries(
+      entries,
+      (entry) => {
+        const field = this.sortField();
+        if (field === 'timestamp') return new Date(entry.timestamp).getTime();
+        if (field === 'level') return LOG_LEVELS.indexOf(entry.level);
+        return entry[field];
+      },
+      this.sortDirection(),
+      this.appSettingsService.localeId(),
+    );
   });
   protected readonly noDataAvailable: Signal<boolean> = computed((): boolean => this.visibleLogs().length === 0);
   protected readonly filters: Signal<readonly FilterOption[]> = computed((): readonly FilterOption[] => [
@@ -110,6 +129,30 @@ export class LogsPage implements OnInit {
 
     void this.refreshLogsAsync();
   });
+
+  private readonly restoredSort = restoreTableSort('sort:logs', SORT_FIELDS, 'timestamp');
+  protected readonly sortField = signal<LogSortField>(this.restoredSort.field);
+  protected readonly sortDirection = signal(this.restoredSort.direction);
+  protected readonly sortOptions = computed<readonly SortFieldOption<LogSortField>[]>(() => [
+    { value: 'timestamp', label: this.logsTimestampColumnLabel() },
+    { value: 'level', label: this.logsLevelColumnLabel() },
+    { value: 'source', label: this.logsSourceColumnLabel() },
+    { value: 'message', label: this.logsMessageColumnLabel() },
+  ]);
+
+  protected onSortFieldChanged(field: LogSortField): void {
+    this.sortField.set(field);
+    this.persistSort();
+  }
+
+  protected onSortDirectionChanged(direction: LibrarySortDirection): void {
+    this.sortDirection.set(direction);
+    this.persistSort();
+  }
+
+  private persistSort(): void {
+    globalThis.localStorage.setItem('sort:logs', `${this.sortField()}:${this.sortDirection()}`);
+  }
 
   /* Runtime state */
   private filtersReady: boolean = false;

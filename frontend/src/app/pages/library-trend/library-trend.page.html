@@ -65,6 +65,13 @@
           <section class="card trend-history-card">
             <div class="card-header">
               <h2 class="card-title">{{ historyLabel() }}</h2>
+              <app-sort-control
+                [sortField]="sortField()"
+                [sortDirection]="sortDirection()"
+                [fieldOptions]="sortOptions()"
+                (sortFieldChange)="onSortFieldChanged($event)"
+                (sortDirectionChange)="onSortDirectionChanged($event)"
+              />
             </div>
 
             <div class="card-content">

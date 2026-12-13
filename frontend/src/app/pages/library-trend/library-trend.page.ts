@@ -1,3 +1,6 @@
+import { LibrarySortDirection } from '../../enums/library-sort-direction';
+import { SortControlWidget, SortFieldOption } from '../../widgets/sort-control/sort-control.widget';
+import { restoreTableSort, sortTableEntries } from '../../utils/table-sort-utils';
 import { CdkVirtualScrollViewport, ScrollingModule } from '@angular/cdk/scrolling';
 import { DatePipe } from '@angular/common';
 import {
@@ -33,6 +36,9 @@ import { NoArrInstancesConfiguredSectionWidget } from '../../widgets/sections/no
 import { NoDataSectionWidget } from '../../widgets/sections/no-data-section/no-data-section.widget';
 import { TrendChartWidget } from '../../widgets/trend-chart/trend-chart.widget';
 
+type HistorySortField = 'occurredAt' | 'instanceName' | 'changeType' | 'entityTitle' | 'deltaSizeBytes';
+const SORT_FIELDS: readonly HistorySortField[] = ['occurredAt', 'instanceName', 'changeType', 'entityTitle', 'deltaSizeBytes'];
+
 const CHART_WIDTH: number = 960;
 const CHART_HEIGHT: number = 360;
 const HISTORY_ITEM_SIZE: number = 29;
@@ -46,6 +52,7 @@ const CHART_PADDING: Readonly<{ top: number; right: number; bottom: number; left
 @Component({
   selector: 'app-library-trend-page',
   imports: [
+    SortControlWidget,
     DatePipe,
     LoadingErrorSectionWidget,
     LoadingSectionWidget,
@@ -185,7 +192,27 @@ export class LibraryTrendPage implements OnInit {
   protected readonly storageChartModel: Signal<TrendChartModel | null> = computed(() =>
     this.buildChartModel(this.stats()?.points ?? [], 'storage'),
   );
-  protected readonly historyEntries: Signal<readonly LibraryChangeHistoryEntry[]> = computed(() => this.stats()?.history ?? []);
+  protected readonly historyEntries: Signal<readonly LibraryChangeHistoryEntry[]> = computed(() =>
+    sortTableEntries(
+      this.stats()?.history ?? [],
+      (entry) => {
+        switch (this.sortField()) {
+          case 'occurredAt':
+            return new Date(entry.occurredAt).getTime();
+          case 'instanceName':
+            return entry.instanceName;
+          case 'changeType':
+            return this.historyChangeLabel(entry);
+          case 'entityTitle':
+            return entry.eventType === 'libraryInventoryReconciled' ? this.inventoryDetailsLabel() : entry.entityTitle;
+          case 'deltaSizeBytes':
+            return entry.isSizeDeltaKnown === false ? null : entry.deltaSizeBytes;
+        }
+      },
+      this.sortDirection(),
+      this.localeId(),
+    ),
+  );
   protected readonly historyViewport = viewChild(CdkVirtualScrollViewport);
   protected readonly historyItemSize: number = HISTORY_ITEM_SIZE;
   protected readonly highlightedHistoryDayRange: WritableSignal<Readonly<{ start: number; end: number }> | null> = signal<Readonly<{
@@ -207,6 +234,31 @@ export class LibraryTrendPage implements OnInit {
       );
     },
   );
+
+  private readonly restoredSort = restoreTableSort('sort:library-trend-history', SORT_FIELDS, 'occurredAt');
+  protected readonly sortField = signal<HistorySortField>(this.restoredSort.field);
+  protected readonly sortDirection = signal(this.restoredSort.direction);
+  protected readonly sortOptions = computed<readonly SortFieldOption<HistorySortField>[]>(() => [
+    { value: 'occurredAt', label: this.timeLabel() },
+    { value: 'instanceName', label: this.instanceLabel() },
+    { value: 'changeType', label: this.changeLabel() },
+    { value: 'entityTitle', label: this.mediaFilesLabel() },
+    { value: 'deltaSizeBytes', label: this.storageLabel() },
+  ]);
+
+  protected onSortFieldChanged(field: HistorySortField): void {
+    this.sortField.set(field);
+    this.persistSort();
+  }
+
+  protected onSortDirectionChanged(direction: LibrarySortDirection): void {
+    this.sortDirection.set(direction);
+    this.persistSort();
+  }
+
+  private persistSort(): void {
+    globalThis.localStorage.setItem('sort:library-trend-history', `${this.sortField()}:${this.sortDirection()}`);
+  }
 
   /* Runtime state */
   private loadStatsQueued: boolean = false;
@@ -275,6 +327,13 @@ export class LibraryTrendPage implements OnInit {
     this.scrollHistoryToIndex(index);
   }
 
+  private historyChangeLabel(entry: LibraryChangeHistoryEntry): string {
+    if (entry.eventType === 'libraryInventoryReconciled') return this.inventoryReconciliationLabel();
+    return { Added: this.addedLabel(), Changed: this.changedLabel(), Deleted: this.deletedLabel(), Updated: this.updatedLabel() }[
+      entry.changeType
+    ];
+  }
+
   private findHistoryEntryIndexForDay(entries: readonly LibraryChangeHistoryEntry[], dayStart: number, dayEnd: number): number {
     const sameDayIndex: number = entries.findIndex((entry) => {
       const occurredTime: number = new Date(entry.occurredAt).getTime();
@@ -284,8 +343,17 @@ export class LibraryTrendPage implements OnInit {
       return sameDayIndex;
     }
 
-    const nextFollowingIndex: number = entries.findIndex((entry) => new Date(entry.occurredAt).getTime() < dayStart);
-    return nextFollowingIndex !== -1 ? nextFollowingIndex : entries.length - 1;
+    let nearestIndex = 0;
+    let nearestDistance = Number.POSITIVE_INFINITY;
+    entries.forEach((entry, index) => {
+      const time = new Date(entry.occurredAt).getTime();
+      const distance = time < dayStart ? dayStart - time : time - dayEnd;
+      if (distance < nearestDistance) {
+        nearestDistance = distance;
+        nearestIndex = index;
+      }
+    });
+    return nearestIndex;
   }
 
   private scrollHistoryToIndex(index: number): void {

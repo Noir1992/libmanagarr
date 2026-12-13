@@ -27,6 +27,13 @@
           }
         </div>
         <app-page-filter [filters]="filters()" [storagePrefix]="'logs'" [bubblesBelow]="true" />
+        <app-sort-control
+          [sortField]="sortField()"
+          [sortDirection]="sortDirection()"
+          [fieldOptions]="sortOptions()"
+          (sortFieldChange)="onSortFieldChanged($event)"
+          (sortDirectionChange)="onSortDirectionChanged($event)"
+        />
       </div>
 
       @if (isLoading()) {

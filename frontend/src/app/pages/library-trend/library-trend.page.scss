@@ -22,6 +22,10 @@
 
 .trend-history-card {
   margin-top: var(--theme-default-gap);
+
+  app-sort-control {
+    margin-left: auto;
+  }
 }
 
 .history-viewport {

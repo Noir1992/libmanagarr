@@ -13,7 +13,7 @@ describe('SortControlWidget', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({ imports: [SortControlWidget] }).compileComponents();
     TestBed.inject(AppI18nService).setLanguage('en');
-    fixture = TestBed.createComponent(SortControlWidget);
+    fixture = TestBed.createComponent(SortControlWidget<LibrarySortField>);
     widget = fixture.componentInstance;
     fixture.componentRef.setInput('sortField', LibrarySortField.ALPHABETICAL);
     fixture.componentRef.setInput('sortDirection', LibrarySortDirection.ASCENDING);
@@ -59,6 +59,22 @@ describe('SortControlWidget', () => {
 
     expect(emits.fields).toEqual([LibrarySortField.AIRED]);
     expect(emits.directions).toEqual([]);
+  });
+
+  it('uses custom fields with the same direction indicator and toggle behavior', async () => {
+    fixture.componentRef.setInput('fieldOptions', [
+      { value: 'timestamp', label: 'Timestamp' },
+      { value: 'level', label: 'Level' },
+    ]);
+    fixture.componentRef.setInput('sortField', 'timestamp');
+    fixture.componentRef.setInput('sortDirection', LibrarySortDirection.DESCENDING);
+    fixture.detectChanges();
+    const emits = collectEmits();
+    const menu = await openMenu();
+    expect(await itemTexts(menu)).toEqual(['Timestamparrow_downward', 'Level']);
+    await (await menu.getItems())[0].click();
+    expect(emits.directions).toEqual([LibrarySortDirection.ASCENDING]);
+    expect(emits.fields).toEqual([]);
   });
 
   it('emits size when the size option is picked', async () => {
