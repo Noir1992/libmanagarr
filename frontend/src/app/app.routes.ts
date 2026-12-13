@@ -8,7 +8,6 @@ import { LoginPage } from './pages/login/login.page';
 import { LogsPage } from './pages/logs/logs.page';
 import { RequestsPage } from './pages/requests/requests.page';
 import { ReleasesPage } from './pages/releases/releases.page';
-import { SettingsPage } from './pages/settings/settings.page';
 import { SetupPage } from './pages/setup/setup.page';
 import { SymlinksPage } from './pages/symlinks/symlinks.page';
 import { pendingChangesGuard } from './guards/pending-changes.guard';
@@ -41,7 +40,7 @@ export const appRoutes: Routes = [
   },
   {
     path: 'settings',
-    component: SettingsPage,
+    loadComponent: () => import('./pages/settings/settings.page').then((module) => module.SettingsPage),
     canActivate: [authGuard],
     canDeactivate: [pendingChangesGuard],
   },
