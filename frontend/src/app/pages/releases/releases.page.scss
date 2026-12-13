@@ -67,15 +67,15 @@
   }
 
   &[data-state='current'] {
+    border-color: color-mix(in srgb, var(--theme-update-indicator) 45%, transparent);
+    background: color-mix(in srgb, var(--theme-update-indicator) 12%, transparent);
+    color: var(--theme-update-indicator);
+  }
+
+  &[data-state='newest'] {
     border-color: color-mix(in srgb, var(--theme-success-color) 45%, transparent);
     background: color-mix(in srgb, var(--theme-success-color) 12%, transparent);
     color: var(--theme-success-color);
-  }
-
-  &[data-state='newer'] {
-    border-color: color-mix(in srgb, var(--theme-update-indicator) 45%, transparent);
-    background: var(--theme-update-indicator-soft);
-    color: var(--theme-update-indicator);
   }
 }
 

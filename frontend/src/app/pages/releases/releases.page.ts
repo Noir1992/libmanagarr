@@ -34,7 +34,7 @@ export class ReleasesPage implements OnInit {
   protected readonly title: Signal<string> = computed((): string => this.i18n.t('releases.title'));
   protected readonly description: Signal<string> = computed((): string => this.i18n.t('releases.description'));
   protected readonly currentLabel: Signal<string> = computed((): string => this.i18n.t('releases.current'));
-  protected readonly newerLabel: Signal<string> = computed((): string => this.i18n.t('releases.newer'));
+  protected readonly newestLabel: Signal<string> = computed((): string => this.i18n.t('releases.newest'));
   protected readonly prereleaseLabel: Signal<string> = computed((): string => this.i18n.t('releases.prerelease'));
   protected readonly emptyText: Signal<string> = computed((): string => this.i18n.t('releases.empty'));
 
@@ -43,6 +43,11 @@ export class ReleasesPage implements OnInit {
   protected readonly loading: Signal<boolean> = this.releasesService.loading;
   protected readonly loadError: Signal<string | null> = this.releasesService.loadError;
   protected readonly versions: Signal<readonly ReleaseVersion[]> = this.releasesService.versions;
+
+  // The API lists releases newest first; prereleases keep their separate badge.
+  protected readonly newestRelease: Signal<ReleaseVersion | undefined> = computed((): ReleaseVersion | undefined =>
+    this.versions().find((release) => !release.isPrerelease),
+  );
 
   /* Derived labels */
   protected readonly noDataAvailable: Signal<boolean> = computed((): boolean => this.overview() !== null && this.versions().length === 0);

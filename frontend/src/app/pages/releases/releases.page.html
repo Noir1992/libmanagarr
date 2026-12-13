@@ -32,8 +32,8 @@
                 @if (release.isCurrent) {
                   <span class="release-entry-badge" data-state="current">{{ currentLabel() }}</span>
                 }
-                @if (release.isNewerThanCurrent) {
-                  <span class="release-entry-badge" data-state="newer">{{ newerLabel() }}</span>
+                @if (release === newestRelease()) {
+                  <span class="release-entry-badge" data-state="newest">{{ newestLabel() }}</span>
                 }
                 @if (release.isPrerelease) {
                   <span class="release-entry-badge" data-state="prerelease">{{ prereleaseLabel() }}</span>
