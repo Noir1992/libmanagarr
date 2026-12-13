@@ -89,6 +89,8 @@ describe('SonarrSeriesDialogWidget episode table', () => {
     const fixture = TestBed.createComponent(SonarrSeriesDialogWidget);
     fixture.detectChanges();
     const element: HTMLElement = fixture.nativeElement;
+    element.querySelector<HTMLButtonElement>('.series-dialog-season-header button')!.click();
+    fixture.detectChanges();
     expect(Array.from(element.querySelectorAll('thead th')).map((cell) => cell.textContent?.trim())).toEqual([
       'Episode',
       'Title',
@@ -128,6 +130,8 @@ describe('SonarrSeriesDialogWidget episode table', () => {
       const fixture = TestBed.createComponent(SonarrSeriesDialogWidget);
       fixture.detectChanges();
       const element: HTMLElement = fixture.nativeElement;
+      element.querySelector<HTMLButtonElement>('.series-dialog-season-header button')!.click();
+      fixture.detectChanges();
       expect(Array.from(element.querySelectorAll('thead th')).map((cell) => cell.textContent?.trim())).toEqual([
         'Episode',
         'Title',
@@ -213,6 +217,8 @@ describe('SonarrSeriesDialogWidget episode table', () => {
     const added = fixture.componentInstance['seriesRows']().find((row) => row.key === 'filter.addedRange');
     expect(added?.label).toBe('Added');
     expect(added?.value).toContain('Jan 10, 2026');
+    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.series-dialog-season-header button')!.click();
+    fixture.detectChanges();
     expect((fixture.nativeElement as HTMLElement).querySelector('tbody')?.textContent).toContain('2020-01-02');
   });
 
@@ -389,8 +395,90 @@ describe('SonarrSeriesDialogWidget episode table', () => {
     const fixture = TestBed.createComponent(SonarrSeriesDialogWidget);
     fixture.detectChanges();
     const titles = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('.series-dialog-season-label')).map((label) =>
-      label.textContent!.split('(')[0].trim(),
+      label.firstChild!.textContent!.trim(),
     );
     expect(titles).toEqual(['Season 1', 'Season 2', 'Specials']);
   });
+});
+
+describe('SonarrSeriesDialogWidget season headers', () => {
+  it('starts with all seasons collapsed and toggles each season independently', async () => {
+    await TestBed.configureTestingModule({
+      imports: [SonarrSeriesDialogWidget],
+      providers: [
+        {
+          provide: MAT_DIALOG_DATA,
+          useValue: {
+            kind: 'series',
+            id: 1,
+            title: 'Series',
+            url: '',
+            posterUrl: null,
+            detailRows: [],
+            seriesData: {
+              seasons: [
+                { number: 1, monitored: true, episodes: [{ number: 1, hasFile: true }] },
+                { number: 0, monitored: false, episodes: [{ number: 1, hasFile: false }] },
+              ],
+            },
+          } satisfies MediaGridItem,
+        },
+        { provide: MatDialogRef, useValue: { close: () => undefined } },
+      ],
+    }).compileComponents();
+    const fixture = TestBed.createComponent(SonarrSeriesDialogWidget);
+    fixture.detectChanges();
+    const element: HTMLElement = fixture.nativeElement;
+    const buttons = element.querySelectorAll<HTMLButtonElement>('.series-dialog-season-header button');
+    expect(element.querySelectorAll('table')).toHaveLength(0);
+    expect(Array.from(buttons, (button) => button.getAttribute('aria-expanded'))).toEqual(['false', 'false']);
+    buttons[0].click();
+    fixture.detectChanges();
+    expect(element.querySelectorAll('table')).toHaveLength(1);
+    expect(Array.from(buttons, (button) => button.getAttribute('aria-expanded'))).toEqual(['true', 'false']);
+    buttons[0].click();
+    fixture.detectChanges();
+    expect(element.querySelectorAll('table')).toHaveLength(0);
+  });
+
+  for (const [seriesMonitored, monitored, files, expected, tone, monitoring] of [
+    [true, true, [true, false, false], '1/3', 'danger', 'Yes'],
+    [true, false, [true, false], '1/2', 'warning', 'No'],
+    [false, true, [false], '0/1', 'warning', 'No'],
+    [true, true, [true, true], '2/2', 'success', 'Yes'],
+    [true, false, [true], '1/1', 'success', 'No'],
+    [true, true, [], '0/0', 'neutral', 'Yes'],
+    [true, undefined, [false], '0/1', 'neutral', 'N/A'],
+  ] as const) {
+    it(`shows ${expected} in a ${tone} box when series monitored=${seriesMonitored} and season monitored=${monitored}`, async () => {
+      await TestBed.configureTestingModule({
+        imports: [SonarrSeriesDialogWidget],
+        providers: [
+          {
+            provide: MAT_DIALOG_DATA,
+            useValue: {
+              kind: 'series',
+              id: 1,
+              title: 'Series',
+              url: '',
+              posterUrl: null,
+              detailRows: [],
+              seriesData: {
+                monitored: seriesMonitored,
+                seasons: [{ number: 1, monitored, episodes: files.map((hasFile, index) => ({ number: index + 1, hasFile })) }],
+              },
+            } satisfies MediaGridItem,
+          },
+          { provide: MatDialogRef, useValue: { close: () => undefined } },
+        ],
+      }).compileComponents();
+      TestBed.inject(AppI18nService).setLanguage('en');
+      const fixture = TestBed.createComponent(SonarrSeriesDialogWidget);
+      fixture.detectChanges();
+      const count = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('.series-dialog-count')!;
+      expect(count.textContent?.trim()).toBe(expected);
+      expect(count.dataset['tone']).toBe(tone);
+      expect(count.title).toBe(`Monitored: ${monitoring}`);
+    });
+  }
 });

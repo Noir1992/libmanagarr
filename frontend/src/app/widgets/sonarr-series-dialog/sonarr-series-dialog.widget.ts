@@ -13,7 +13,6 @@ import { airStatusLabel } from '../../utils/air-status-label.util';
 import { airStatusTone, libraryStatusTone } from '../../utils/media-status-tone.util';
 import { specialsLast } from '../../utils/media-detail-utils';
 import { DownloadActivityWidget } from '../download-activity/download-activity.widget';
-import { DownloadActivity } from '../../interfaces/library/download-activity';
 
 @Component({
   selector: 'app-sonarr-series-dialog',
@@ -33,23 +32,33 @@ export class SonarrSeriesDialogWidget {
     return this.initialData.liveData?.() ?? this.initialData;
   }
 
-  protected readonly seasons: Signal<
-    {
-      number: number;
-      episodes: {
-        downloadActivity?: DownloadActivity | null;
-        details?: MediaDetailData;
-        number: number;
-        title?: string;
-        hasFile?: boolean;
-        monitored?: boolean;
-        customFormatScore?: number | null;
-        airDateUtc?: string | null;
-      }[];
-    }[]
-  > = computed(() => {
-    return specialsLast(this.data.seriesData?.seasons ?? []);
-  });
+  protected readonly seasons = computed(() =>
+    specialsLast(this.data.seriesData?.seasons ?? []).map((season) => {
+      const available = season.episodes.filter((episode) => episode.hasFile).length;
+      const total = season.episodes.length;
+      const monitored = this.data.seriesData?.monitored === false ? false : season.monitored;
+      let monitoringLabel = this.i18n.t('common.na');
+      if (monitored !== undefined) {
+        monitoringLabel = this.i18n.t(monitored ? 'library.details.yes' : 'library.details.no');
+      }
+      // Match Sonarr's season labels: complete, unmonitored, empty, missing.
+      let tone = 'neutral';
+      if (available === total && total > 0) {
+        tone = 'success';
+      } else if (monitored === false) {
+        tone = 'warning';
+      } else if (total > 0 && monitored === true) {
+        tone = 'danger';
+      }
+      return {
+        ...season,
+        available,
+        total,
+        tone,
+        monitoringLabel: `${this.i18n.t('filter.monitored')}: ${monitoringLabel}`,
+      };
+    }),
+  );
 
   protected readonly seriesRows = computed(() => {
     const series = this.data.seriesData;
@@ -94,8 +103,7 @@ export class SonarrSeriesDialogWidget {
   protected readonly naLabel: Signal<string> = computed(() => this.i18n.t('common.na'));
   protected readonly closeButtonLabel: Signal<string> = computed(() => this.i18n.t('common.close'));
 
-  /* Expanded state per season (all expanded by default) */
-  protected readonly expandedSeasons: WritableSignal<Set<number>> = signal(new Set(this.seasons().map((s) => s.number)));
+  protected readonly expandedSeasons: WritableSignal<Set<number>> = signal(new Set<number>());
 
   protected openEpisode(details: MediaDetailData | undefined): void {
     if (!details) return;
