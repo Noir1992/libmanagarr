@@ -141,10 +141,28 @@
 }
 
 .series-dialog-count {
+  display: inline-block;
   margin-left: 4px;
+  padding: 2px 6px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
   color: var(--theme-muted);
+  background: color-mix(in srgb, currentColor 12%, var(--theme-panel-bg));
   font-size: 0.74rem;
-  font-weight: 400;
+  font-weight: 600;
+  vertical-align: middle;
+
+  &[data-tone='success'] {
+    color: var(--theme-success-color);
+  }
+
+  &[data-tone='warning'] {
+    color: var(--theme-warning-color);
+  }
+
+  &[data-tone='danger'] {
+    color: var(--theme-danger-color);
+  }
 }
 
 .series-dialog-table-wrapper {
@@ -210,29 +228,6 @@
     display: inline-flex;
     align-items: center;
     white-space: nowrap;
-  }
-
-  /* Monitored checkbox: narrow, centered */
-  .series-dialog-monitored-cell {
-    width: 40px;
-    text-align: center;
-
-    .series-dialog-monitored {
-      display: inline-flex;
-      align-items: center;
-
-      &.checked {
-        color: var(--theme-accent);
-      }
-
-      &.unchecked {
-        color: var(--theme-muted);
-      }
-
-      .material-symbols-outlined {
-        font-size: 18px;
-      }
-    }
   }
 }
 
