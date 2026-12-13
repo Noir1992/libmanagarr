@@ -7,18 +7,23 @@
         class="material-symbols-outlined navigation-toggle"
         [attr.aria-label]="navigationToggleLabel()"
         [attr.aria-expanded]="navigationOpen()"
-        [attr.title]="updateAvailable() ? updateAvailableHint() : null"
         (click)="toggleNavigation()"
       >
         <span aria-hidden="true">{{ navigationOpen() ? 'left_panel_close' : 'left_panel_open' }}</span>
-        @if (updateAvailable()) {
-          <mat-icon class="material-symbols-outlined download-badge navigation-toggle-badge" aria-hidden="true">download</mat-icon>
-        }
       </button>
 
       <img class="app-logo" src="icons/logo_libmanagarr.svg" alt="" aria-hidden="true" />
 
       <span class="app-title">LibManagarr</span>
+      @if (updateAvailable()) {
+        <mat-icon
+          class="material-symbols-outlined download-badge app-title-badge"
+          [attr.title]="updateAvailableHint()"
+          [attr.aria-label]="updateAvailableHint()"
+          aria-hidden="false"
+          >download</mat-icon
+        >
+      }
 
       <button
         type="button"
