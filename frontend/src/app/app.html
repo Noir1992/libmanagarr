@@ -9,7 +9,7 @@
         [attr.aria-expanded]="navigationOpen()"
         (click)="toggleNavigation()"
       >
-        menu
+        {{ navigationOpen() ? 'left_panel_close' : 'left_panel_open' }}
       </button>
 
       <img class="app-logo" src="icons/logo_libmanagarr.svg" alt="" aria-hidden="true" />
