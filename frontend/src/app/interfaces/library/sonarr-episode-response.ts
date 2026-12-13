@@ -1,6 +1,8 @@
 import { LibraryMediaDetails } from './library-media-details';
+import { DownloadActivity } from './download-activity';
 
 export interface SonarrEpisodeResponse {
+  downloadActivity?: DownloadActivity | null;
   number: number;
   monitored?: boolean;
   title: string;

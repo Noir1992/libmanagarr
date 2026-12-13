@@ -118,6 +118,10 @@ public static class SettingsEndpoints
         if (!HasProperty(request, "sizeUnitSystem")) settings.SizeUnitSystem = currentSettings.SizeUnitSystem;
         if (!HasProperty(request, "authProtection")) settings.AuthProtection = currentSettings.AuthProtection;
         settings.LibraryFilterValues = currentSettings.LibraryFilterValues;
+        foreach (ArrInstanceSettings instance in settings.SonarrInstances)
+            ArrWebhookCredentials.Preserve(instance, currentSettings.SonarrInstances);
+        foreach (ArrInstanceSettings instance in settings.RadarrInstances)
+            ArrWebhookCredentials.Preserve(instance, currentSettings.RadarrInstances);
 
         settings.SonarrSnapshots = currentSettings.SonarrSnapshots
             .Where((snapshot) => settings.SonarrInstances.Any(
@@ -244,10 +248,12 @@ public static class SettingsEndpoints
 
         if (index == currentSettings.SonarrInstances.Count)
         {
+            ArrWebhookCredentials.Preserve(instance, []);
             currentSettings.SonarrInstances.Add(instance);
         }
         else
         {
+            ArrWebhookCredentials.Preserve(instance, currentSettings.SonarrInstances);
             currentSettings.SonarrInstances[index] = instance;
         }
 
@@ -270,7 +276,8 @@ public static class SettingsEndpoints
     private static async Task<Results<NoContent, ValidationProblem>> DeleteSonarrInstanceAsync(
         int index,
         ISettingsService settingsService,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        ArrDownloadService downloads = null!)
     {
         using IDisposable updateLease = await settingsService.BeginUpdateAsync(cancellationToken);
         AppSettings currentSettings = await settingsService.GetAsync(cancellationToken);
@@ -282,6 +289,7 @@ public static class SettingsEndpoints
             });
         }
 
+        string removedId = currentSettings.SonarrInstances[index].Id;
         currentSettings.SonarrInstances.RemoveAt(index);
         currentSettings.SonarrSnapshots = currentSettings.SonarrSnapshots
             .Where((snapshot) => currentSettings.SonarrInstances.Any(
@@ -289,6 +297,7 @@ public static class SettingsEndpoints
             .ToList();
 
         await settingsService.SaveAsync(currentSettings, cancellationToken);
+        if (downloads is not null) await downloads.ClearAsync(ArrApplicationKind.Sonarr, removedId, cancellationToken);
         return TypedResults.NoContent();
     }
 
@@ -310,10 +319,12 @@ public static class SettingsEndpoints
 
         if (index == currentSettings.RadarrInstances.Count)
         {
+            ArrWebhookCredentials.Preserve(instance, []);
             currentSettings.RadarrInstances.Add(instance);
         }
         else
         {
+            ArrWebhookCredentials.Preserve(instance, currentSettings.RadarrInstances);
             currentSettings.RadarrInstances[index] = instance;
         }
 
@@ -336,7 +347,8 @@ public static class SettingsEndpoints
     private static async Task<Results<NoContent, ValidationProblem>> DeleteRadarrInstanceAsync(
         int index,
         ISettingsService settingsService,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        ArrDownloadService downloads = null!)
     {
         using IDisposable updateLease = await settingsService.BeginUpdateAsync(cancellationToken);
         AppSettings currentSettings = await settingsService.GetAsync(cancellationToken);
@@ -348,6 +360,7 @@ public static class SettingsEndpoints
             });
         }
 
+        string removedId = currentSettings.RadarrInstances[index].Id;
         currentSettings.RadarrInstances.RemoveAt(index);
         currentSettings.RadarrSnapshots = currentSettings.RadarrSnapshots
             .Where((snapshot) => currentSettings.RadarrInstances.Any(
@@ -355,6 +368,7 @@ public static class SettingsEndpoints
             .ToList();
 
         await settingsService.SaveAsync(currentSettings, cancellationToken);
+        if (downloads is not null) await downloads.ClearAsync(ArrApplicationKind.Radarr, removedId, cancellationToken);
         return TypedResults.NoContent();
     }
 

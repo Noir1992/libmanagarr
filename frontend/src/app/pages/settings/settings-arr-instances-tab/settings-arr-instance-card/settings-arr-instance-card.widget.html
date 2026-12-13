@@ -120,6 +120,13 @@
       </span>
     </button>
 
+    <button type="button" mat-stroked-button class="secondary-button" [disabled]="!canManageWebhook()" (click)="openWebhookDialogAsync()">
+      <span class="button-content"
+        ><span>{{ webhookLabel() }}</span
+        ><app-feedback-icon [state]="webhookBusy() ? 'loading' : null" variant="inline"
+      /></span>
+    </button>
+
     <button
       type="button"
       mat-flat-button

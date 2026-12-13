@@ -2,6 +2,7 @@ namespace LibManagarr.Api.Models;
 
 public sealed class SonarrLibraryEntryResponse
 {
+    public DownloadActivity? DownloadActivity { get; set; }
     public IReadOnlyList<string> SearchTitles { get; init; } = [];
 
     public string InstanceName { get; init; } = string.Empty;

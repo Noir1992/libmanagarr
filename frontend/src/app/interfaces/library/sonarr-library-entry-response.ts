@@ -1,7 +1,9 @@
 import { LibraryStatus } from './library-status';
+import { DownloadActivity } from './download-activity';
 import { SonarrSeasonResponse } from './sonarr-season-response';
 
 export interface SonarrLibraryEntryResponse {
+  downloadActivity?: DownloadActivity | null;
   searchTitles?: string[];
   instanceName: string;
   seriesId: number;

@@ -47,5 +47,6 @@ export async function assertTitles(page: Page, titles: string[]) {
   await expect(page.getByRole('heading', { level: 1 })).toContainText(`(${titles.length})`);
 }
 export async function arrRequest(request: APIRequestContext, service: 'sonarr' | 'radarr', path: string, method: 'get' | 'delete' = 'get') {
-  return request[method](`http://${service}:${service === 'sonarr' ? 8989 : 7878}/api/v3${path}`, { headers: { 'X-Api-Key': apiKey } });
+  const base = process.env[`E2E_${service.toUpperCase()}_URL`] ?? `http://${service}:${service === 'sonarr' ? 8989 : 7878}`;
+  return request[method](`${base}/api/v3${path}`, { headers: { 'X-Api-Key': apiKey } });
 }

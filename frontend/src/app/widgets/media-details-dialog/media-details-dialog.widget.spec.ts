@@ -270,7 +270,12 @@ describe('Media detail dialogs', () => {
     titleLink.dispatchEvent(linkClick);
     expect(open).not.toHaveBeenCalled();
     (card.nativeElement as HTMLElement).querySelector<HTMLElement>('.media-card')!.click();
-    expect(open).toHaveBeenCalledExactlyOnceWith(MediaDetailsDialogWidget, expect.objectContaining({ data: movie }));
+    expect(open).toHaveBeenCalledExactlyOnceWith(
+      MediaDetailsDialogWidget,
+      expect.objectContaining({
+        data: expect.objectContaining({ ...movie, liveData: expect.any(Function) }),
+      }),
+    );
     open.mockClear();
     const series = TestBed.createComponent(SonarrSeriesDialogWidget);
     series.detectChanges();

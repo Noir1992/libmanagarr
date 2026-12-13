@@ -9,6 +9,7 @@ import { AppSettingsService } from '../../services/app-settings.service';
 import { RadarrApiService } from '../../services/radarr-api.service';
 import { SonarrApiService } from '../../services/sonarr-api.service';
 import { LibraryPage } from './library.page';
+import { SymlinkLiveService } from '../../services/symlink-live.service';
 
 describe('LibraryPage exclusion requests', () => {
   let page: LibraryPage;
@@ -32,6 +33,7 @@ describe('LibraryPage exclusion requests', () => {
     radarr.fetchLibrary.mockReturnValue(of({ syncedAt: null, instances: [] }));
     TestBed.configureTestingModule({
       providers: [
+        { provide: SymlinkLiveService, useValue: { subscribeArea: () => () => undefined } },
         { provide: MediaTitlesService, useValue: { revision: signal('en:0') } },
         {
           provide: AppSettingsService,

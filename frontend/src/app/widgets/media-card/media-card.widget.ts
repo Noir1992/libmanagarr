@@ -4,10 +4,11 @@ import { MediaGridItem } from '../../interfaces/general/media-grid-item';
 import { hashColor } from '../../utils/base-utils';
 import { MediaDetailsDialogWidget } from '../media-details-dialog/media-details-dialog.widget';
 import { SonarrSeriesDialogWidget } from '../sonarr-series-dialog/sonarr-series-dialog.widget';
+import { DownloadActivityWidget } from '../download-activity/download-activity.widget';
 
 @Component({
   selector: 'app-media-card',
-  imports: [],
+  imports: [DownloadActivityWidget],
   templateUrl: './media-card.widget.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './media-card.widget.scss',
@@ -37,10 +38,16 @@ export class MediaCardWidget {
   }
 
   protected onCardClick(): void {
+    const item = this.item();
+    const current = () => (this.item().id === item.id && this.item().url === item.url ? this.item() : item);
     if (this.clickable() && this.item().seriesData) {
-      this.dialog.open(SonarrSeriesDialogWidget, { data: this.item(), width: '700px', maxWidth: '95vw' });
+      this.dialog.open(SonarrSeriesDialogWidget, { data: { ...item, liveData: current }, width: '700px', maxWidth: '95vw' });
     } else if (this.clickable() && this.item().movieData) {
-      this.dialog.open(MediaDetailsDialogWidget, { data: this.item().movieData, width: '700px', maxWidth: '95vw' });
+      this.dialog.open(MediaDetailsDialogWidget, {
+        data: { ...item.movieData, liveData: () => current().movieData },
+        width: '700px',
+        maxWidth: '95vw',
+      });
     }
   }
 

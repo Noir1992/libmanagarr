@@ -1,5 +1,7 @@
 :root {
   --theme-color-scheme: light;
+  --theme-download-active: #155e9b;
+  --theme-download-intervention: #9a5700;
   --theme-body-bg: #eef3f7;
   --theme-page-bg: linear-gradient(180deg, #fbfcfd 0%, #f5f8fa 100%);
   --theme-panel-bg: rgb(255 255 255);
@@ -47,6 +49,8 @@
 
 html[data-theme='dark'] {
   --theme-color-scheme: dark;
+  --theme-download-active: #8bc4ff;
+  --theme-download-intervention: #ffcb75;
   --theme-body-bg: #12181f;
   --theme-page-bg: linear-gradient(180deg, #12181f 0%, #1b2530 100%);
   --theme-panel-bg: rgb(15 21 28);

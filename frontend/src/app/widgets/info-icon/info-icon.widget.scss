@@ -8,6 +8,7 @@ button.warning {
   position: relative;
   min-width: 200px;
   max-width: 280px;
+  overflow-wrap: anywhere;
   padding: var(--theme-default-gap-small) var(--theme-default-gap);
   background: var(--theme-panel-bg);
   border: 1px solid var(--theme-border-color);

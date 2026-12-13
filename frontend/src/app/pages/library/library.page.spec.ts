@@ -12,6 +12,7 @@ import { AppSettingsService } from '../../services/app-settings.service';
 import { RadarrApiService } from '../../services/radarr-api.service';
 import { SonarrApiService } from '../../services/sonarr-api.service';
 import { LibraryPage } from './library.page';
+import { SymlinkLiveService } from '../../services/symlink-live.service';
 
 describe('LibraryPage instance filters', () => {
   let page: LibraryPage;
@@ -95,6 +96,7 @@ describe('LibraryPage instance filters', () => {
     radarrInstances = signal([{ id: 'radarr-1', name: 'Radarr', baseUrl: 'http://radarr', apiKey: 'test' }]);
     TestBed.configureTestingModule({
       providers: [
+        { provide: SymlinkLiveService, useValue: { subscribeArea: () => () => undefined } },
         { provide: MediaTitlesService, useValue: { revision: signal('en:0') } },
         { provide: SonarrApiService, useValue: sonarr },
         { provide: RadarrApiService, useValue: radarr },

@@ -1,0 +1,32 @@
+{
+  "movie": {
+    "id": 1,
+    "title": "Spirited Away",
+    "year": 2001,
+    "releaseDate": "2002-07-19",
+    "folderPath": "/media/movies/Spirited Away (2001)",
+    "tmdbId": 129,
+    "imdbId": "tt0245429",
+    "overview": "A young girl, Chihiro, becomes trapped in a strange new world of spirits. When her parents undergo a mysterious transformation, she must call upon the courage she never knew she had to free her family.",
+    "genres": ["Animation", "Family", "Fantasy"],
+    "images": [
+      {
+        "coverType": "poster",
+        "url": "/MediaCover/1/poster.jpg?h=34360e49ad4b06ad0c13",
+        "remoteUrl": "https://image.tmdb.org/t/p/original/39wmItIWsg5sZMyRUHLkWBcuVCM.jpg"
+      },
+      {
+        "coverType": "fanart",
+        "url": "/MediaCover/1/fanart.jpg?h=63a49b8fc8f247d0684a",
+        "remoteUrl": "https://image.tmdb.org/t/p/original/m4TUa2ciEWSlk37rOsjiSIvZDXE.jpg"
+      }
+    ],
+    "tags": [],
+    "originalLanguage": { "id": 8, "name": "Japanese" }
+  },
+  "deletedFiles": false,
+  "movieFolderSize": 0,
+  "eventType": "MovieDelete",
+  "instanceName": "Radarr",
+  "applicationUrl": ""
+}

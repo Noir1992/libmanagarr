@@ -80,7 +80,18 @@ export class SonarrTableWidget {
   ): void {
     if (!isDetailRowActivation(event)) return;
     this.dialog.open(MediaDetailsDialogWidget, {
-      data: episodeDetailData(episode, season.number, series, this.table().instanceName),
+      data: {
+        ...episodeDetailData(episode, season.number, series, this.table().instanceName),
+        liveData: () => {
+          const current = this.table().series.find((row) => row.id === series.id);
+          const currentEpisode = current?.seasons
+            .find((row) => row.number === season.number)
+            ?.episodes.find((row) => row.number === episode.number);
+          return current && currentEpisode
+            ? episodeDetailData(currentEpisode, season.number, current, this.table().instanceName)
+            : undefined;
+        },
+      },
       width: '700px',
       maxWidth: '95vw',
     });

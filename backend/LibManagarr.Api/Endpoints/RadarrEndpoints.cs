@@ -12,8 +12,8 @@ public static class RadarrEndpoints
         RouteGroupBuilder group = endpoints.MapGroup("/api/radarr/instances");
         group.RequireAuthorization();
 
-        group.MapGet("/{instanceId}/library", GetLibraryAsync);
-        group.MapPost("/library", PostLibraryAsync);
+        group.MapGet("/{instanceId}/library", GetLibraryAsync).AddEndpointFilter(new ArrDownloadStatusFilter(ArrApplicationKind.Radarr));
+        group.MapPost("/library", PostLibraryAsync).AddEndpointFilter(new ArrDownloadStatusFilter(ArrApplicationKind.Radarr));
         group.MapPost("/library/filter-values", PostFilterValuesAsync);
         group.MapGet("/{instanceId}/poster/{movieId:int}", GetPosterAsync);
 

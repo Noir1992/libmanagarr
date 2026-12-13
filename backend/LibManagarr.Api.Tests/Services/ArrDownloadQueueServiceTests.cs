@@ -1,0 +1,242 @@
+using System.Net;
+using System.Text.Json;
+using LibManagarr.Api.Clients;
+using LibManagarr.Api.Models;
+using LibManagarr.Api.Services;
+using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace LibManagarr.Api.Tests.Services;
+
+public sealed class ArrDownloadQueueServiceTests : IDisposable
+{
+    private readonly TestStorageEnvironment environment = new();
+    private readonly FakeTimeProvider clock = new(DateTimeOffset.Parse("2026-12-11T12:00:00Z"));
+    private readonly SettingsStub settings = new();
+    private readonly SymlinkChangeHub changes = new();
+
+    [Theory]
+    [InlineData(ArrApplicationKind.Sonarr)]
+    [InlineData(ArrApplicationKind.Radarr)]
+    public async Task PollsInstancesToDiscoverPendingReleasesAndSettlesDisappearedDownloads(ArrApplicationKind kind)
+    {
+        var downloads = Downloads();
+        int calls = 0;
+        bool queued = true;
+        using HttpClient http = new(new Handler(_ =>
+        {
+            calls++;
+            return Json(queued ? """{"totalRecords":1,"records":[{"downloadId":"job"}]}""" : """{"totalRecords":0,"records":[]}""");
+        }));
+        ArrDownloadQueueService service = new(settings, downloads, new(http), NullLogger<ArrDownloadQueueService>.Instance);
+        await service.CheckAsync(default);
+        Assert.Equal(2, calls);
+        await Send(downloads, kind, "Grab", "job");
+        await service.CheckAsync(default);
+        Assert.Equal(4, calls);
+        clock.Advance(TimeSpan.FromMinutes(2));
+        queued = false;
+        await service.CheckAsync(default);
+        Assert.Equal("loading", (await downloads.GetAsync(kind, "instance", settings.Value, default))[1].State);
+        clock.Advance(TimeSpan.FromSeconds(30));
+        await service.CheckAsync(default);
+        Assert.Empty(await downloads.GetAsync(kind, "instance", settings.Value, default));
+        Assert.Empty(await downloads.GetActiveKeysAsync(kind, "instance", default));
+        await service.CheckAsync(default);
+        Assert.Equal(10, calls);
+        // Queue polling continues after imports to discover new delayed releases.
+        await Send(downloads, kind, "Grab", "new");
+        await service.CheckAsync(default);
+        Assert.Equal(12, calls);
+        await Send(downloads, kind, "Download", "new");
+        await service.CheckAsync(default);
+        Assert.Equal(14, calls);
+    }
+
+    [Fact]
+    public async Task HttpAndPayloadFailuresRetainActivityAndDoNotPreventCheckingAnotherInstance()
+    {
+        var downloads = Downloads();
+        await Send(downloads, ArrApplicationKind.Sonarr, "Grab", "job");
+        await Send(downloads, ArrApplicationKind.Radarr, "Grab", "job");
+        int radarrCalls = 0;
+        bool malformed = false;
+        using HttpClient http = new(new Handler(request =>
+        {
+            if (request.RequestUri!.Host == "sonarr.invalid")
+                return malformed ? Json("{}") : new(HttpStatusCode.ServiceUnavailable);
+            radarrCalls++;
+            return Json("""{"totalRecords":1,"records":[{"downloadId":"job"}]}""");
+        }));
+        ArrDownloadQueueService service = new(settings, downloads, new(http), NullLogger<ArrDownloadQueueService>.Instance);
+        clock.Advance(TimeSpan.FromMinutes(2));
+        await service.CheckAsync(default);
+        malformed = true;
+        clock.Advance(TimeSpan.FromMinutes(1));
+        await service.CheckAsync(default);
+        Assert.Equal(2, radarrCalls);
+        Assert.Equal("loading", (await downloads.GetAsync(ArrApplicationKind.Sonarr, "instance", settings.Value, default))[1].State);
+        Assert.Equal("loading", (await downloads.GetAsync(ArrApplicationKind.Radarr, "instance", settings.Value, default))[1].State);
+    }
+
+    [Theory]
+    [InlineData(ArrApplicationKind.Sonarr)]
+    [InlineData(ArrApplicationKind.Radarr)]
+    public async Task QueueStatusTracksWaitingAndActiveTransfersWithoutOverwritingManualInterventionOrImports(ArrApplicationKind kind)
+    {
+        var downloads = Downloads();
+        string status = "queued";
+        using HttpClient http = new(new Handler(_ => Json(JsonSerializer.Serialize(new
+        { totalRecords = 1, records = new[] { new { downloadId = "JOB", status, trackedDownloadState = "downloading" } } }))));
+        ArrDownloadQueueService service = new(settings, downloads, new(http), NullLogger<ArrDownloadQueueService>.Instance);
+        await Send(downloads, kind, "Grab", "job");
+        using var subscription = changes.Subscribe();
+        Assert.True(subscription.Reader.TryRead(out _));
+        foreach (var (queueStatus, expected) in new[]
+        {
+            ("queued", "queued"), ("downloading", "loading"), ("paused", "queued"),
+            ("delay", "queued"), ("downloading", "loading"), ("unknown", "loading")
+        })
+        {
+            status = queueStatus;
+            clock.Advance(TimeSpan.FromSeconds(30));
+            await service.CheckAsync(default);
+            Assert.Equal(expected, (await downloads.GetAsync(kind, "instance", settings.Value, default))[1].State);
+            if (queueStatus == "queued") Assert.True(subscription.Reader.TryRead(out _));
+        }
+        await Send(downloads, kind, "ManualInteractionRequired", "job");
+        status = "queued";
+        await service.CheckAsync(default);
+        Assert.Equal("manualIntervention", (await downloads.GetAsync(kind, "instance", settings.Value, default))[1].State);
+        await Send(downloads, kind, "Download", "job");
+        await service.CheckAsync(default);
+        Assert.Equal("completed", (await downloads.GetAsync(kind, "instance", settings.Value, default))[1].State);
+    }
+
+    [Theory]
+    [InlineData(ArrApplicationKind.Sonarr)]
+    [InlineData(ArrApplicationKind.Radarr)]
+    public async Task DiscoversDelayedReleasesBeforeGrabPublishesDetailChangesAndRemovesOnlyOnSuccessfulSnapshot(ArrApplicationKind kind)
+    {
+        var downloads = Downloads();
+        if (kind == ArrApplicationKind.Sonarr) settings.Value.RadarrInstances.Clear();
+        else settings.Value.SonarrInstances.Clear();
+        string reason = "Delay profile";
+        bool present = true;
+        bool fail = false;
+        using HttpClient http = new(new Handler(_ => fail ? new(HttpStatusCode.ServiceUnavailable) : Json(present
+            ? JsonSerializer.Serialize(new { totalRecords = 1, records = new[] { new
+              { id = 42, downloadId = (string?)null, seriesId = 1, movieId = 1, episodeId = 10,
+                status = "delay", estimatedCompletionTime = "2026-12-12T20:30:00Z", errorMessage = reason } } })
+            : """{"totalRecords":0,"records":[]}""")));
+        ArrDownloadQueueService service = new(settings, downloads, new(http), NullLogger<ArrDownloadQueueService>.Instance);
+        using var subscription = changes.Subscribe();
+        Assert.True(subscription.Reader.TryRead(out _));
+        await service.CheckAsync(default);
+        Assert.True(subscription.Reader.TryRead(out _));
+        var activity = (await downloads.GetAsync(kind, "instance", settings.Value, default))[1];
+        Assert.Equal("queued", activity.State);
+        Assert.False(activity.Correlated);
+        Assert.Equal("delay", activity.Queue!.Status);
+        Assert.Equal(DateTimeOffset.Parse("2026-12-12T20:30:00Z"), activity.Queue.DelayedUntil);
+        Assert.Equal([reason], activity.Queue.Messages ?? []);
+        if (kind == ArrApplicationKind.Sonarr)
+            Assert.Equal("delay", (await downloads.GetEpisodesAsync("instance", settings.Value, default))[(1, 10)].Queue!.Status);
+        await service.CheckAsync(default);
+        Assert.False(subscription.Reader.TryRead(out _));
+        reason = "Waiting for preferred protocol";
+        await service.CheckAsync(default);
+        Assert.True(subscription.Reader.TryRead(out _));
+        Assert.Equal([reason], (await downloads.GetAsync(kind, "instance", settings.Value, default))[1].Queue!.Messages ?? []);
+        present = false;
+        fail = true;
+        await service.CheckAsync(default);
+        Assert.Equal("queued", (await downloads.GetAsync(kind, "instance", settings.Value, default))[1].State);
+        fail = false;
+        await service.CheckAsync(default);
+        Assert.Empty(await downloads.GetAsync(kind, "instance", settings.Value, default));
+    }
+
+    [Theory]
+    [InlineData(ArrApplicationKind.Sonarr)]
+    [InlineData(ArrApplicationKind.Radarr)]
+    public async Task CompletedTransferTracksBlockedWaitingAndRunningImportsUntilAnImportWebhookArrives(ArrApplicationKind kind)
+    {
+        var downloads = Downloads();
+        string status = "downloading";
+        string trackedState = "downloading";
+        string trackedStatus = "ok";
+        const string reason = "Not a Custom Format upgrade for existing episode file(s). New: (31000) do not improve on Existing: (31001)";
+        using HttpClient http = new(new Handler(_ => Json(JsonSerializer.Serialize(new
+        {
+            totalRecords = 1, records = new[] { new
+            {
+                downloadId = "JOB", status, trackedDownloadState = trackedState, trackedDownloadStatus = trackedStatus,
+                statusMessages = new[] { new { title = "Beyond.the.Boundary.S01E11", messages = new[] { reason } } }
+            } }
+        }))));
+        ArrDownloadQueueService service = new(settings, downloads, new(http), NullLogger<ArrDownloadQueueService>.Instance);
+        await Send(downloads, kind, "Grab", "job");
+        await service.CheckAsync(default);
+        Assert.Equal("loading", (await downloads.GetAsync(kind, "instance", settings.Value, default))[1].State);
+        status = "completed";
+        foreach (var (state, warning, expected) in new[]
+        {
+            ("importPending", "warning", "importBlocked"),
+            ("importBlocked", "ok", "importBlocked"),
+            ("importPending", "error", "importBlocked"),
+            ("importPending", "ok", "importPending"),
+            ("importing", "ok", "importing"),
+            ("downloading", "ok", "importPending")
+        })
+        {
+            trackedState = state;
+            trackedStatus = warning;
+            clock.Advance(TimeSpan.FromSeconds(30));
+            await service.CheckAsync(default);
+            var activity = (await downloads.GetAsync(kind, "instance", settings.Value, default))[1];
+            Assert.Equal(expected, activity.State);
+            Assert.Contains(reason, activity.Queue!.Messages ?? []);
+            Assert.Single(await downloads.GetActiveKeysAsync(kind, "instance", default));
+            if (kind == ArrApplicationKind.Sonarr)
+                Assert.Equal(expected, (await downloads.GetEpisodesAsync("instance", settings.Value, default))[(1, 10)].State);
+        }
+        clock.Advance(TimeSpan.FromHours(25));
+        Assert.Equal("stale", (await downloads.GetAsync(kind, "instance", settings.Value, default))[1].State);
+        await service.CheckAsync(default);
+        Assert.Equal("importPending", (await downloads.GetAsync(kind, "instance", settings.Value, default))[1].State);
+        await Send(downloads, kind, "Download", "job");
+        await service.CheckAsync(default);
+        Assert.Empty(await downloads.GetActiveKeysAsync(kind, "instance", default));
+        var complete = (await downloads.GetAsync(kind, "instance", settings.Value, default))[1];
+        Assert.Equal("completed", complete.State);
+        Assert.Null(complete.Queue);
+    }
+
+    private ArrDownloadService Downloads()
+    {
+        settings.Value.SonarrInstances = [new() { Id = "instance", BaseUrl = "http://sonarr.invalid" }];
+        settings.Value.RadarrInstances = [new() { Id = "instance", BaseUrl = "http://radarr.invalid" }];
+        settings.Value.RadarrSnapshots = [new() { InstanceId = "instance", Movies = [new() { MovieId = 1 }] }];
+        settings.Value.SonarrSnapshots = [new() { InstanceId = "instance", Series = [new() { SeriesId = 1,
+            Seasons = [new() { Episodes = [new() { EpisodeId = 10 }] }] }] }];
+        return new(new SqliteDownloadStore(new(environment, null), new(clock)), settings, changes, clock);
+    }
+
+    private static Task Send(ArrDownloadService downloads, ArrApplicationKind kind, string type, string job) =>
+        downloads.ObserveAsync(kind, "instance", JsonSerializer.SerializeToElement(new
+        { eventType = type, movie = new { id = 1 }, series = new { id = 1 }, episodes = new[] { new { id = 10 } }, downloadId = job }), default);
+
+    private static HttpResponseMessage Json(string body) => new(HttpStatusCode.OK) { Content = new StringContent(body) };
+    private sealed class Handler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => Task.FromResult(respond(request));
+    }
+    private sealed class SettingsStub : ISettingsService
+    {
+        public AppSettings Value { get; set; } = new();
+        public Task<AppSettings> GetAsync(CancellationToken cancellationToken) => Task.FromResult(Value);
+        public Task<AppSettings> SaveAsync(AppSettings value, CancellationToken cancellationToken) { Value = value; return Task.FromResult(value); }
+    }
+    public void Dispose() { SqliteConnection.ClearAllPools(); environment.Dispose(); }
+}

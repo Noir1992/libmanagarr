@@ -1,0 +1,53 @@
+:host {
+  display: inline-flex;
+  vertical-align: middle;
+}
+
+.download-activity {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  vertical-align: middle;
+  font-size: inherit;
+  color: var(--theme-muted);
+
+  &[data-state='loading'] {
+    color: var(--theme-download-active);
+  }
+
+  &[data-state='importBlocked'],
+  &[data-state='manualIntervention'] {
+    color: var(--theme-download-intervention);
+  }
+}
+
+.icon-only {
+  margin-inline-start: 0.35rem;
+  justify-content: center;
+  width: 1.1rem;
+  height: 1.1rem;
+  font-size: 1.1rem;
+  line-height: 1;
+}
+
+.loading-spinner {
+  display: block;
+  width: 100%;
+  height: 100%;
+  flex-shrink: 0;
+  transform-origin: center;
+}
+
+.spinning {
+  animation: download-spin 1.2s linear infinite;
+}
+@keyframes download-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spinning {
+    animation: none;
+  }
+}

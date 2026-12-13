@@ -1,0 +1,105 @@
+{
+  "series": {
+    "id": 2,
+    "title": "Death Note",
+    "titleSlug": "death-note",
+    "path": "/media/serien/Death Note",
+    "tvdbId": 79481,
+    "tvMazeId": 40,
+    "tmdbId": 13916,
+    "imdbId": "tt0877057",
+    "type": "standard",
+    "year": 2006,
+    "genres": ["Anime", "Crime", "Fantasy", "Horror", "Suspense", "Thriller"],
+    "images": [
+      {
+        "coverType": "banner",
+        "url": "/MediaCover/2/banner.jpg?lastWrite=639295651030000000",
+        "remoteUrl": "https://artworks.thetvdb.com/banners/graphical/79481-g7.jpg"
+      },
+      {
+        "coverType": "poster",
+        "url": "/MediaCover/2/poster.jpg?lastWrite=639295651030000000",
+        "remoteUrl": "https://artworks.thetvdb.com/banners/posters/79481-11.jpg"
+      },
+      {
+        "coverType": "fanart",
+        "url": "/MediaCover/2/fanart.jpg?lastWrite=639295651040000000",
+        "remoteUrl": "https://artworks.thetvdb.com/banners/fanart/original/79481-17.jpg"
+      },
+      {
+        "coverType": "clearlogo",
+        "url": "/MediaCover/2/clearlogo.png?lastWrite=639295651040000000",
+        "remoteUrl": "https://artworks.thetvdb.com/banners/v4/series/79481/clearlogo/611b70de30ea1.png"
+      }
+    ],
+    "tags": [],
+    "originalLanguage": { "id": 8, "name": "Japanese" }
+  },
+  "episodes": [
+    {
+      "id": 22,
+      "episodeNumber": 1,
+      "seasonNumber": 1,
+      "title": "Rebirth",
+      "overview": "Light Yagami is a high school genius bored with life in general. Ryuk, a shinigami, is also bored, so he decides to drop his Death Note (a notebook shinigami use to kill humans) on Earth. Light finds this mysterious book and decides to rid the world of all wicked people and rule a utopia as a god.",
+      "airDate": "2006-10-04",
+      "airDateUtc": "2006-10-03T16:00:00Z",
+      "seriesId": 2,
+      "tvdbId": 311257
+    }
+  ],
+  "episodeFile": {
+    "id": 4,
+    "relativePath": "Season 1/Death.Note.S01E01.1080p.WEB-DL.x264-PROBE.mkv",
+    "path": "/media/serien/Death Note/Season 1/Death.Note.S01E01.1080p.WEB-DL.x264-PROBE.mkv",
+    "quality": "WEBDL-1080p",
+    "qualityVersion": 1,
+    "releaseGroup": "PROBE",
+    "size": 195672,
+    "dateAdded": "2026-12-11T11:14:54.2242123Z",
+    "languages": [{ "id": 8, "name": "Japanese" }],
+    "mediaInfo": {
+      "audioChannels": 2,
+      "audioCodec": "AAC",
+      "audioLanguages": ["jpn"],
+      "height": 1080,
+      "width": 1920,
+      "subtitles": [],
+      "videoCodec": "x264",
+      "videoDynamicRange": "",
+      "videoDynamicRangeType": ""
+    },
+    "sourcePath": "/media/probe/sonarr/import-2/Death.Note.S01E01.1080p.WEB-DL.x264-PROBE.mkv"
+  },
+  "isUpgrade": true,
+  "deletedFiles": [
+    {
+      "id": 3,
+      "relativePath": "Season 1/Death.Note.S01E01.1080p.WEB-DL.x264-PROBE.mkv",
+      "path": "/media/serien/Death Note/Season 1/Death.Note.S01E01.1080p.WEB-DL.x264-PROBE.mkv",
+      "quality": "WEBDL-1080p",
+      "qualityVersion": 1,
+      "releaseGroup": "PROBE",
+      "size": 195672,
+      "dateAdded": "2026-12-11T11:14:51.7206927Z",
+      "languages": [{ "id": 8, "name": "Japanese" }],
+      "mediaInfo": {
+        "audioChannels": 2,
+        "audioCodec": "AAC",
+        "audioLanguages": ["jpn"],
+        "height": 1080,
+        "width": 1920,
+        "subtitles": [],
+        "videoCodec": "x264",
+        "videoDynamicRange": "",
+        "videoDynamicRangeType": ""
+      }
+    }
+  ],
+  "customFormatInfo": { "customFormats": [], "customFormatScore": 0 },
+  "release": { "releaseType": "unknown" },
+  "eventType": "Download",
+  "instanceName": "Sonarr",
+  "applicationUrl": ""
+}

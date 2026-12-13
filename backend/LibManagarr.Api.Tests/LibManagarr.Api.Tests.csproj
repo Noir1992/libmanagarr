@@ -23,6 +23,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <None Include="../../tests/e2e/fixtures/arr-webhooks/*.json" Link="arr-webhooks/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../test-data/title-sorting-cases.json" Link="test-data/title-sorting-cases.json" CopyToOutputDirectory="PreserveNewest" />
     <Using Include="Xunit" />
   </ItemGroup>

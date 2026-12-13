@@ -5,6 +5,9 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { AppI18nService } from '../../../services/app-i18n.service';
 import { AppSettingsService } from '../../../services/app-settings.service';
 import { SettingsArrInstancesTabWidget } from './settings-arr-instances-tab.widget';
+import { ArrWebhookApiService } from '../../../services/arr-webhook-api.service';
+import { MatDialog } from '@angular/material/dialog';
+import { of } from 'rxjs';
 
 describe('SettingsInstancesTabWidget', () => {
   let fixture: ComponentFixture<SettingsArrInstancesTabWidget>;
@@ -109,6 +112,13 @@ describe('SettingsInstancesTabWidget', () => {
     await TestBed.configureTestingModule({
       imports: [SettingsArrInstancesTabWidget],
       providers: [
+        {
+          provide: ArrWebhookApiService,
+          useValue: {
+            get: vi.fn().mockResolvedValue({ configured: false, reachable: true, hasStoredIdentity: false, agentId: null }),
+            remove: vi.fn().mockResolvedValue(undefined),
+          },
+        },
         { provide: AppI18nService, useValue: i18nStub },
         { provide: AppSettingsService, useValue: settingsServiceStub },
       ],
@@ -177,6 +187,70 @@ describe('SettingsInstancesTabWidget', () => {
 
     expect(settingsServiceStub.deleteSonarrInstance).not.toHaveBeenCalled();
     expect(fixture.componentInstance['sonarrInstancesForm']).toHaveLength(1);
+  });
+
+  it('cancelling removal with a stored hook keeps both the instance and its ARR agent', async () => {
+    const webhooks = TestBed.inject(ArrWebhookApiService);
+    vi.mocked(webhooks.get).mockResolvedValue({
+      configured: true,
+      reachable: true,
+      hasStoredIdentity: true,
+      agentId: 7,
+      agentName: 'LibManagarr',
+      callbackMatches: true,
+      ownershipConflict: false,
+      eventNames: [],
+      duplicates: 0,
+      callbackUrl: 'http://app/api/integrations/arr-events/sonarr-1',
+    });
+    vi.spyOn(TestBed.inject(MatDialog), 'open').mockReturnValue({ afterClosed: () => of(undefined) } as never);
+    await fixture.componentInstance['removeSonarrInstanceAsync'](0);
+    expect(settingsServiceStub.deleteSonarrInstance).not.toHaveBeenCalled();
+    expect(webhooks.remove).not.toHaveBeenCalled();
+    expect(fixture.componentInstance['sonarrInstancesForm']).toHaveLength(1);
+  });
+
+  it.each(['instanceOnly', 'removeAgent'])('honours the %s choice when deleting an instance', async (choice) => {
+    const webhooks = TestBed.inject(ArrWebhookApiService);
+    vi.mocked(webhooks.get).mockResolvedValue({
+      configured: true,
+      reachable: true,
+      hasStoredIdentity: true,
+      agentId: 7,
+      agentName: 'LibManagarr',
+      callbackMatches: true,
+      ownershipConflict: false,
+      eventNames: [],
+      duplicates: 0,
+      callbackUrl: 'http://app/api/integrations/arr-events/sonarr-1',
+    });
+    vi.spyOn(TestBed.inject(MatDialog), 'open').mockReturnValue({ afterClosed: () => of(choice) } as never);
+    await fixture.componentInstance['removeSonarrInstanceAsync'](0);
+    expect(settingsServiceStub.deleteSonarrInstance).toHaveBeenCalledExactlyOnceWith(0);
+    expect(webhooks.remove).toHaveBeenCalledTimes(choice === 'removeAgent' ? 1 : 0);
+  });
+
+  it('an unreachable ARR cannot prevent instance deletion after cleanup is requested', async () => {
+    const webhooks = TestBed.inject(ArrWebhookApiService);
+    vi.mocked(webhooks.get).mockResolvedValue({
+      configured: false,
+      reachable: false,
+      hasStoredIdentity: true,
+      agentId: 7,
+      agentName: null,
+      callbackMatches: false,
+      ownershipConflict: false,
+      eventNames: [],
+      duplicates: 0,
+      callbackUrl: 'http://app/api/integrations/arr-events/sonarr-1',
+    });
+    vi.mocked(webhooks.remove).mockRejectedValue(new Error('ARR unavailable'));
+    vi.spyOn(TestBed.inject(MatDialog), 'open').mockReturnValue({ afterClosed: () => of('removeAgent') } as never);
+    await fixture.componentInstance['removeSonarrInstanceAsync'](0);
+    expect(webhooks.remove).toHaveBeenCalledExactlyOnceWith('Sonarr', 'sonarr-1');
+    expect(settingsServiceStub.deleteSonarrInstance).toHaveBeenCalledExactlyOnceWith(0);
+    expect(snackBarOpenFromComponentSpy).toHaveBeenCalled();
+    expect(fixture.componentInstance['sonarrInstancesForm']).toHaveLength(0);
   });
 
   it('discards pending instance edits when navigation is confirmed', () => {

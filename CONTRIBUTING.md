@@ -41,7 +41,16 @@ dotnet test backend/LibManagarr.Backend.sln   # backend unit tests
 cd frontend && npm run test:ci                # frontend unit tests (Vitest, headless Chromium)
 ```
 
-End-to-end tests live in `tests/e2e`.
+End-to-end tests live in `tests/e2e`. For the local ARR webhook/download checks,
+run these commands from the repository root:
+
+```bash
+npm --prefix tests/e2e run test:arr:check   # check prerequisites without starting tests
+npm --prefix tests/e2e run test:arr         # extended ARR probe, then browser/restore tests
+```
+
+One-time setup, individual test commands and diagnostics are documented in the
+[E2E README](tests/e2e/README.md#local-arr-webhook-and-download-tests).
 
 ## Lint and formatting
 

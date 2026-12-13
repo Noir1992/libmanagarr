@@ -1,4 +1,9 @@
+import { WebhookTranslationKey } from './_i18n-webhooks';
+import { DownloadTranslationKey } from './_i18n-downloads';
+
 export type TranslationKey =
+  | WebhookTranslationKey
+  | DownloadTranslationKey
   | 'settings.backup.errorSizeLimit'
   | 'settings.backup.errorRequiredSpace'
   | 'settings.sizeUnits'

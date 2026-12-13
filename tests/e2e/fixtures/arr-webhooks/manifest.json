@@ -1,0 +1,40 @@
+{
+  "recordedAt": "2026-12-11T11:17:56.999Z",
+  "sourceReport": "lm-arr-probe-054150f5/report.json",
+  "applications": {
+    "sonarr": {
+      "version": "4.0.20.3014",
+      "image": "lscr.io/linuxserver/sonarr@sha256:386c962ee6e260e3a5656b25df2ed056bcc9b6410e197d075f9547fd14c23bca"
+    },
+    "radarr": {
+      "version": "6.4.4.10685",
+      "image": "lscr.io/linuxserver/radarr@sha256:ade5937813c6ae415b29db729386e53fea3ecf067a019849bafbe2d2a6ec02ba"
+    }
+  },
+  "mode": "Internal Docker network; real Blackhole and tracked qBittorrent ARR paths; downloader Web API simulated locally; synthetic baseline files only.",
+  "limitations": [
+    "Blackhole and untracked manual imports omit downloadId.",
+    "The qBittorrent protocol is simulated; no peers, external trackers or real torrent transfers are involved.",
+    "HTTP 500 retry observation is bounded to 35 seconds."
+  ],
+  "files": [
+    "sonarr-test.json",
+    "sonarr-grab.json",
+    "sonarr-download.json",
+    "sonarr-upgrade.json",
+    "sonarr-delete.json",
+    "sonarr-tracked-grab.json",
+    "sonarr-tracked-download.json",
+    "sonarr-manual-intervention.json",
+    "sonarr-import-complete.json",
+    "sonarr-season-import-complete.json",
+    "radarr-test.json",
+    "radarr-grab.json",
+    "radarr-download.json",
+    "radarr-upgrade.json",
+    "radarr-delete.json",
+    "radarr-tracked-grab.json",
+    "radarr-tracked-download.json",
+    "radarr-manual-intervention.json"
+  ]
+}

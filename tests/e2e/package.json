@@ -11,6 +11,10 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "node --test scripts/*.test.mjs",
+    "test:arr": "node scripts/local-arr.mjs",
+    "test:arr:check": "node scripts/local-arr.mjs --check",
+    "test:arr:probe": "node scripts/local-arr.mjs --probe",
+    "test:arr:browser": "node scripts/local-arr.mjs --browser",
     "typecheck": "tsc --noEmit"
   },
   "overrides": {
