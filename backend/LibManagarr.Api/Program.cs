@@ -57,6 +57,7 @@ static async Task<int> RunHostAsync(string[] args, ApplicationRestart restart)
     builder.Services.AddSingleton<SqliteDownloadStore>();
     builder.Services.AddScoped<ArrDownloadService>();
     builder.Services.AddSingleton<QueueSnapshotCache>();
+    builder.Services.AddSingleton<QueueUpdateSignals>();
     builder.Services.AddScoped<ArrDownloadQueueService>();
     builder.Services.AddHttpClient<ArrQueueClient>(client => client.Timeout = TimeSpan.FromSeconds(20));
     builder.Services.AddHostedService<ArrDownloadQueueBackgroundService>();

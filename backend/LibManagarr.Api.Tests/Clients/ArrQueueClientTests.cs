@@ -20,13 +20,14 @@ public sealed class ArrQueueClientTests
             Assert.Contains($"{unknown}=true", request.RequestUri.Query);
             Assert.Contains($"page={calls}&", request.RequestUri.Query);
             return Json(calls == 1
-                ? """{"totalRecords":3,"records":[{"downloadId":"job-a"},{"downloadId":null}]}"""
-                : """{"totalRecords":3,"records":[{"downloadId":"JOB-B"}]}""");
+                ? """{"totalRecords":3,"records":[{"id":1,"downloadId":"job-a"},{"id":2,"downloadId":null}]}"""
+                : """{"totalRecords":3,"records":[{"id":3,"downloadId":"JOB-B"}]}""");
         }));
         var snapshot = await new ArrQueueClient(http).GetQueueAsync(kind,
             new() { BaseUrl = "http://arr.invalid/arr/", ApiKey = "test-key" }, default);
         var ids = snapshot.Downloads;
         Assert.Equal(2, calls);
+        Assert.Equal(3, snapshot.Entries.Count);
         Assert.Equal(2, ids.Count);
         Assert.True(ids.ContainsKey("JOB-A"));
         Assert.True(ids.ContainsKey("job-b"));
@@ -35,15 +36,38 @@ public sealed class ArrQueueClientTests
     [Theory]
     [InlineData("{}")]
     [InlineData("{\"totalRecords\":1,\"records\":[]}")]
-    [InlineData("{\"totalRecords\":0,\"records\":[{\"downloadId\":\"a\"}]}")]
+    [InlineData("{\"totalRecords\":0,\"records\":[{\"id\":1,\"downloadId\":\"a\"}]}")]
     [InlineData("{\"totalRecords\":1,\"records\":[{}]}")]
-    [InlineData("{\"totalRecords\":1,\"records\":[{\"downloadId\":123}]}")]
+    [InlineData("{\"totalRecords\":1,\"records\":[{\"id\":1,\"downloadId\":123}]}")]
     [InlineData("{\"totalRecords\":-1,\"records\":[]}")]
     public async Task RejectsMalformedOrIncompleteSnapshots(string json)
     {
         using HttpClient http = new(new Handler(_ => Json(json)));
         await Assert.ThrowsAnyAsync<Exception>(() => new ArrQueueClient(http).GetQueueAsync(ArrApplicationKind.Radarr,
             new() { BaseUrl = "http://arr.invalid" }, default));
+    }
+
+    [Theory]
+    [InlineData("""{"downloadId":"job"}""")]
+    [InlineData("""{"id":1,"downloadId":"other"}""")]
+    public async Task RejectsMissingOrRepeatedQueueIdsOnLaterPages(string record)
+    {
+        int calls = 0;
+        using HttpClient http = new(new Handler(_ => Json(++calls == 1
+            ? """{"totalRecords":2,"records":[{"id":1,"downloadId":"job"}]}"""
+            : """{"totalRecords":2,"records":[""" + record + "]}")));
+        await Assert.ThrowsAsync<System.Text.Json.JsonException>(() => new ArrQueueClient(http)
+            .GetQueueAsync(ArrApplicationKind.Radarr, new() { BaseUrl = "http://arr.invalid" }, default));
+        Assert.Equal(2, calls);
+    }
+
+    [Fact]
+    public async Task PreservesTheSpellingOfAnUnknownStatus()
+    {
+        using HttpClient http = new(new Handler(_ => Json("""{"totalRecords":1,"records":[{"id":7,"status":"movingFiles"}]}""")));
+        var result = await new ArrQueueClient(http).GetQueueAsync(ArrApplicationKind.Sonarr,
+            new() { BaseUrl = "http://arr.invalid" }, default);
+        Assert.Equal("movingFiles", Assert.Single(result.Entries).Details.Status);
     }
 
     [Fact]
@@ -53,7 +77,7 @@ public sealed class ArrQueueClientTests
         {
             int calls = 0;
             using HttpClient http = new(new Handler(_ => ++calls == 1
-                ? Json("""{"totalRecords":2,"records":[{"downloadId":"a"}]}""")
+                ? Json("""{"totalRecords":2,"records":[{"id":4,"downloadId":"a"}]}""")
                 : failed ? new(HttpStatusCode.ServiceUnavailable) : Json("""{"totalRecords":1,"records":[]}""")));
             await Assert.ThrowsAnyAsync<Exception>(() => new ArrQueueClient(http).GetQueueAsync(ArrApplicationKind.Sonarr,
                 new() { BaseUrl = "http://arr.invalid" }, default));
@@ -66,11 +90,11 @@ public sealed class ArrQueueClientTests
     {
         using HttpClient http = new(new Handler(_ => Json("""
             {"totalRecords":5,"records":[
-                {"downloadId":"waiting","status":"queued","trackedDownloadState":"downloading"},
-                {"downloadId":"active","status":"downloading"},
-                {"downloadId":"ACTIVE","status":"queued"},
-                {"downloadId":"paused","status":"Paused"},
-                {"downloadId":"unknown"}]}
+                {"id":5,"downloadId":"waiting","status":"queued","trackedDownloadState":"downloading"},
+                {"id":6,"downloadId":"active","status":"downloading"},
+                {"id":7,"downloadId":"ACTIVE","status":"queued"},
+                {"id":8,"downloadId":"paused","status":"Paused"},
+                {"id":9,"downloadId":"unknown"}]}
             """)));
         var queue = await new ArrQueueClient(http).GetQueueAsync(ArrApplicationKind.Sonarr,
             new() { BaseUrl = "http://arr.invalid" }, default);
@@ -91,8 +115,8 @@ public sealed class ArrQueueClientTests
                  "estimatedCompletionTime":"2026-12-12T20:30:00Z",
                  "statusMessages":[{"title":"Waiting for preferred release","messages":["Delay profile","Delay profile"]},
                                    {"title":"Minimum age","messages":[]},null],"errorMessage":"Delay profile"},
-                {"downloadId":"paused","status":"paused","estimatedCompletionTime":"2026-12-12T20:30:00Z"},
-                {"downloadId":"invalid-date","status":"delay","estimatedCompletionTime":"invalid"}]}
+                {"id":10,"downloadId":"paused","status":"paused","estimatedCompletionTime":"2026-12-12T20:30:00Z"},
+                {"id":11,"downloadId":"invalid-date","status":"delay","estimatedCompletionTime":"invalid"}]}
             """)));
         var snapshot = await new ArrQueueClient(http).GetQueueAsync(kind,
             new() { BaseUrl = "http://arr.invalid" }, default);
@@ -114,10 +138,10 @@ public sealed class ArrQueueClientTests
     {
         using HttpClient http = new(new Handler(_ => Json("""
             {"totalRecords":2,"records":[
-                {"downloadId":"job","status":"completed","trackedDownloadState":"importPending",
+                {"id":12,"downloadId":"job","status":"completed","trackedDownloadState":"importPending",
                  "trackedDownloadStatus":"warning","statusMessages":[{"title":"Beyond.the.Boundary.S01E11",
                   "messages":["Not a Custom Format upgrade for existing episode file(s). New: (31000) do not improve on Existing: (31001)"]}]},
-                {"downloadId":"JOB","status":"downloading","trackedDownloadState":"downloading","trackedDownloadStatus":"ok"}]}
+                {"id":13,"downloadId":"JOB","status":"downloading","trackedDownloadState":"downloading","trackedDownloadStatus":"ok"}]}
             """)));
         var snapshot = await new ArrQueueClient(http).GetQueueAsync(kind,
             new() { BaseUrl = "http://arr.invalid" }, default);

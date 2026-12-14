@@ -48,7 +48,7 @@ test('E21: central polling, webhook setup, live pending list and fallback after 
     await mutation(request, 'put', '/api/settings/seerr', { baseUrl: `http://runner:${port}`, apiKey: seerrKey });
     await login(page);
     await page.goto('/requests');
-    await expect(page.locator('.request-toggle-badge')).toHaveCount(0);
+    await expect(page.locator('.navigation-toggle-info')).toHaveCount(0);
     const users = await request.get('http://seerr:5055/api/v1/user?take=20', { headers });
     const requester = ((await users.json()).results as { id: number; email: string }[]).find(
       (user) => user.email === 'requester@example.test',
@@ -68,7 +68,7 @@ test('E21: central polling, webhook setup, live pending list and fallback after 
 
     // No browser refresh: only the central fallback can discover this external request.
     await create();
-    await expect(page.locator('.request-toggle-badge')).toHaveText('info', { timeout: 80_000 });
+    await expect(page.locator('.navigation-toggle-info')).toHaveText('info', { timeout: 80_000 });
     await expect(page.locator('a[href="/requests"] .navigation-count')).toHaveText('1');
     await expect(page.getByText('Inception', { exact: true })).toBeVisible();
     await instanceSettings(page);
@@ -93,13 +93,15 @@ test('E21: central polling, webhook setup, live pending list and fallback after 
     expect(countReads).toBe(configuredReads);
     const declined = await request.post(`http://seerr:5055/api/v1/request/${createdId}/decline`, { headers });
     expect(declined.ok()).toBeTruthy();
-    await expect(page.locator('.request-toggle-badge')).toHaveCount(0, { timeout: 30_000 });
+    await expect(page.locator('.navigation-toggle-info')).toHaveCount(0, { timeout: 30_000 });
+    // The mark on the menu icon stands for the queue too, so the requests claim is read where it is on its own.
+    await expect(page.locator('a[href="/requests"] .navigation-count')).toHaveCount(0);
     await expect(page.getByText('Inception', { exact: true })).toBeHidden();
     expect((await request.delete(`http://seerr:5055/api/v1/request/${createdId}`, { headers })).ok()).toBeTruthy();
     createdIds.delete(createdId!);
     createdId = undefined;
     await create();
-    await expect(page.locator('.request-toggle-badge')).toHaveText('info', { timeout: 30_000 });
+    await expect(page.locator('.navigation-toggle-info')).toHaveText('info', { timeout: 30_000 });
     await expect(page.locator('a[href="/requests"] .navigation-count')).toHaveText('1');
     await expect(page.getByText('Inception', { exact: true })).toBeVisible();
 
@@ -121,7 +123,8 @@ test('E21: central polling, webhook setup, live pending list and fallback after 
     await page.goto('/requests');
     await expect(page.getByText('Inception', { exact: true })).toBeVisible();
     expect((await request.post(`http://seerr:5055/api/v1/request/${createdId}/decline`, { headers })).ok()).toBeTruthy();
-    await expect(page.locator('.request-toggle-badge')).toHaveCount(0, { timeout: 80_000 });
+    await expect(page.locator('.navigation-toggle-info')).toHaveCount(0, { timeout: 80_000 });
+    await expect(page.locator('a[href="/requests"] .navigation-count')).toHaveCount(0);
     await expect(page.getByText('Inception', { exact: true })).toBeHidden();
   } finally {
     for (const id of createdIds) await request.delete(`http://seerr:5055/api/v1/request/${id}`, { headers });

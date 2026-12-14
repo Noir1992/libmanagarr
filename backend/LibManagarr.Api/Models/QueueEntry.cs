@@ -58,3 +58,11 @@ public sealed class QueueResponse
 
     public required IReadOnlyList<QueueInstanceStatus> Instances { get; init; }
 }
+
+public sealed class QueueCountResponse
+{
+    public required int Count { get; init; }
+
+    // An instance that was not read is missing from the count, which the navigation then marks as outdated.
+    public required bool Stale { get; init; }
+}

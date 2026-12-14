@@ -1,16 +1,19 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, OnDestroy, OnInit, signal, WritableSignal } from '@angular/core';
+import { MatSortModule, Sort } from '@angular/material/sort';
 import { MatTableModule } from '@angular/material/table';
-import { ArrApplicationKind } from '../../interfaces/general/arr-application-kind';
+import { Subscription } from 'rxjs';
 import { QueueEntry, QueueInstanceStatus, QueueState } from '../../interfaces/queue/queue-entry';
 import { AppI18nService } from '../../services/app-i18n.service';
 import { AppSettingsService } from '../../services/app-settings.service';
 import { FileSizeService } from '../../services/file-size.service';
 import { QueueApiService } from '../../services/queue-api.service';
+import { QueueRefreshService } from '../../services/queue-refresh.service';
 import { InfoIconWidget } from '../../widgets/info-icon/info-icon.widget';
 import { LoadingErrorSectionWidget } from '../../widgets/sections/loading-error-section/loading-error-section.widget';
 import { LoadingSectionWidget } from '../../widgets/sections/loading-section/loading-section.widget';
 import { NoArrInstancesConfiguredSectionWidget } from '../../widgets/sections/no-arr-instances-configured-section/no-arr-instances-configured-section.widget';
+import { queueComparator, readQueueSort, saveQueueSort } from './queue-sort';
 import {
   episodeCode,
   isDelayed,
@@ -24,16 +27,13 @@ import {
   queueTitle,
 } from './queue.utils';
 
-// The backend publishes a new state every 30 seconds; reading more often would only repeat the same answer.
-const POLL_INTERVAL_MS: number = 30_000;
-
 interface QueueRow {
   readonly key: string;
   readonly title: string;
   readonly instanceName: string | null;
   readonly year: string;
   readonly episode: string;
-  readonly languages: string;
+  readonly languages: readonly string[];
   readonly quality: string;
   readonly score: string;
   readonly formatNames: readonly string[];
@@ -44,11 +44,16 @@ interface QueueRow {
   readonly statusHint: string | null;
 }
 
+type QueueApplication = 'Radarr' | 'Sonarr';
+const SORT_KEYS = { Radarr: 'sort:queue:radarr', Sonarr: 'sort:queue:sonarr' };
+
 interface QueueTable {
-  readonly application: ArrApplicationKind;
+  readonly application: QueueApplication;
+  readonly sort: Sort;
   readonly heading: string;
   readonly columns: readonly string[];
   readonly notConfigured: boolean;
+  readonly empty: boolean;
   readonly loading: boolean;
   readonly errorText: string | null;
   readonly staleTexts: readonly string[];
@@ -59,6 +64,7 @@ interface QueueTable {
   selector: 'app-queue-page',
   imports: [
     NgTemplateOutlet,
+    MatSortModule,
     MatTableModule,
     InfoIconWidget,
     LoadingErrorSectionWidget,
@@ -74,9 +80,9 @@ export class QueuePage implements OnInit, OnDestroy {
   private readonly appSettingsService: AppSettingsService = inject(AppSettingsService);
   private readonly fileSize: FileSizeService = inject(FileSizeService);
   private readonly i18n: AppI18nService = inject(AppI18nService);
-  private pollTimer: ReturnType<typeof setInterval> | null = null;
-  private documentVisible: boolean = true;
-  private requestInFlight: boolean = false;
+  private readonly updates = inject(QueueRefreshService);
+  private subscription?: Subscription;
+  protected readonly trackRow = (_index: number, row: QueueRow): string => row.key;
 
   protected readonly instances: WritableSignal<readonly QueueInstanceStatus[]> = signal<readonly QueueInstanceStatus[]>([]);
   protected readonly received: WritableSignal<boolean> = signal<boolean>(false);
@@ -85,41 +91,43 @@ export class QueuePage implements OnInit, OnDestroy {
   protected readonly title = computed((): string => this.i18n.t('queue.title'));
   protected readonly description = computed((): string => this.i18n.t('queue.description'));
   protected readonly emptyText = computed((): string => this.i18n.t('queue.empty'));
+  protected readonly unavailable = computed((): string => this.i18n.t('common.na'));
   protected readonly scoreDetailsLabel = computed((): string => this.i18n.t('queue.score.details'));
   protected readonly statusDetailsLabel = computed((): string => this.i18n.t('queue.status.details'));
 
-  protected readonly tables = computed((): readonly QueueTable[] => [
-    this.buildTable('Radarr', this.i18n.t('queue.movies'), QUEUE_MOVIE_COLUMNS),
-    this.buildTable('Sonarr', this.i18n.t('queue.series'), QUEUE_SERIES_COLUMNS),
-  ]);
-
-  // Radarr above, Sonarr below: the same order the two tables were asked for.
-  protected readonly movieTable = computed((): QueueTable => this.tables()[0]);
-  protected readonly seriesTable = computed((): QueueTable => this.tables()[1]);
+  private readonly sorts = {
+    Radarr: signal(readQueueSort(SORT_KEYS.Radarr, QUEUE_MOVIE_COLUMNS)),
+    Sonarr: signal(readQueueSort(SORT_KEYS.Sonarr, QUEUE_SERIES_COLUMNS)),
+  };
+  protected readonly movieTable = computed(() => this.buildTable('Radarr', this.i18n.t('queue.movies'), QUEUE_MOVIE_COLUMNS));
+  protected readonly seriesTable = computed(() => this.buildTable('Sonarr', this.i18n.t('queue.series'), QUEUE_SERIES_COLUMNS));
 
   ngOnInit(): void {
-    this.load();
-    this.pollTimer = setInterval((): void => {
-      if (this.documentVisible) {
-        this.load();
-      }
-    }, POLL_INTERVAL_MS);
-    document.addEventListener('visibilitychange', this.onVisibilityChange);
+    this.subscription = this.updates.watch(
+      () => this.queueApi.fetchQueue(),
+      (response) => {
+        this.instances.set(response.instances);
+        this.loadError.set(null);
+        this.received.set(true);
+      },
+      () => this.loadError.set(this.i18n.t('common.error.loadData')),
+    );
   }
 
   ngOnDestroy(): void {
-    if (this.pollTimer !== null) {
-      clearInterval(this.pollTimer);
-    }
-
-    document.removeEventListener('visibilitychange', this.onVisibilityChange);
+    this.subscription?.unsubscribe();
   }
 
   protected columnLabel(column: string): string {
     return this.i18n.t(QUEUE_COLUMN_LABEL_KEYS[column]);
   }
 
-  private buildTable(application: ArrApplicationKind, heading: string, columns: readonly string[]): QueueTable {
+  protected sortChanged(application: QueueApplication, sort: Sort): void {
+    this.sorts[application].set(sort);
+    saveQueueSort(SORT_KEYS[application], sort);
+  }
+
+  private buildTable(application: QueueApplication, heading: string, columns: readonly string[]): QueueTable {
     const configured: readonly QueueInstanceStatus[] = this.instances().filter(
       (instance: QueueInstanceStatus): boolean => instance.application === application,
     );
@@ -129,16 +137,22 @@ export class QueuePage implements OnInit, OnDestroy {
     );
     // Nothing has landed yet, so the tables may not claim that no instance is configured.
     const pageLoading: boolean = !this.received() && this.loadError() === null;
-    const pending: boolean =
-      pageLoading ||
-      (configured.length > 0 && configured.every((instance: QueueInstanceStatus): boolean => !instance.loaded && instance.error === null));
+    const pending = configured.some((instance) => !instance.loaded && instance.error === null);
+    const sort = this.sorts[application]();
+    const compare = queueComparator(sort, this.appSettingsService.localeId());
+    const entries = configured.flatMap((instance) => instance.entries.map((entry) => ({ entry, instance })));
+    entries.sort((a, b) => compare(a.entry, b.entry));
 
     return {
       application,
+      sort,
       heading,
       columns,
       notConfigured: !pageLoading && configured.length === 0,
-      loading: pending,
+      loading: pageLoading || pending,
+      empty:
+        configured.length > 0 &&
+        configured.every((instance) => instance.loaded && !instance.stale && !instance.error && !instance.entries.length),
       errorText:
         failed.length === 0
           ? null
@@ -152,21 +166,19 @@ export class QueuePage implements OnInit, OnDestroy {
           const note: string = this.i18n.t('queue.stale', { time });
           return showInstanceName ? `${instance.name}: ${note}` : note;
         }),
-      rows: configured.flatMap((instance: QueueInstanceStatus): QueueRow[] =>
-        instance.entries.map((entry: QueueEntry): QueueRow => this.row(entry, instance, showInstanceName)),
-      ),
+      rows: entries.map(({ entry, instance }) => this.row(entry, instance, showInstanceName)),
     };
   }
 
   private row(entry: QueueEntry, instance: QueueInstanceStatus, showInstanceName: boolean): QueueRow {
-    const na: string = this.i18n.t('common.na');
+    const na = this.unavailable();
     return {
       key: `${instance.application}:${instance.instanceId}:${entry.queueId}`,
       title: queueTitle(entry) ?? na,
       instanceName: showInstanceName ? instance.name : null,
       year: entry.year === null ? na : String(entry.year),
       episode: episodeCode(entry) ?? na,
-      languages: entry.languages.length === 0 ? na : entry.languages.join(', '),
+      languages: entry.languages,
       quality: entry.quality ?? na,
       // A scored zero stays a zero on its own; only an unreported score reads as not available.
       score: entry.customFormatScore === null ? na : String(entry.customFormatScore),
@@ -202,32 +214,4 @@ export class QueuePage implements OnInit, OnDestroy {
 
     return lines.length === 0 ? null : lines.join('\n');
   }
-
-  private load(): void {
-    if (this.requestInFlight) {
-      return;
-    }
-
-    this.requestInFlight = true;
-    this.queueApi.fetchQueue().subscribe({
-      next: (response) => {
-        this.requestInFlight = false;
-        this.instances.set(response.instances);
-        this.loadError.set(null);
-        this.received.set(true);
-      },
-      error: () => {
-        this.requestInFlight = false;
-        this.loadError.set(this.i18n.t('common.error.loadData'));
-      },
-    });
-  }
-
-  private readonly onVisibilityChange = (): void => {
-    const wasHidden: boolean = !this.documentVisible;
-    this.documentVisible = document.visibilityState === 'visible';
-    if (this.documentVisible && wasHidden) {
-      this.load();
-    }
-  };
 }

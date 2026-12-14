@@ -15,26 +15,24 @@ export const QUEUE_STATE_LABEL_KEYS: Readonly<Record<QueueState, TranslationKey>
   unknown: 'downloadStatus.stale',
 };
 
-export type QueueStateTone = 'problem' | 'active' | 'neutral';
+export type QueueStateTone = 'problem' | 'active' | 'waiting' | 'neutral';
 
-// Same three colours the download activity widget uses: problems and transfers stand out, the rest stays muted.
 export const QUEUE_STATE_TONES: Readonly<Record<QueueState, QueueStateTone>> = {
   importProblem: 'problem',
   failed: 'problem',
-  warning: 'problem',
+  warning: 'waiting',
   downloading: 'active',
-  importing: 'neutral',
+  importing: 'active',
   importPending: 'neutral',
-  paused: 'neutral',
-  delayed: 'neutral',
+  paused: 'waiting',
+  delayed: 'waiting',
   queued: 'neutral',
   unknown: 'neutral',
 };
 
-// Both tables share these five; only the first two columns differ per application.
-export const QUEUE_SHARED_COLUMNS: readonly string[] = ['languages', 'quality', 'score', 'size', 'status'];
-export const QUEUE_MOVIE_COLUMNS: readonly string[] = ['movie', 'year', ...QUEUE_SHARED_COLUMNS];
-export const QUEUE_SERIES_COLUMNS: readonly string[] = ['series', 'episode', ...QUEUE_SHARED_COLUMNS];
+const QUEUE_SHARED_COLUMNS: readonly string[] = ['languages', 'quality', 'score', 'size'];
+export const QUEUE_MOVIE_COLUMNS: readonly string[] = ['status', 'movie', 'year', ...QUEUE_SHARED_COLUMNS];
+export const QUEUE_SERIES_COLUMNS: readonly string[] = ['status', 'series', 'episode', ...QUEUE_SHARED_COLUMNS];
 
 export const QUEUE_COLUMN_LABEL_KEYS: Readonly<Record<string, TranslationKey>> = {
   movie: 'queue.column.movie',

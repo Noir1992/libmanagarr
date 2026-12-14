@@ -5,12 +5,14 @@ import { provideRouter } from '@angular/router';
 import { Subject, throwError } from 'rxjs';
 import type { MockInstance } from 'vitest';
 import { formatAppDate } from '../../utils/format-app-date';
-import { QueueEntry, QueueInstanceStatus, QueueResponse } from '../../interfaces/queue/queue-entry';
+import { QueueEntry, QueueInstanceStatus, QueueResponse, QueueState } from '../../interfaces/queue/queue-entry';
 import { AppI18nService } from '../../services/app-i18n.service';
 import { AppSettingsService } from '../../services/app-settings.service';
 import { QueueApiService } from '../../services/queue-api.service';
+import { QueueRefreshService } from '../../services/queue-refresh.service';
 import { InfoIconWidget } from '../../widgets/info-icon/info-icon.widget';
 import { QueuePage } from './queue.page';
+import { queueComparator, readQueueSort } from './queue-sort';
 
 const translations: Record<string, string> = {
   'queue.title': 'Queue',
@@ -48,12 +50,12 @@ const translations: Record<string, string> = {
   'downloadStatus.delayEndUnknown': 'Delay end time unavailable.',
 };
 
-const MEDIA: number = 0;
-const FIRST: number = 1;
-const LANGUAGES: number = 2;
-const QUALITY: number = 3;
-const SCORE: number = 4;
-const SIZE: number = 5;
+const MEDIA: number = 1;
+const YEAR_OR_EPISODE: number = 2;
+const LANGUAGES: number = 3;
+const QUALITY: number = 4;
+const SCORE: number = 5;
+const SIZE: number = 6;
 
 function entry(overrides: Partial<QueueEntry> = {}): QueueEntry {
   return {
@@ -97,6 +99,21 @@ describe('QueuePage', () => {
   let api: { fetchQueue: MockInstance };
   let current: Subject<QueueResponse>;
   let visibility: string;
+
+  function sortBy(section: 'Radarr' | 'Sonarr', column: string): void {
+    const header = fixture.nativeElement.querySelector(`[data-application="${section}"] th.mat-column-${column}`);
+    header.click();
+    fixture.detectChanges();
+  }
+
+  function titles(section: 'Radarr' | 'Sonarr'): string[] {
+    return rows(section).map((row) => row.querySelector('.queue-media-title')!.textContent!.trim());
+  }
+
+  afterEach(() => {
+    localStorage.removeItem('sort:queue:radarr');
+    localStorage.removeItem('sort:queue:sonarr');
+  });
 
   function rows(section: 'Radarr' | 'Sonarr'): Element[] {
     return Array.from(
@@ -188,8 +205,8 @@ describe('QueuePage', () => {
         ),
       ].map((header: HTMLTableCellElement): string => (header.textContent ?? '').trim());
 
-    expect(headers('Radarr')).toEqual(['Movie', 'Year', 'Languages', 'Quality', 'Custom Format Score', 'Size', 'Status']);
-    expect(headers('Sonarr')).toEqual(['Series', 'Episode', 'Languages', 'Quality', 'Custom Format Score', 'Size', 'Status']);
+    expect(headers('Radarr')).toEqual(['Status', 'Movie', 'Year', 'Languages', 'Quality', 'Custom Format Score', 'Size']);
+    expect(headers('Sonarr')).toEqual(['Status', 'Series', 'Episode', 'Languages', 'Quality', 'Custom Format Score', 'Size']);
   });
 
   it('combines season and episode in one cell, specials of season zero included', async () => {
@@ -201,9 +218,9 @@ describe('QueuePage', () => {
       ]),
     ]);
 
-    expect(cellText('Sonarr', 0, FIRST)).toBe('2x07');
-    expect(cellText('Sonarr', 1, FIRST)).toBe('0x03');
-    expect(cellText('Sonarr', 2, FIRST)).toBe('N/A');
+    expect(cellText('Sonarr', 0, YEAR_OR_EPISODE)).toBe('0x03');
+    expect(cellText('Sonarr', 1, YEAR_OR_EPISODE)).toBe('2x07');
+    expect(cellText('Sonarr', 2, YEAR_OR_EPISODE)).toBe('N/A');
   });
 
   it('keeps every record of one download on its own row with its own status', async () => {
@@ -216,8 +233,63 @@ describe('QueuePage', () => {
     ]);
 
     expect(rows('Sonarr')).toHaveLength(3);
-    expect(statusLabel('Sonarr', 1)).toBe('Import problem');
+    expect(statusLabel('Sonarr', 0)).toBe('Import problem');
     expect(statusLabel('Sonarr', 2)).toBe('Paused');
+    expect(rows('Sonarr').map((row) => row.querySelector('td:first-child .queue-status')?.getAttribute('data-tone'))).toEqual([
+      'problem',
+      'active',
+      'waiting',
+    ]);
+  });
+
+  it('sorts across instances, independently cycles each header and clears the override on the third click', async () => {
+    const a = entry({ mediaTitle: 'A', customFormatScore: 0 });
+    const b = entry({ mediaTitle: 'B', customFormatScore: -10, state: 'failed' });
+    const c = entry({ mediaTitle: 'C', queueId: 2, customFormatScore: 9 });
+    await render([instance({ entries: [c, a] }), instance({ instanceId: 'other', entries: [b] }), sonarr([a, c])]);
+    expect(titles('Radarr')).toEqual(['B', 'A', 'C']);
+    sortBy('Radarr', 'movie');
+    expect(titles('Radarr')).toEqual(['A', 'B', 'C']);
+    sortBy('Radarr', 'movie');
+    expect(titles('Radarr')).toEqual(['C', 'B', 'A']);
+    sortBy('Sonarr', 'score');
+    sortBy('Sonarr', 'score');
+    expect(titles('Sonarr')).toEqual(['C', 'A']);
+    expect(localStorage.getItem('sort:queue:radarr')).toBe('movie:desc');
+    sortBy('Radarr', 'movie');
+    expect(titles('Radarr')).toEqual(['B', 'A', 'C']);
+    expect(localStorage.getItem('sort:queue:radarr')).toBeNull();
+    expect(localStorage.getItem('sort:queue:sonarr')).toBe('score:desc');
+    expect(titles('Sonarr')).toEqual(['C', 'A']);
+    expect(api.fetchQueue).toHaveBeenCalledTimes(1);
+  });
+
+  it('restores a saved order and applies it to new rows after a live update', async () => {
+    fixture.destroy();
+    localStorage.setItem('sort:queue:radarr', 'size:desc');
+    fixture = TestBed.createComponent(QueuePage);
+    const small = entry({ queueId: 1, mediaTitle: 'A', size: 900 * 1024 });
+    const large = entry({ queueId: 2, mediaTitle: 'B', size: 2 * 1024 * 1024 });
+    await render([instance({ entries: [small, large] })]);
+    expect(titles('Radarr')).toEqual(['B', 'A']);
+    expect(fixture.nativeElement.querySelector('th.mat-column-size').getAttribute('aria-sort')).toBe('descending');
+    const next = new Subject<QueueResponse>();
+    api.fetchQueue.mockReturnValue(next);
+    TestBed.inject(QueueRefreshService).receive(['queue']);
+    next.next({
+      fetchedAt: '2026-12-14T10:01:00Z',
+      instances: [instance({ entries: [small, large, entry({ queueId: 3, mediaTitle: 'C' })] })],
+    });
+    fixture.detectChanges();
+    expect(titles('Radarr')).toEqual(['C', 'B', 'A']);
+  });
+
+  it('renders each language as a separate badge and leaves the placeholder unstyled', async () => {
+    await render([instance({ entries: [entry({ languages: ['German', 'English'] }), entry({ queueId: 2, languages: [] })] })]);
+    const [first, second] = rows('Radarr');
+    expect([...first.querySelectorAll('.queue-language')].map((badge) => badge.textContent?.trim())).toEqual(['German', 'English']);
+    expect(second.querySelector('.queue-language')).toBeNull();
+    expect(cellText('Radarr', 1, LANGUAGES)).toBe('N/A');
   });
 
   it('shows the library placeholder for values the instance did not report', async () => {
@@ -228,7 +300,7 @@ describe('QueuePage', () => {
     ]);
 
     expect(cellText('Radarr', 0, MEDIA)).toBe('Sample.Release.2026');
-    for (const column of [FIRST, LANGUAGES, QUALITY, SCORE, SIZE]) {
+    for (const column of [YEAR_OR_EPISODE, LANGUAGES, QUALITY, SCORE, SIZE]) {
       expect(cellText('Radarr', 0, column)).toContain('N/A');
     }
   });
@@ -378,6 +450,48 @@ describe('QueuePage', () => {
     );
   });
 
+  it('does not claim the queue is empty while another instance is still loading', async () => {
+    await render([instance(), instance({ instanceId: 'other', loaded: false, fetchedAt: null })]);
+    expect(fixture.nativeElement.querySelector('app-loading-section')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('.queue-empty')).toBeNull();
+  });
+
+  it('does not claim the queue is empty when the only instance failed', async () => {
+    await render([instance({ loaded: false, fetchedAt: null, error: 'Timeout' })]);
+    expect(fixture.nativeElement.querySelector('app-loading-error-section')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('.queue-empty')).toBeNull();
+  });
+
+  it('defers the first read until an initially hidden page becomes visible', () => {
+    visibility = 'hidden';
+    fixture.detectChanges();
+    const updates = TestBed.inject(QueueRefreshService);
+    updates.receive(['queue']);
+    updates.receive(['queue']);
+    expect(api.fetchQueue).not.toHaveBeenCalled();
+    visibility = 'visible';
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(api.fetchQueue).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the focused score button when another instance with the same id changes position', async () => {
+    const first = instance({ entries: [entry({ customFormatNames: ['HD'] })] });
+    const other = instance({ instanceId: 'other', entries: [entry()] });
+    await render([first, other]);
+    const button = rows('Radarr')[0].querySelector<HTMLButtonElement>('.queue-score button')!;
+    button.focus();
+    button.click();
+    fixture.detectChanges();
+    expect(button.getAttribute('aria-expanded')).toBe('true');
+    const next = new Subject<QueueResponse>();
+    api.fetchQueue.mockReturnValue(next);
+    TestBed.inject(QueueRefreshService).receive(['queue']);
+    next.next({ fetchedAt: '2026-12-14T10:01:00Z', instances: [other, { ...first }] });
+    fixture.detectChanges();
+    expect(rows('Radarr')[1].querySelector('.queue-score button')).toBe(button);
+    expect(button.getAttribute('aria-expanded')).toBe('true');
+  });
+
   it('polls every 30 seconds and never lets two reads overlap', () => {
     vi.useFakeTimers();
     try {
@@ -414,5 +528,74 @@ describe('QueuePage', () => {
     expect(api.fetchQueue).toHaveBeenCalledTimes(2);
 
     fixture.destroy();
+  });
+});
+
+describe('Queue sorting', () => {
+  function sorted(entries: QueueEntry[], active: string, direction: 'asc' | 'desc' | '' = 'asc'): QueueEntry[] {
+    return entries.sort(queueComparator({ active, direction }, 'en'));
+  }
+
+  it('orders all states by priority and supports reversing the status column', () => {
+    const states: QueueState[] = [
+      'importProblem',
+      'failed',
+      'warning',
+      'importing',
+      'downloading',
+      'importPending',
+      'queued',
+      'delayed',
+      'paused',
+      'unknown',
+    ];
+    const entries = states.map((state) => entry({ state })).reverse();
+    expect(sorted(entries, '', '').map((item) => item.state)).toEqual(states);
+    expect(sorted(entries, 'status', 'desc').map((item) => item.state)).toEqual([...states].reverse());
+  });
+
+  it('puts the earliest delay first and unknown deadlines last', () => {
+    const delayed = (mediaTitle: string, delayedUntil: string | null) => entry({ mediaTitle, state: 'delayed', details: { delayedUntil } });
+    const entries = [delayed('A', null), delayed('B', '2026-12-14T09:00:00Z'), delayed('C', '2026-12-14T10:00:00+02:00')];
+    expect(sorted(entries, '', '').map((item) => item.mediaTitle)).toEqual(['C', 'B', 'A']);
+  });
+
+  it('uses the release title as fallback and year as a tiebreaker', () => {
+    const entries = [
+      entry({ mediaTitle: 'Film 10' }),
+      entry({ mediaTitle: 'Film 2', year: 2005 }),
+      entry({ mediaTitle: null, releaseTitle: 'Film 2', year: 1999 }),
+    ];
+    expect(sorted(entries, '', '').map((item) => item.year)).toEqual([1999, 2005, 2026]);
+    expect(sorted(entries, 'year', 'desc').map((item) => item.year)).toEqual([2026, 2005, 1999]);
+  });
+
+  it('compares season and episode numerically', () => {
+    const entries = [
+      [10, 2],
+      [2, 10],
+      [2, 9],
+      [0, 3],
+    ].map(([seasonNumber, episodeNumber]) => entry({ seasonNumber, episodeNumber }));
+    expect(sorted(entries, 'episode').map((item) => item.episodeNumber)).toEqual([3, 9, 10, 2]);
+  });
+
+  it('compares score numbers and leaves missing scores last in both directions', () => {
+    const entries = [null, 0, 2, -10, 12].map((customFormatScore) => entry({ customFormatScore }));
+    expect(sorted(entries, 'score').map((item) => item.customFormatScore)).toEqual([-10, 0, 2, 12, null]);
+    expect(sorted(entries, 'score', 'desc').map((item) => item.customFormatScore)).toEqual([12, 2, 0, -10, null]);
+  });
+
+  it('orders languages alphabetically and quality by resolution then source', () => {
+    const entries = [['German'], [], ['English', 'French']].map((languages) => entry({ languages }));
+    expect(sorted(entries, 'languages').map((item) => item.languages)).toEqual([['English', 'French'], ['German'], []]);
+    const names = ['SDTV', 'Bluray-720p', 'HDTV-1080p', 'WEBDL-1080p', 'Bluray-1080p', 'Remux-1080p', 'WEBRip-2160p', null];
+    const releases = names.map((quality) => entry({ quality })).reverse();
+    expect(sorted(releases, 'quality').map((item) => item.quality)).toEqual(names);
+  });
+
+  it('ignores stored columns that do not belong to the table', () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockReturnValue('series:desc');
+    expect(readQueueSort('sort:queue:radarr', ['movie', 'year'])).toEqual({ active: '', direction: '' });
   });
 });

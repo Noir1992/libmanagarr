@@ -36,33 +36,34 @@
   min-width: 1040px;
 }
 
-// The two tables share their last five columns, so the widths follow the position rather than the column name.
-.queue-table th.mat-mdc-header-cell:nth-child(1) {
+.queue-table .mat-column-status {
+  width: 215px;
+}
+
+.queue-table .mat-column-movie,
+.queue-table .mat-column-series {
   width: 240px;
 }
 
-.queue-table th.mat-mdc-header-cell:nth-child(2) {
+.queue-table .mat-column-year,
+.queue-table .mat-column-episode {
   width: 90px;
 }
 
-.queue-table th.mat-mdc-header-cell:nth-child(3) {
-  width: 140px;
+.queue-table .mat-column-languages {
+  width: 185px;
 }
 
-.queue-table th.mat-mdc-header-cell:nth-child(4) {
+.queue-table .mat-column-quality {
   width: 150px;
 }
 
-.queue-table th.mat-mdc-header-cell:nth-child(5) {
+.queue-table .mat-column-score {
   width: 170px;
 }
 
-.queue-table th.mat-mdc-header-cell:nth-child(6) {
+.queue-table .mat-column-size {
   width: 100px;
-}
-
-.queue-table th.mat-mdc-header-cell:nth-child(7) {
-  width: 220px;
 }
 
 .queue-media {
@@ -109,36 +110,56 @@
 }
 
 .queue-status {
-  color: var(--theme-muted);
-  font-size: 0.88rem;
+  max-width: 100%;
+}
 
-  &[data-tone='active'] {
-    color: var(--theme-download-active);
-  }
+.queue-status-label,
+.queue-language,
+.queue-bubble {
+  padding: 0.2rem 0.5rem;
+  border-radius: 5px;
+  font-size: 0.78rem;
+  font-weight: 500;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
 
-  &[data-tone='problem'] {
-    color: var(--theme-download-intervention);
-  }
+.queue-status-label {
+  color: var(--theme-control-icon);
+  background: var(--theme-border-color);
+  font-weight: 600;
+}
+
+.queue-status[data-tone='active'] .queue-status-label {
+  color: var(--theme-download-active);
+  background: var(--theme-accent-soft);
+}
+
+.queue-status[data-tone='waiting'] .queue-status-label {
+  color: var(--theme-warning-color);
+  background: var(--theme-warning-surface);
+}
+
+.queue-status[data-tone='problem'] .queue-status-label {
+  color: var(--theme-danger-color);
+  background: var(--theme-danger-surface);
 }
 
 .queue-icon {
   flex: 0 0 auto;
 }
 
-.queue-bubbles {
+.queue-badges {
   display: flex;
   flex-wrap: wrap;
   gap: 0.3rem;
   margin: 0;
-  padding: 0;
+  padding: 0.25rem 0;
   list-style: none;
 }
 
+.queue-language,
 .queue-bubble {
-  padding: 0.15rem 0.5rem;
-  border: 1px solid var(--theme-border-color);
-  border-radius: 999px;
-  background: var(--theme-surface);
-  color: var(--theme-text);
-  font-size: 0.75rem;
+  background: var(--theme-version-entry-soft);
+  color: var(--theme-download-active);
 }

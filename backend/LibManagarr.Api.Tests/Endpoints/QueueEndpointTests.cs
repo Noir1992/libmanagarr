@@ -18,6 +18,7 @@ public sealed class QueueEndpointTests
         using HttpClient client = factory.CreateClient();
 
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/queue")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/queue/count")).StatusCode);
     }
 
     [Fact]
@@ -70,6 +71,51 @@ public sealed class QueueEndpointTests
         // The browser gets rows only: the api key never leaves the backend.
         Assert.DoesNotContain("secret-key", body.RootElement.GetRawText());
     }
+
+    [Fact]
+    public async Task GetQueueCount_CountsThePublishedRowsAndNamesAnInstanceThatWasNotReadYet()
+    {
+        using AuthTestAppFactory factory = new();
+        using HttpClient client = factory.CreateClient();
+        await factory.Services.GetRequiredService<ISettingsService>().UpdateAsync((settings) =>
+        {
+            settings.RadarrInstances.Add(new() { Id = UuidV7.Create(), Name = "Movies", BaseUrl = "http://radarr.invalid", ApiKey = "secret-key" });
+            settings.SonarrInstances.Add(new() { Id = UuidV7.Create(), Name = "Series", BaseUrl = "http://sonarr.invalid", ApiKey = "secret-key" });
+        }, default);
+        AppSettings settings = await factory.Services.GetRequiredService<ISettingsService>().GetSnapshotAsync(default);
+        QueueSnapshotCache cache = factory.Services.GetRequiredService<QueueSnapshotCache>();
+        cache.Publish(ArrApplicationKind.Radarr, settings.RadarrInstances[0], [Entry(7), Entry(8)]);
+        await SignInAsync(client);
+
+        using JsonDocument unread = JsonDocument.Parse(await client.GetStringAsync("/api/queue/count"));
+        Assert.Equal(2, unread.RootElement.GetProperty("count").GetInt32());
+        // The series instance has not been read yet, so these two rows are not the whole queue.
+        Assert.True(unread.RootElement.GetProperty("stale").GetBoolean());
+
+        cache.Publish(ArrApplicationKind.Sonarr, settings.SonarrInstances[0], []);
+        using JsonDocument complete = JsonDocument.Parse(await client.GetStringAsync("/api/queue/count"));
+        Assert.Equal(2, complete.RootElement.GetProperty("count").GetInt32());
+        Assert.False(complete.RootElement.GetProperty("stale").GetBoolean());
+
+        cache.MarkFailure(ArrApplicationKind.Sonarr, settings.SonarrInstances[0], "The queue could not be read.");
+        using JsonDocument failed = JsonDocument.Parse(await client.GetStringAsync("/api/queue/count"));
+        Assert.Equal(2, failed.RootElement.GetProperty("count").GetInt32());
+        Assert.True(failed.RootElement.GetProperty("stale").GetBoolean());
+    }
+
+    private static QueueEntry Entry(int queueId) => new()
+    {
+        QueueId = queueId,
+        MediaTitle = "Big Buck Bunny",
+        Year = 2008,
+        Languages = ["German"],
+        Quality = "WEBDL-1080p",
+        CustomFormatScore = 0,
+        CustomFormatNames = [],
+        Size = 2048,
+        State = "downloading",
+        Details = new("downloading", TrackedDownloadState: "downloading")
+    };
 
     private static async Task SignInAsync(HttpClient client)
     {

@@ -13,6 +13,7 @@ public static class QueueEndpoints
         group.RequireAuthorization();
 
         group.MapGet("/queue", GetQueueAsync);
+        group.MapGet("/queue/count", GetQueueCountAsync);
 
         return endpoints;
     }
@@ -28,11 +29,7 @@ public static class QueueEndpoints
         AppSettings settings = await settingsService.GetSnapshotAsync(cancellationToken);
         List<QueueInstanceStatus> instances = [];
 
-        foreach ((ArrApplicationKind kind, IEnumerable<ArrInstanceSettings> configured) in new (ArrApplicationKind, IEnumerable<ArrInstanceSettings>)[]
-        {
-            (ArrApplicationKind.Radarr, settings.RadarrInstances),
-            (ArrApplicationKind.Sonarr, settings.SonarrInstances)
-        })
+        foreach ((ArrApplicationKind kind, IEnumerable<ArrInstanceSettings> configured) in Configured(settings))
         {
             foreach (ArrInstanceSettings instance in configured)
                 instances.Add(Status(kind, instance, cache.StateFor(kind, instance)));
@@ -44,6 +41,36 @@ public static class QueueEndpoints
             Instances = instances
         });
     }
+
+    // The navigation badge counts the rows the page would list, without carrying them to the browser.
+    private static async Task<Ok<QueueCountResponse>> GetQueueCountAsync(
+        ISettingsService settingsService,
+        QueueSnapshotCache cache,
+        CancellationToken cancellationToken)
+    {
+        AppSettings settings = await settingsService.GetSnapshotAsync(cancellationToken);
+        int count = 0;
+        bool stale = false;
+
+        foreach ((ArrApplicationKind kind, IEnumerable<ArrInstanceSettings> configured) in Configured(settings))
+        {
+            foreach (ArrInstanceSettings instance in configured)
+            {
+                QueueInstanceState? state = cache.StateFor(kind, instance);
+                count += state?.Entries.Count ?? 0;
+                stale |= state is null || state.Stale || state.Error is not null;
+            }
+        }
+
+        return TypedResults.Ok(new QueueCountResponse { Count = count, Stale = stale });
+    }
+
+    // Radarr before Sonarr, in the order the page lists its tables.
+    private static (ArrApplicationKind Kind, IEnumerable<ArrInstanceSettings> Instances)[] Configured(AppSettings settings) =>
+    [
+        (ArrApplicationKind.Radarr, settings.RadarrInstances),
+        (ArrApplicationKind.Sonarr, settings.SonarrInstances)
+    ];
 
     // No published read yet means the first check is still running; a failure that never succeeded stays unloaded.
     private static QueueInstanceStatus Status(ArrApplicationKind kind, ArrInstanceSettings instance, QueueInstanceState? state) => new()

@@ -12,7 +12,7 @@ public sealed class ArrQueueClient(HttpClient client)
         Dictionary<string, ArrQueueDetails> downloads = new(StringComparer.OrdinalIgnoreCase);
         List<ArrPendingRelease> pending = [];
         List<QueueEntry> entries = [];
-        int read = 0;
+        HashSet<int> queueIds = [];
         int? expected = null;
         string unknown = kind == ArrApplicationKind.Sonarr ? "includeUnknownSeriesItems" : "includeUnknownMovieItems";
         // Every queue row names its media, so the title, year and episode columns need no extra profile read.
@@ -34,22 +34,18 @@ public sealed class ArrQueueClient(HttpClient client)
             expected = total;
             foreach (JsonElement row in records.EnumerateArray())
             {
-                bool hasDownloadId = row.TryGetProperty("downloadId", out JsonElement id);
+                if (Number(row, "id") is not int queueId || !queueIds.Add(queueId))
+                    throw new JsonException("Missing or repeated ARR queue id.");
                 ArrQueueDetails details = Details(row);
                 // The list keeps one row per record, so this happens before the download ids are grouped.
-                int? queueId = Number(row, "id");
-                if (queueId is int listed) entries.Add(Entry(kind, listed, row, details));
-                if (!hasDownloadId || id.ValueKind == JsonValueKind.Null)
+                entries.Add(Entry(kind, queueId, row, details));
+                if (!row.TryGetProperty("downloadId", out JsonElement id) || id.ValueKind == JsonValueKind.Null)
                 {
                     // Delay-profile releases have no download id and no Grab webhook yet.
                     int? mediaId = Number(row, kind == ArrApplicationKind.Sonarr ? "seriesId" : "movieId");
                     int? episodeId = kind == ArrApplicationKind.Sonarr ? Number(row, "episodeId") : 0;
-                    if (queueId.HasValue && mediaId > 0 && episodeId.HasValue && (details.Status is "delay" or "queued" or "paused"))
-                        pending.Add(new(queueId.Value, mediaId.Value, episodeId.Value, details));
-                    // A media-less record (its movie or series was deleted) still belongs to the list, but it can
-                    // never drive a download. Only a record nobody can identify fails the snapshot.
-                    else if (!hasDownloadId && !queueId.HasValue)
-                        throw new JsonException("Invalid ARR queue entry without a download id, queue id or pending release identity.");
+                    if (mediaId > 0 && episodeId.HasValue && (details.Status is "delay" or "queued" or "paused"))
+                        pending.Add(new(queueId, mediaId.Value, episodeId.Value, details));
                     continue;
                 }
                 if (id.ValueKind != JsonValueKind.String) throw new JsonException("Invalid ARR queue download id.");
@@ -66,9 +62,8 @@ public sealed class ArrQueueClient(HttpClient client)
                     };
                 }
             }
-            read += records.GetArrayLength();
-            if (read == total) return new(downloads, pending, entries);
-            if (read > total || records.GetArrayLength() == 0) throw new JsonException("Incomplete ARR queue snapshot.");
+            if (entries.Count == total) return new(downloads, pending, entries);
+            if (entries.Count > total || records.GetArrayLength() == 0) throw new JsonException("Incomplete ARR queue snapshot.");
         }
         throw new JsonException("ARR queue snapshot exceeds the supported page limit.");
     }
@@ -78,6 +73,7 @@ public sealed class ArrQueueClient(HttpClient client)
         bool sonarr = kind == ArrApplicationKind.Sonarr;
         JsonElement media = Child(row, sonarr ? "series" : "movie");
         JsonElement episode = sonarr ? Child(row, "episode") : default;
+        string state = details.GetQueueState();
         return new QueueEntry
         {
             QueueId = queueId,
@@ -91,8 +87,8 @@ public sealed class ArrQueueClient(HttpClient client)
             CustomFormatScore = Number(row, "customFormatScore"),
             CustomFormatNames = Names(row, "customFormats"),
             Size = Long(row, "size"),
-            State = details.GetQueueState(),
-            Details = details
+            State = state,
+            Details = state == "unknown" ? details with { Status = Text(row, "status") } : details
         };
     }
 

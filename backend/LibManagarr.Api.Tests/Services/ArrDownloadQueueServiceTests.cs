@@ -32,7 +32,7 @@ public sealed class ArrDownloadQueueServiceTests : IDisposable
         using HttpClient http = new(new Handler(_ =>
         {
             calls++;
-            return Json(queued ? """{"totalRecords":1,"records":[{"downloadId":"job"}]}""" : """{"totalRecords":0,"records":[]}""");
+            return Json(queued ? """{"totalRecords":1,"records":[{"id":1,"downloadId":"job"}]}""" : """{"totalRecords":0,"records":[]}""");
         }));
         ArrDownloadQueueService service = new(settings, downloads, new(http), queue, NullLogger<ArrDownloadQueueService>.Instance);
         await service.CheckAsync(default);
@@ -72,7 +72,7 @@ public sealed class ArrDownloadQueueServiceTests : IDisposable
             if (request.RequestUri!.Host == "sonarr.invalid")
                 return malformed ? Json("{}") : new(HttpStatusCode.ServiceUnavailable);
             radarrCalls++;
-            return Json("""{"totalRecords":1,"records":[{"downloadId":"job"}]}""");
+            return Json("""{"totalRecords":1,"records":[{"id":1,"downloadId":"job"}]}""");
         }));
         ArrDownloadQueueService service = new(settings, downloads, new(http), queue, NullLogger<ArrDownloadQueueService>.Instance);
         clock.Advance(TimeSpan.FromMinutes(2));
@@ -93,7 +93,7 @@ public sealed class ArrDownloadQueueServiceTests : IDisposable
         var downloads = Downloads();
         string status = "queued";
         using HttpClient http = new(new Handler(_ => Json(JsonSerializer.Serialize(new
-        { totalRecords = 1, records = new[] { new { downloadId = "JOB", status, trackedDownloadState = "downloading" } } }))));
+        { totalRecords = 1, records = new[] { new { id = 1, downloadId = "JOB", status, trackedDownloadState = "downloading" } } }))));
         ArrDownloadQueueService service = new(settings, downloads, new(http), queue, NullLogger<ArrDownloadQueueService>.Instance);
         await Send(downloads, kind, "Grab", "job");
         using var subscription = changes.Subscribe();
@@ -177,7 +177,7 @@ public sealed class ArrDownloadQueueServiceTests : IDisposable
         {
             totalRecords = 1, records = new[] { new
             {
-                downloadId = "JOB", status, trackedDownloadState = trackedState, trackedDownloadStatus = trackedStatus,
+                id = 1, downloadId = "JOB", status, trackedDownloadState = trackedState, trackedDownloadStatus = trackedStatus,
                 statusMessages = new[] { new { title = "Beyond.the.Boundary.S01E11", messages = new[] { reason } } }
             } }
         }))));
@@ -280,6 +280,121 @@ public sealed class ArrDownloadQueueServiceTests : IDisposable
         clock.Advance(TimeSpan.FromSeconds(30));
         await service.CheckAsync(default);
         Assert.Null(queue.StateFor(ArrApplicationKind.Radarr, instance));
+    }
+
+    [Fact]
+    public async Task WebhooksCoalescePerInstanceAndBypassTheIdleInterval()
+    {
+        var downloads = Downloads();
+        var instance = settings.Value.SonarrInstances.Single();
+        instance.WebhookVerifiedAt = clock.GetUtcNow();
+        instance.WebhookToken = "test";
+        queue.Publish(ArrApplicationKind.Sonarr, instance, [], true);
+        List<string> hosts = [];
+        using HttpClient http = new(new Handler(request =>
+        {
+            hosts.Add(request.RequestUri!.Host);
+            return Json("""{"totalRecords":0,"records":[]}""");
+        }));
+        ArrDownloadQueueService service = new(settings, downloads, new(http), queue, NullLogger<ArrDownloadQueueService>.Instance);
+        await service.CheckAsync(default);
+        Assert.Equal(["radarr.invalid"], hosts);
+        QueueUpdateSignals signals = new();
+        signals.Request(ArrApplicationKind.Sonarr, instance.Id);
+        signals.Request(ArrApplicationKind.Sonarr, instance.Id);
+        var batch = signals.Take();
+        Assert.Single(batch);
+        signals.Request(ArrApplicationKind.Radarr, instance.Id);
+        await service.CheckAsync(default, batch, false);
+        Assert.Equal(["radarr.invalid", "sonarr.invalid"], hosts);
+        Assert.Equal(ArrApplicationKind.Radarr, Assert.Single(signals.Take()).Kind);
+        Assert.False(queue.CanDefer(ArrApplicationKind.Sonarr, instance));
+    }
+
+    [Fact]
+    public async Task RechecksTheRemoteWebhookAndResumesPollingWhenRemoved()
+    {
+        var downloads = Downloads();
+        settings.Value.SonarrInstances.Clear();
+        var instance = settings.Value.RadarrInstances.Single();
+        instance.WebhookVerifiedAt = clock.GetUtcNow();
+        instance.WebhookToken = ArrWebhookCredentials.CreateToken();
+        instance.WebhookCallbackUrl = "http://example.invalid/arr-events/instance";
+        string agents = $$"""
+            [{"implementation":"Webhook","id":1,"onGrab":true,"onDownload":true,"fields":[
+              {"name":"method","value":1},{"name":"url","value":"{{instance.WebhookCallbackUrl}}"},
+              {"name":"headers","value":[{"key":"{{ArrWebhookCredentials.HeaderName}}","value":"{{instance.WebhookToken}}"}]}]}]
+            """;
+        int reads = 0;
+        using HttpClient http = new(new Handler(request =>
+        {
+            if (request.RequestUri!.AbsolutePath.EndsWith("/notification/", StringComparison.Ordinal)) return Json(agents);
+            reads++;
+            return Json("""{"totalRecords":0,"records":[]}""");
+        }));
+        ArrWebhookService webhooks = new(settings, new(http), new(), clock);
+        ArrDownloadQueueService service = new(settings, downloads, new(http), queue, NullLogger<ArrDownloadQueueService>.Instance, webhooks);
+        await service.CheckAsync(default);
+        clock.Advance(TimeSpan.FromSeconds(30));
+        await service.CheckAsync(default);
+        Assert.Equal(1, reads);
+        agents = "[]";
+        clock.Advance(TimeSpan.FromMinutes(5));
+        await service.CheckAsync(default);
+        clock.Advance(TimeSpan.FromSeconds(30));
+        await service.CheckAsync(default);
+        Assert.Equal(3, reads);
+    }
+
+    [Fact]
+    public void DefersOnlyVerifiedHealthyEmptyQueuesForAtMostFiveMinutes()
+    {
+        var kind = ArrApplicationKind.Radarr;
+        var instance = new ArrInstanceSettings { Id = "one", WebhookToken = "test", WebhookVerifiedAt = clock.GetUtcNow() };
+        queue.Publish(kind, instance, []);
+        Assert.False(queue.CanDefer(kind, instance));
+        queue.Publish(kind, instance, [], true);
+        clock.Advance(TimeSpan.FromMinutes(4));
+        Assert.True(queue.CanDefer(kind, instance));
+        clock.Advance(TimeSpan.FromMinutes(1));
+        Assert.False(queue.CanDefer(kind, instance));
+        queue.Publish(kind, instance, [], true);
+        queue.MarkFailure(kind, instance, "Timeout");
+        Assert.False(queue.CanDefer(kind, instance));
+        queue.Publish(kind, instance, [], true);
+        instance.WebhookVerifiedAt = null;
+        Assert.False(queue.CanDefer(kind, instance));
+    }
+
+    [Fact]
+    public void PushesChangesIncludingCountNeutralDetailsFailuresAndRecovery()
+    {
+        var cache = new QueueSnapshotCache(clock, changes);
+        var kind = ArrApplicationKind.Sonarr;
+        var instance = new ArrInstanceSettings { Id = "one" };
+        using var subscription = changes.Subscribe();
+        Assert.True(subscription.Reader.TryRead(out _));
+        void Publish(string reason) => cache.Publish(kind, instance, [new QueueEntry
+        {
+            QueueId = 1, Languages = ["English"], CustomFormatNames = ["HD"], State = "importProblem",
+            Details = new("completed", [reason])
+        }]);
+        Publish("A");
+        Assert.True(subscription.Reader.TryRead(out var first));
+        Assert.Equal(["queue"], first.Areas);
+        clock.Advance(TimeSpan.FromSeconds(30));
+        Publish("A");
+        Assert.False(subscription.Reader.TryRead(out _));
+        Publish("B");
+        Assert.True(subscription.Reader.TryRead(out _));
+        cache.MarkFailure(kind, instance, "Timeout");
+        Assert.True(subscription.Reader.TryRead(out _));
+        cache.MarkFailure(kind, instance, "Timeout");
+        Assert.False(subscription.Reader.TryRead(out _));
+        Publish("B");
+        Assert.True(subscription.Reader.TryRead(out _));
+        cache.RetainOnly(new HashSet<string>());
+        Assert.True(subscription.Reader.TryRead(out _));
     }
 
     private ArrDownloadService Downloads()

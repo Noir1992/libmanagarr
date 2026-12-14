@@ -14,8 +14,8 @@
         @if (updateAvailable()) {
           <mat-icon class="material-symbols-outlined download-badge navigation-toggle-badge" aria-hidden="true">download</mat-icon>
         }
-        @if ((requestLive.pending() ?? 0) > 0) {
-          <mat-icon class="material-symbols-outlined request-toggle-badge" [class.is-stale]="requestLive.stale()" aria-hidden="true"
+        @if (navigationBadge()) {
+          <mat-icon class="material-symbols-outlined navigation-toggle-info" [class.is-stale]="navigationBadgeStale()" aria-hidden="true"
             >info</mat-icon
           >
         }
@@ -85,9 +85,20 @@
           <mat-icon class="material-symbols-outlined">calendar_month</mat-icon>
           <span>{{ calendarLabel() }}</span>
         </a>
-        <a routerLink="/queue" routerLinkActive="is-active" class="navigation-item" (click)="closeNavigation()">
+        <a
+          routerLink="/queue"
+          routerLinkActive="is-active"
+          class="navigation-item"
+          [attr.aria-label]="queueNavigationLabel()"
+          (click)="closeNavigation()"
+        >
           <mat-icon class="material-symbols-outlined">queue</mat-icon>
           <span>{{ queueLabel() }}</span>
+          @if (queueLive.count() > 0) {
+            <span class="navigation-count" [class.is-stale]="queueLive.stale()" [attr.title]="queueCountLabel()" aria-hidden="true">{{
+              queueLive.badge()
+            }}</span>
+          }
         </a>
         <a routerLink="/symlinks" routerLinkActive="is-active" class="navigation-item" (click)="closeNavigation()">
           <mat-icon class="material-symbols-outlined">link</mat-icon>
