@@ -1,10 +1,12 @@
 import { TranslationKey } from './_i18n-key';
 import { webhooksEn } from './_i18n-webhooks';
 import { downloadsEn } from './_i18n-downloads';
+import { queueEn } from './_i18n-queue';
 
 export const i18nEn: Record<TranslationKey, string> = {
   ...webhooksEn,
   ...downloadsEn,
+  ...queueEn,
   'settings.backup.errorSizeLimit': 'The backup exceeds the allowed size. Limit: {size}.',
   'settings.backup.errorRequiredSpace': 'There is not enough free disk space. Required: {size}.',
   'settings.sizeUnits': 'File size units',

@@ -1,0 +1,144 @@
+.queue-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--theme-default-gap-small);
+  min-width: 0;
+}
+
+.queue-section-header {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--theme-default-gap-small);
+}
+
+.queue-section-title {
+  margin: 0;
+  color: var(--theme-text);
+  font-size: 1.05rem;
+  line-height: 1.35;
+  font-weight: 700;
+}
+
+.queue-stale,
+.queue-empty {
+  margin: 0;
+  color: var(--theme-muted);
+  font-size: 0.82rem;
+}
+
+.queue-scroll {
+  overflow-x: auto;
+}
+
+.queue-table {
+  width: 100%;
+  min-width: 1040px;
+}
+
+// The two tables share their last five columns, so the widths follow the position rather than the column name.
+.queue-table th.mat-mdc-header-cell:nth-child(1) {
+  width: 240px;
+}
+
+.queue-table th.mat-mdc-header-cell:nth-child(2) {
+  width: 90px;
+}
+
+.queue-table th.mat-mdc-header-cell:nth-child(3) {
+  width: 140px;
+}
+
+.queue-table th.mat-mdc-header-cell:nth-child(4) {
+  width: 150px;
+}
+
+.queue-table th.mat-mdc-header-cell:nth-child(5) {
+  width: 170px;
+}
+
+.queue-table th.mat-mdc-header-cell:nth-child(6) {
+  width: 100px;
+}
+
+.queue-table th.mat-mdc-header-cell:nth-child(7) {
+  width: 220px;
+}
+
+.queue-media {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.queue-media-title {
+  color: var(--theme-text);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+// Same-type instances share a table, so their name keeps equal titles apart.
+.queue-media-instance {
+  color: var(--theme-muted);
+  font-size: 0.78rem;
+}
+
+.queue-text {
+  display: block;
+  color: var(--theme-text);
+  font-size: 0.88rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.queue-score,
+.queue-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-width: 0;
+}
+
+.queue-score-value {
+  color: var(--theme-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.queue-status {
+  color: var(--theme-muted);
+  font-size: 0.88rem;
+
+  &[data-tone='active'] {
+    color: var(--theme-download-active);
+  }
+
+  &[data-tone='problem'] {
+    color: var(--theme-download-intervention);
+  }
+}
+
+.queue-icon {
+  flex: 0 0 auto;
+}
+
+.queue-bubbles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.queue-bubble {
+  padding: 0.15rem 0.5rem;
+  border: 1px solid var(--theme-border-color);
+  border-radius: 999px;
+  background: var(--theme-surface);
+  color: var(--theme-text);
+  font-size: 0.75rem;
+}

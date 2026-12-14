@@ -50,6 +50,7 @@ export class App implements OnInit, OnDestroy {
   protected readonly libraryTrendLabel: Signal<string> = computed((): string => this.i18n.t('navigation.libraryTrend'));
   protected readonly requestsLabel: Signal<string> = computed((): string => this.i18n.t('navigation.requests'));
   protected readonly calendarLabel: Signal<string> = computed((): string => this.i18n.t('navigation.calendar'));
+  protected readonly queueLabel: Signal<string> = computed((): string => this.i18n.t('navigation.queue'));
   protected readonly symlinksLabel: Signal<string> = computed((): string => this.i18n.t('navigation.symlinks'));
   protected readonly logsLabel: Signal<string> = computed((): string => this.i18n.t('navigation.logs'));
   protected readonly releasesLabel: Signal<string> = computed((): string => this.i18n.t('navigation.releases'));

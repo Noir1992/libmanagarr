@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Text.Json;
 using LibManagarr.Api.Clients;
 using LibManagarr.Api.Models;
@@ -14,6 +14,12 @@ public sealed class ArrDownloadQueueServiceTests : IDisposable
     private readonly FakeTimeProvider clock = new(DateTimeOffset.Parse("2026-12-11T12:00:00Z"));
     private readonly SettingsStub settings = new();
     private readonly SymlinkChangeHub changes = new();
+    private readonly QueueSnapshotCache queue;
+
+    public ArrDownloadQueueServiceTests()
+    {
+        queue = new(clock);
+    }
 
     [Theory]
     [InlineData(ArrApplicationKind.Sonarr)]
@@ -28,7 +34,7 @@ public sealed class ArrDownloadQueueServiceTests : IDisposable
             calls++;
             return Json(queued ? """{"totalRecords":1,"records":[{"downloadId":"job"}]}""" : """{"totalRecords":0,"records":[]}""");
         }));
-        ArrDownloadQueueService service = new(settings, downloads, new(http), NullLogger<ArrDownloadQueueService>.Instance);
+        ArrDownloadQueueService service = new(settings, downloads, new(http), queue, NullLogger<ArrDownloadQueueService>.Instance);
         await service.CheckAsync(default);
         Assert.Equal(2, calls);
         await Send(downloads, kind, "Grab", "job");
@@ -68,7 +74,7 @@ public sealed class ArrDownloadQueueServiceTests : IDisposable
             radarrCalls++;
             return Json("""{"totalRecords":1,"records":[{"downloadId":"job"}]}""");
         }));
-        ArrDownloadQueueService service = new(settings, downloads, new(http), NullLogger<ArrDownloadQueueService>.Instance);
+        ArrDownloadQueueService service = new(settings, downloads, new(http), queue, NullLogger<ArrDownloadQueueService>.Instance);
         clock.Advance(TimeSpan.FromMinutes(2));
         await service.CheckAsync(default);
         malformed = true;
@@ -88,7 +94,7 @@ public sealed class ArrDownloadQueueServiceTests : IDisposable
         string status = "queued";
         using HttpClient http = new(new Handler(_ => Json(JsonSerializer.Serialize(new
         { totalRecords = 1, records = new[] { new { downloadId = "JOB", status, trackedDownloadState = "downloading" } } }))));
-        ArrDownloadQueueService service = new(settings, downloads, new(http), NullLogger<ArrDownloadQueueService>.Instance);
+        ArrDownloadQueueService service = new(settings, downloads, new(http), queue, NullLogger<ArrDownloadQueueService>.Instance);
         await Send(downloads, kind, "Grab", "job");
         using var subscription = changes.Subscribe();
         Assert.True(subscription.Reader.TryRead(out _));
@@ -129,7 +135,7 @@ public sealed class ArrDownloadQueueServiceTests : IDisposable
               { id = 42, downloadId = (string?)null, seriesId = 1, movieId = 1, episodeId = 10,
                 status = "delay", estimatedCompletionTime = "2026-12-12T20:30:00Z", errorMessage = reason } } })
             : """{"totalRecords":0,"records":[]}""")));
-        ArrDownloadQueueService service = new(settings, downloads, new(http), NullLogger<ArrDownloadQueueService>.Instance);
+        ArrDownloadQueueService service = new(settings, downloads, new(http), queue, NullLogger<ArrDownloadQueueService>.Instance);
         using var subscription = changes.Subscribe();
         Assert.True(subscription.Reader.TryRead(out _));
         await service.CheckAsync(default);
@@ -175,7 +181,7 @@ public sealed class ArrDownloadQueueServiceTests : IDisposable
                 statusMessages = new[] { new { title = "Beyond.the.Boundary.S01E11", messages = new[] { reason } } }
             } }
         }))));
-        ArrDownloadQueueService service = new(settings, downloads, new(http), NullLogger<ArrDownloadQueueService>.Instance);
+        ArrDownloadQueueService service = new(settings, downloads, new(http), queue, NullLogger<ArrDownloadQueueService>.Instance);
         await Send(downloads, kind, "Grab", "job");
         await service.CheckAsync(default);
         Assert.Equal("loading", (await downloads.GetAsync(kind, "instance", settings.Value, default))[1].State);
@@ -211,6 +217,69 @@ public sealed class ArrDownloadQueueServiceTests : IDisposable
         var complete = (await downloads.GetAsync(kind, "instance", settings.Value, default))[1];
         Assert.Equal("completed", complete.State);
         Assert.Null(complete.Queue);
+    }
+
+    [Fact]
+    public async Task PublishesTheWholeListOnceAndKeepsItAsOutdatedThroughAFailedRead()
+    {
+        var downloads = Downloads();
+        settings.Value.SonarrInstances.Clear();
+        var instance = settings.Value.RadarrInstances[0];
+        bool fail = false;
+        string body = """{"totalRecords":1,"records":[{"id":5,"downloadId":"job","movie":{"title":"Big Buck Bunny","year":2008},"size":2048,"status":"downloading"}]}""";
+        using HttpClient http = new(new Handler(_ => fail ? new(HttpStatusCode.ServiceUnavailable) : Json(body)));
+        ArrDownloadQueueService service = new(settings, downloads, new(http), queue, NullLogger<ArrDownloadQueueService>.Instance);
+        await service.CheckAsync(default);
+        var published = queue.StateFor(ArrApplicationKind.Radarr, instance)!;
+        Assert.Equal("Big Buck Bunny", Assert.Single(published.Entries).MediaTitle);
+        Assert.Equal(clock.GetUtcNow(), published.FetchedAt);
+        Assert.False(published.Stale);
+        fail = true;
+        clock.Advance(TimeSpan.FromSeconds(30));
+        await service.CheckAsync(default);
+        var outdated = queue.StateFor(ArrApplicationKind.Radarr, instance)!;
+        Assert.True(outdated.Stale);
+        Assert.Null(outdated.Error);
+        Assert.Equal(published.FetchedAt, outdated.FetchedAt);
+        Assert.Single(outdated.Entries);
+        fail = false;
+        body = """{"totalRecords":0,"records":[]}""";
+        clock.Advance(TimeSpan.FromSeconds(30));
+        await service.CheckAsync(default);
+        var emptied = queue.StateFor(ArrApplicationKind.Radarr, instance)!;
+        Assert.False(emptied.Stale);
+        Assert.Empty(emptied.Entries);
+        Assert.Equal(clock.GetUtcNow(), emptied.FetchedAt);
+    }
+
+    [Fact]
+    public async Task NamesTheFirstFailedReadAndDropsTheRowsOfARepointedOrRemovedInstance()
+    {
+        var downloads = Downloads();
+        settings.Value.SonarrInstances.Clear();
+        var instance = settings.Value.RadarrInstances[0];
+        bool fail = true;
+        using HttpClient http = new(new Handler(_ => fail ? new(HttpStatusCode.ServiceUnavailable)
+            : Json("""{"totalRecords":1,"records":[{"id":5,"downloadId":"job","status":"downloading"}]}""")));
+        ArrDownloadQueueService service = new(settings, downloads, new(http), queue, NullLogger<ArrDownloadQueueService>.Instance);
+        await service.CheckAsync(default);
+        var failed = queue.StateFor(ArrApplicationKind.Radarr, instance)!;
+        Assert.Equal("The queue could not be read.", failed.Error);
+        Assert.False(failed.Stale);
+        Assert.Empty(failed.Entries);
+        fail = false;
+        clock.Advance(TimeSpan.FromSeconds(30));
+        await service.CheckAsync(default);
+        Assert.Single(queue.StateFor(ArrApplicationKind.Radarr, instance)!.Entries);
+        instance.BaseUrl = "http://another.invalid";
+        Assert.Null(queue.StateFor(ArrApplicationKind.Radarr, instance));
+        instance.BaseUrl = "http://radarr.invalid";
+        clock.Advance(TimeSpan.FromSeconds(30));
+        await service.CheckAsync(default);
+        settings.Value.RadarrInstances.Clear();
+        clock.Advance(TimeSpan.FromSeconds(30));
+        await service.CheckAsync(default);
+        Assert.Null(queue.StateFor(ArrApplicationKind.Radarr, instance));
     }
 
     private ArrDownloadService Downloads()

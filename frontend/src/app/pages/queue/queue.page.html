@@ -1,0 +1,153 @@
+<main class="page-shell">
+  <section class="page-header">
+    <div class="page-title-row">
+      <h1 class="page-title">{{ title() }}</h1>
+    </div>
+    <p class="page-description">{{ description() }}</p>
+  </section>
+
+  <section class="page-content">
+    @if (loadError(); as error) {
+      <app-loading-error-section [error]="error" />
+    } @else {
+      <ng-container [ngTemplateOutlet]="queueTable" [ngTemplateOutletContext]="{ $implicit: movieTable() }" />
+      <ng-container [ngTemplateOutlet]="queueTable" [ngTemplateOutletContext]="{ $implicit: seriesTable() }" />
+    }
+  </section>
+</main>
+
+<ng-template #queueTable let-table>
+  <section class="queue-section" [attr.data-application]="table.application">
+    <div class="queue-section-header">
+      <h2 class="queue-section-title">{{ table.heading }}</h2>
+      @for (note of table.staleTexts; track note) {
+        <span class="queue-stale">{{ note }}</span>
+      }
+    </div>
+
+    @if (table.notConfigured) {
+      <app-no-arr-instances-configured-section />
+    } @else if (table.loading) {
+      <app-loading-section />
+    } @else {
+      @if (table.errorText; as error) {
+        <app-loading-error-section [error]="error" />
+      }
+      @if (table.rows.length === 0) {
+        <p class="queue-empty">{{ emptyText() }}</p>
+      } @else {
+        <!-- Every table scrolls on its own so a narrow screen never hides the status column of the other one. -->
+        <div class="queue-scroll">
+          <table mat-table fixedLayout [dataSource]="table.rows" class="queue-table">
+            <ng-container matColumnDef="movie">
+              <th mat-header-cell *matHeaderCellDef>{{ columnLabel('movie') }}</th>
+              <td mat-cell *matCellDef="let row">
+                <ng-container [ngTemplateOutlet]="titleCell" [ngTemplateOutletContext]="{ $implicit: row }" />
+              </td>
+            </ng-container>
+
+            <ng-container matColumnDef="series">
+              <th mat-header-cell *matHeaderCellDef>{{ columnLabel('series') }}</th>
+              <td mat-cell *matCellDef="let row">
+                <ng-container [ngTemplateOutlet]="titleCell" [ngTemplateOutletContext]="{ $implicit: row }" />
+              </td>
+            </ng-container>
+
+            <ng-container matColumnDef="year">
+              <th mat-header-cell *matHeaderCellDef>{{ columnLabel('year') }}</th>
+              <td mat-cell *matCellDef="let row">{{ row.year }}</td>
+            </ng-container>
+
+            <ng-container matColumnDef="episode">
+              <th mat-header-cell *matHeaderCellDef>{{ columnLabel('episode') }}</th>
+              <td mat-cell *matCellDef="let row">{{ row.episode }}</td>
+            </ng-container>
+
+            <ng-container matColumnDef="languages">
+              <th mat-header-cell *matHeaderCellDef>{{ columnLabel('languages') }}</th>
+              <td mat-cell *matCellDef="let row">
+                <ng-container [ngTemplateOutlet]="textCell" [ngTemplateOutletContext]="{ $implicit: row.languages }" />
+              </td>
+            </ng-container>
+
+            <ng-container matColumnDef="quality">
+              <th mat-header-cell *matHeaderCellDef>{{ columnLabel('quality') }}</th>
+              <td mat-cell *matCellDef="let row">
+                <ng-container [ngTemplateOutlet]="textCell" [ngTemplateOutletContext]="{ $implicit: row.quality }" />
+              </td>
+            </ng-container>
+
+            <ng-container matColumnDef="score">
+              <th mat-header-cell *matHeaderCellDef>{{ columnLabel('score') }}</th>
+              <td mat-cell *matCellDef="let row">
+                <ng-container [ngTemplateOutlet]="scoreCell" [ngTemplateOutletContext]="{ $implicit: row }" />
+              </td>
+            </ng-container>
+
+            <ng-container matColumnDef="size">
+              <th mat-header-cell *matHeaderCellDef>{{ columnLabel('size') }}</th>
+              <td mat-cell *matCellDef="let row">
+                <ng-container [ngTemplateOutlet]="textCell" [ngTemplateOutletContext]="{ $implicit: row.size }" />
+              </td>
+            </ng-container>
+
+            <ng-container matColumnDef="status">
+              <th mat-header-cell *matHeaderCellDef>{{ columnLabel('status') }}</th>
+              <td mat-cell *matCellDef="let row">
+                <ng-container [ngTemplateOutlet]="statusCell" [ngTemplateOutletContext]="{ $implicit: row }" />
+              </td>
+            </ng-container>
+
+            <tr mat-header-row *matHeaderRowDef="table.columns; sticky: true"></tr>
+            <tr mat-row *matRowDef="let row; columns: table.columns"></tr>
+          </table>
+        </div>
+      }
+    }
+  </section>
+</ng-template>
+
+<ng-template #titleCell let-row>
+  <div class="queue-media">
+    <span class="queue-media-title" [title]="row.title">{{ row.title }}</span>
+    @if (row.instanceName) {
+      <span class="queue-media-instance">{{ row.instanceName }}</span>
+    }
+  </div>
+</ng-template>
+
+<ng-template #textCell let-value>
+  <span class="queue-text">{{ value }}</span>
+</ng-template>
+
+<ng-template #scoreCell let-row>
+  <div class="queue-score">
+    <span class="queue-score-value">{{ row.score }}</span>
+    @if (row.formatNames.length > 0) {
+      <app-info-icon
+        class="queue-icon"
+        [messageText]="row.formatNames.join('\n')"
+        [contentTemplate]="formatBubbles"
+        [ariaLabel]="scoreDetailsLabel()"
+      />
+    }
+  </div>
+
+  <!-- One bubble per reported format name, kept apart from the status reasons of the same row. -->
+  <ng-template #formatBubbles>
+    <ul class="queue-bubbles">
+      @for (name of row.formatNames; track name) {
+        <li class="queue-bubble">{{ name }}</li>
+      }
+    </ul>
+  </ng-template>
+</ng-template>
+
+<ng-template #statusCell let-row>
+  <span class="queue-status" [attr.data-tone]="row.tone">
+    <span class="queue-status-label">{{ row.stateLabel }}</span>
+    @if (row.statusHint; as hint) {
+      <app-info-icon class="queue-icon" [messageText]="hint" [ariaLabel]="statusDetailsLabel()" />
+    }
+  </span>
+</ng-template>

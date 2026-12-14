@@ -1,5 +1,6 @@
 import { WebhookTranslationKey } from './_i18n-webhooks';
 import { DownloadTranslationKey } from './_i18n-downloads';
+import { QueueTranslationKey } from './_i18n-queue';
 
 export type TranslationKey =
   | 'settings.dateFormat'
@@ -10,6 +11,7 @@ export type TranslationKey =
   | 'settings.format.info'
   | WebhookTranslationKey
   | DownloadTranslationKey
+  | QueueTranslationKey
   | 'settings.backup.errorSizeLimit'
   | 'settings.backup.errorRequiredSpace'
   | 'settings.sizeUnits'

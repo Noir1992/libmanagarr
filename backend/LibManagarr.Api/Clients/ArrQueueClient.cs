@@ -11,12 +11,16 @@ public sealed class ArrQueueClient(HttpClient client)
     {
         Dictionary<string, ArrQueueDetails> downloads = new(StringComparer.OrdinalIgnoreCase);
         List<ArrPendingRelease> pending = [];
+        List<QueueEntry> entries = [];
         int read = 0;
         int? expected = null;
         string unknown = kind == ArrApplicationKind.Sonarr ? "includeUnknownSeriesItems" : "includeUnknownMovieItems";
+        // Every queue row names its media, so the title, year and episode columns need no extra profile read.
+        string include = kind == ArrApplicationKind.Sonarr ? "includeSeries=true&includeEpisode=true" : "includeMovie=true";
         for (int page = 1; page <= 1000; page++)
         {
-            string url = $"{instance.BaseUrl.TrimEnd('/')}/api/v3/queue?page={page}&pageSize=100&sortKey=added&sortDirection=ascending&{unknown}=true";
+            string url =
+                $"{instance.BaseUrl.TrimEnd('/')}/api/v3/queue?page={page}&pageSize=100&sortKey=added&sortDirection=ascending&{unknown}=true&{include}";
             using HttpRequestMessage request = new(HttpMethod.Get, url);
             request.Headers.Add("X-Api-Key", instance.ApiKey);
             using HttpResponseMessage response = await client.SendAsync(request, token);
@@ -32,15 +36,20 @@ public sealed class ArrQueueClient(HttpClient client)
             {
                 bool hasDownloadId = row.TryGetProperty("downloadId", out JsonElement id);
                 ArrQueueDetails details = Details(row);
+                // The list keeps one row per record, so this happens before the download ids are grouped.
+                int? queueId = Number(row, "id");
+                if (queueId is int listed) entries.Add(Entry(kind, listed, row, details));
                 if (!hasDownloadId || id.ValueKind == JsonValueKind.Null)
                 {
                     // Delay-profile releases have no download id and no Grab webhook yet.
-                    int? queueId = Number(row, "id");
                     int? mediaId = Number(row, kind == ArrApplicationKind.Sonarr ? "seriesId" : "movieId");
                     int? episodeId = kind == ArrApplicationKind.Sonarr ? Number(row, "episodeId") : 0;
                     if (queueId.HasValue && mediaId > 0 && episodeId.HasValue && (details.Status is "delay" or "queued" or "paused"))
                         pending.Add(new(queueId.Value, mediaId.Value, episodeId.Value, details));
-                    else if (!hasDownloadId) throw new JsonException("Invalid ARR queue entry without a download id or pending release identity.");
+                    // A media-less record (its movie or series was deleted) still belongs to the list, but it can
+                    // never drive a download. Only a record nobody can identify fails the snapshot.
+                    else if (!hasDownloadId && !queueId.HasValue)
+                        throw new JsonException("Invalid ARR queue entry without a download id, queue id or pending release identity.");
                     continue;
                 }
                 if (id.ValueKind != JsonValueKind.String) throw new JsonException("Invalid ARR queue download id.");
@@ -58,10 +67,33 @@ public sealed class ArrQueueClient(HttpClient client)
                 }
             }
             read += records.GetArrayLength();
-            if (read == total) return new(downloads, pending);
+            if (read == total) return new(downloads, pending, entries);
             if (read > total || records.GetArrayLength() == 0) throw new JsonException("Incomplete ARR queue snapshot.");
         }
         throw new JsonException("ARR queue snapshot exceeds the supported page limit.");
+    }
+
+    private static QueueEntry Entry(ArrApplicationKind kind, int queueId, JsonElement row, ArrQueueDetails details)
+    {
+        bool sonarr = kind == ArrApplicationKind.Sonarr;
+        JsonElement media = Child(row, sonarr ? "series" : "movie");
+        JsonElement episode = sonarr ? Child(row, "episode") : default;
+        return new QueueEntry
+        {
+            QueueId = queueId,
+            ReleaseTitle = Text(row, "title"),
+            MediaTitle = Text(media, "title"),
+            Year = sonarr ? null : Number(media, "year"),
+            SeasonNumber = sonarr ? Number(episode, "seasonNumber") : null,
+            EpisodeNumber = sonarr ? Number(episode, "episodeNumber") : null,
+            Languages = Names(row, "languages"),
+            Quality = Text(Child(Child(row, "quality"), "quality"), "name"),
+            CustomFormatScore = Number(row, "customFormatScore"),
+            CustomFormatNames = Names(row, "customFormats"),
+            Size = Long(row, "size"),
+            State = details.GetQueueState(),
+            Details = details
+        };
     }
 
     private static ArrQueueDetails Details(JsonElement row)
@@ -89,6 +121,21 @@ public sealed class ArrQueueClient(HttpClient client)
         && row.TryGetProperty(name, out JsonElement value) && value.ValueKind == JsonValueKind.String
         && !string.IsNullOrWhiteSpace(value.GetString()) ? value.GetString()!.Trim() : null;
 
-    private static int? Number(JsonElement row, string name) => row.TryGetProperty(name, out JsonElement value)
+    private static int? Number(JsonElement row, string name) => row.ValueKind == JsonValueKind.Object
+        && row.TryGetProperty(name, out JsonElement value)
         && value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out int number) ? number : null;
+
+    private static long? Long(JsonElement row, string name) => row.ValueKind == JsonValueKind.Object
+        && row.TryGetProperty(name, out JsonElement value)
+        && value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out long number) ? number : null;
+
+    // Absent or oddly shaped nested objects read as missing rather than failing the whole snapshot.
+    private static JsonElement Child(JsonElement row, string name) => row.ValueKind == JsonValueKind.Object
+        && row.TryGetProperty(name, out JsonElement value) && value.ValueKind == JsonValueKind.Object ? value : default;
+
+    private static IReadOnlyList<string> Names(JsonElement row, string name) =>
+        row.ValueKind == JsonValueKind.Object && row.TryGetProperty(name, out JsonElement items) && items.ValueKind == JsonValueKind.Array
+            ? [.. items.EnumerateArray().Select(item => Text(item, "name")).Where(text => text is not null).Select(text => text!)
+                .Distinct(StringComparer.Ordinal)]
+            : [];
 }

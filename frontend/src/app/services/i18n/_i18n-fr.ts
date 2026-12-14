@@ -1,10 +1,12 @@
 import { TranslationKey } from './_i18n-key';
 import { webhooksFr } from './_i18n-webhooks';
 import { downloadsFr } from './_i18n-downloads';
+import { queueFr } from './_i18n-queue';
 
 export const i18nFr: Record<TranslationKey, string> = {
   ...webhooksFr,
   ...downloadsFr,
+  ...queueFr,
   'settings.backup.errorSizeLimit': 'La sauvegarde dépasse la taille autorisée. Limite : {size}.',
   'settings.backup.errorRequiredSpace': 'Espace disque insuffisant. Espace requis : {size}.',
   'settings.sizeUnits': 'Unités de taille des fichiers',
