@@ -8,6 +8,7 @@ import { ReleaseOverview } from './interfaces/releases/release-overview';
 import { ReleaseVersion } from './interfaces/releases/release-version';
 import { ReleasesService } from './services/releases.service';
 import { RequestLiveService } from './services/request-live.service';
+import { QueueLiveService } from './services/queue-live.service';
 import { AppI18nService } from './services/app-i18n.service';
 import { App } from './app';
 import { appRoutes } from './app.routes';
@@ -62,7 +63,7 @@ describe('App', () => {
     const root: HTMLElement = fixture.nativeElement;
     const toggle = root.querySelector<HTMLButtonElement>('.navigation-toggle')!;
     for (let i = 0; i < 2; i++) {
-      const badge = toggle.querySelector<HTMLElement>('.request-toggle-badge')!;
+      const badge = toggle.querySelector<HTMLElement>('.navigation-toggle-info')!;
       expect(badge.textContent?.trim()).toBe('info');
       expect(getComputedStyle(badge).color).toBe('rgb(250, 204, 21)');
       expect(badge.getAttribute('aria-hidden')).toBe('true');
@@ -78,8 +79,47 @@ describe('App', () => {
     }
     live.snapshot.set({ generation: 'one', revision: 2, pending: 0, checkedAt: null, status: 'ok' });
     await fixture.whenStable();
-    expect(toggle.querySelector('.request-toggle-badge')).toBeNull();
+    expect(toggle.querySelector('.navigation-toggle-info')).toBeNull();
     expect(root.querySelector('a[href="/requests"] .navigation-count')).toBeNull();
+  });
+
+  it('marks the queue entry and the menu icon for a queue alone', async () => {
+    TestBed.inject(QueueLiveService).snapshot.set({ count: 1234, stale: false });
+    const fixture = TestBed.createComponent(App);
+    await fixture.whenStable();
+    const root: HTMLElement = fixture.nativeElement;
+    const toggle = root.querySelector<HTMLButtonElement>('.navigation-toggle')!;
+
+    expect(root.querySelector('a[href="/queue"] .navigation-count')?.textContent?.trim()).toBe('999+');
+    expect(root.querySelector('a[href="/queue"]')?.getAttribute('aria-label')).toContain('1234 queue items');
+    expect(root.querySelector('a[href="/queue"] .navigation-count')?.getAttribute('title')).toContain('1234 queue items');
+    expect(root.querySelector('a[href="/requests"] .navigation-count')).toBeNull();
+    // The single mark on the menu icon stands for whichever count is up, so its hint names this one.
+    expect(toggle.querySelector('.navigation-toggle-info')?.textContent?.trim()).toBe('info');
+    expect(toggle.title).toContain('1234 queue items');
+    expect(toggle.getAttribute('aria-label')).toContain('1234 queue items');
+  });
+
+  it('dimms the queue mark and admits the count is out of date', async () => {
+    TestBed.inject(QueueLiveService).snapshot.set({ count: 3, stale: true });
+    const fixture = TestBed.createComponent(App);
+    await fixture.whenStable();
+    const root: HTMLElement = fixture.nativeElement;
+
+    expect(root.querySelector('a[href="/queue"] .navigation-count')?.classList.contains('is-stale')).toBe(true);
+    expect(root.querySelector('.navigation-toggle-info')?.classList.contains('is-stale')).toBe(true);
+    expect(root.querySelector<HTMLButtonElement>('.navigation-toggle')?.title).toContain('3 queue items (out of date)');
+  });
+
+  it('leaves the queue mark away while the queue is empty', async () => {
+    TestBed.inject(QueueLiveService).snapshot.set({ count: 0, stale: false });
+    const fixture = TestBed.createComponent(App);
+    await fixture.whenStable();
+    const root: HTMLElement = fixture.nativeElement;
+
+    expect(root.querySelector('a[href="/queue"] .navigation-count')).toBeNull();
+    expect(root.querySelector('.navigation-toggle-info')).toBeNull();
+    expect(root.querySelector<HTMLButtonElement>('.navigation-toggle')?.title).toBe('');
   });
 
   it('raises the update icon only while a newer stable release exists', () => {
@@ -109,23 +149,34 @@ describe('App', () => {
   });
 
   it.each([
-    { update: false, pending: 0 },
-    { update: true, pending: 0 },
-    { update: false, pending: 4 },
-    { update: true, pending: 4 },
-  ])('combines all active menu hints in the tooltip (update=$update, pending=$pending)', async ({ update, pending }) => {
-    overview.set(overviewWith('1.3.0', update));
-    TestBed.inject(RequestLiveService).snapshot.set({ generation: 'one', revision: 1, pending, checkedAt: null, status: 'ok' });
-    const fixture = TestBed.createComponent(App);
-    await fixture.whenStable();
-    const root: HTMLElement = fixture.nativeElement;
-    const toggle = root.querySelector<HTMLButtonElement>('.navigation-toggle')!;
-    const i18n = TestBed.inject(AppI18nService);
-    expect(toggle.title.includes(i18n.t('releases.updateAvailable'))).toBe(update);
-    expect(toggle.title.includes('4 pending requests')).toBe(pending > 0);
-    expect(toggle.getAttribute('aria-label')?.includes(i18n.t('releases.updateAvailable'))).toBe(update);
-    expect(root.querySelector('.request-toggle-badge')?.hasAttribute('title') ?? false).toBe(false);
-  });
+    { update: false, pending: 0, queue: 0 },
+    { update: true, pending: 0, queue: 0 },
+    { update: false, pending: 4, queue: 0 },
+    { update: true, pending: 4, queue: 0 },
+    { update: false, pending: 0, queue: 2 },
+    { update: true, pending: 0, queue: 2 },
+    { update: false, pending: 4, queue: 2 },
+    { update: true, pending: 4, queue: 2 },
+  ])(
+    'combines all active menu hints in the tooltip (update=$update, pending=$pending, queue=$queue)',
+    async ({ update, pending, queue }) => {
+      overview.set(overviewWith('1.3.0', update));
+      TestBed.inject(RequestLiveService).snapshot.set({ generation: 'one', revision: 1, pending, checkedAt: null, status: 'ok' });
+      TestBed.inject(QueueLiveService).snapshot.set({ count: queue, stale: false });
+      const fixture = TestBed.createComponent(App);
+      await fixture.whenStable();
+      const root: HTMLElement = fixture.nativeElement;
+      const toggle = root.querySelector<HTMLButtonElement>('.navigation-toggle')!;
+      const i18n = TestBed.inject(AppI18nService);
+      expect(toggle.title.includes(i18n.t('releases.updateAvailable'))).toBe(update);
+      expect(toggle.title.includes('4 pending requests')).toBe(pending > 0);
+      expect(toggle.title.includes('2 queue items')).toBe(queue > 0);
+      expect(toggle.getAttribute('aria-label')?.includes(i18n.t('releases.updateAvailable'))).toBe(update);
+      expect(root.querySelector('.navigation-toggle-info')?.hasAttribute('title') ?? false).toBe(false);
+      // One mark for both counts: it appears for either of them and never twice.
+      expect(root.querySelectorAll('.navigation-toggle-info').length).toBe(pending > 0 || queue > 0 ? 1 : 0);
+    },
+  );
 
   // The frame is the entry's own identity, so the rules resolving in the browser are the proof:
   // it is always tinted, an update only reveals the icon, and the tint follows the theme.

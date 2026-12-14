@@ -45,6 +45,34 @@ public sealed record ArrQueueDetails(string? Status = null, string[]? Messages =
         };
     }
 
+    /// <summary>
+    /// Queue list state: the import rules of <see cref="GetActivityState"/> first, then the raw queue status so a
+    /// paused or delayed transfer reads as such in its cell instead of collapsing into "queued".
+    /// </summary>
+    public string GetQueueState() => GetActivityState() switch
+    {
+        "importBlocked" => "importProblem",
+        "importing" => "importing",
+        "importPending" => "importPending",
+        "loading" => "downloading",
+        "queued" => Status switch
+        {
+            "paused" => "paused",
+            "delay" => "delayed",
+            _ => "queued"
+        },
+        _ => Status switch
+        {
+            "failed" => "failed",
+            "warning" => "warning",
+            "downloading" => "downloading",
+            "paused" => "paused",
+            "delay" => "delayed",
+            "queued" => "queued",
+            _ => "unknown"
+        }
+    };
+
     public static string[] ReadMessages(JsonElement payload, string property)
     {
         List<string> messages = [];
@@ -63,4 +91,6 @@ public sealed record ArrQueueDetails(string? Status = null, string[]? Messages =
 
 public sealed record ArrPendingRelease(int QueueId, int MediaId, int EpisodeId, ArrQueueDetails Details);
 
-public sealed record ArrQueueSnapshot(IReadOnlyDictionary<string, ArrQueueDetails> Downloads, IReadOnlyList<ArrPendingRelease> Pending);
+/// <summary><see cref="Entries"/> keeps every record on its own row; <see cref="Downloads"/> stays the grouped view the library reconciles against.</summary>
+public sealed record ArrQueueSnapshot(IReadOnlyDictionary<string, ArrQueueDetails> Downloads, IReadOnlyList<ArrPendingRelease> Pending,
+    IReadOnlyList<QueueEntry> Entries);

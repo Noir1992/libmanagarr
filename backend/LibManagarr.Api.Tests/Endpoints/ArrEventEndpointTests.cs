@@ -38,6 +38,26 @@ public sealed class ArrEventEndpointTests
     }
 
     [Theory]
+    [InlineData(ArrApplicationKind.Sonarr, "Grab", true)]
+    [InlineData(ArrApplicationKind.Sonarr, "Download", true)]
+    [InlineData(ArrApplicationKind.Radarr, "ManualInteractionRequired", true)]
+    [InlineData(ArrApplicationKind.Radarr, "MovieDelete", true)]
+    [InlineData(ArrApplicationKind.Sonarr, "EpisodeFileDelete", true)]
+    [InlineData(ArrApplicationKind.Sonarr, "Rename", false)]
+    [InlineData(ArrApplicationKind.Radarr, "Test", false)]
+    public async Task QueueRefreshIsScopedToTheAuthenticatedInstance(ArrApplicationKind kind, string eventType, bool refresh)
+    {
+        using AuthTestAppFactory factory = new();
+        using HttpClient client = factory.CreateCookielessClient();
+        var instance = await SeedAsync(factory, kind);
+        using var response = await PostAsync(client, instance.Id, instance.WebhookToken, $$"""{"eventType":"{{eventType}}"}""");
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        var batch = factory.Services.GetRequiredService<QueueUpdateSignals>().Take();
+        if (refresh) Assert.Equal(new ArrInstanceEvent(kind, instance.Id), Assert.Single(batch));
+        else Assert.Empty(batch);
+    }
+
+    [Theory]
     [InlineData("wrong")]
     [InlineData("missing")]
     [InlineData("unknown")]
@@ -133,6 +153,8 @@ public sealed class ArrEventEndpointTests
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
         factory.FakeTime.Advance(ArrEvents.QuietWindow);
         Assert.Equal(ArrApplicationKind.Radarr, Assert.Single(await factory.Services.GetRequiredService<ArrEvents>().WaitForBatchAsync(default)).Kind);
+        Assert.Equal(new ArrInstanceEvent(ArrApplicationKind.Radarr, radarr.Id),
+            Assert.Single(factory.Services.GetRequiredService<QueueUpdateSignals>().Take()));
 
         await factory.Services.GetRequiredService<ISettingsService>().UpdateAsync(s => s.RadarrInstances[0].WebhookToken = sonarr.WebhookToken, default);
         using HttpResponseMessage ambiguous = await PostAsync(client, sonarr.Id, sonarr.WebhookToken, """{"eventType":"Grab"}""");
@@ -211,6 +233,7 @@ public sealed class ArrEventEndpointTests
 
     private static async Task AssertNoPendingAsync(AuthTestAppFactory factory)
     {
+        Assert.Empty(factory.Services.GetRequiredService<QueueUpdateSignals>().Take());
         factory.FakeTime.Advance(ArrEvents.MaximumDelay);
         using CancellationTokenSource cancellation = new();
         Task<IReadOnlyList<ArrInstanceEvent>> waiting = factory.Services.GetRequiredService<ArrEvents>().WaitForBatchAsync(cancellation.Token);

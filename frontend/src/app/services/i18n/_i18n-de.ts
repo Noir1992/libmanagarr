@@ -2,11 +2,13 @@ import { TranslationKey } from './_i18n-key';
 import { requestLiveDe } from './_i18n-request-live';
 import { webhooksDe } from './_i18n-webhooks';
 import { downloadsDe } from './_i18n-downloads';
+import { queueDe } from './_i18n-queue';
 
 export const i18nDe: Record<TranslationKey, string> = {
   ...requestLiveDe,
   ...webhooksDe,
   ...downloadsDe,
+  ...queueDe,
   'settings.backup.errorSizeLimit': 'Das Backup überschreitet die zulässige Größe. Grenze: {size}.',
   'settings.backup.errorRequiredSpace': 'Es ist zu wenig Speicherplatz vorhanden. Benötigt: {size}.',
   'settings.sizeUnits': 'Einheiten für Dateigrößen',

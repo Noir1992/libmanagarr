@@ -1,4 +1,5 @@
 import { inject, Injectable } from '@angular/core';
+import { QueueRefreshService } from './queue-refresh.service';
 import { SymlinkService } from './symlink.service';
 
 const SYMLINK_AREAS = ['links', 'suggestions', 'rejections', 'count', 'settings'];
@@ -14,6 +15,7 @@ interface Change {
 @Injectable({ providedIn: 'root' })
 export class SymlinkLiveService {
   private readonly symlinks = inject(SymlinkService);
+  private readonly queue = inject(QueueRefreshService);
   private source: EventSource | null = null;
   private running = false;
   private pageActive = false;
@@ -44,6 +46,7 @@ export class SymlinkLiveService {
   start(): void {
     if (this.running) return;
     this.running = true;
+    this.queue.beginSession();
     this.session++;
     this.hiddenAt = document.hidden ? Date.now() : null;
     document.addEventListener('visibilitychange', this.visibility);
@@ -51,6 +54,7 @@ export class SymlinkLiveService {
   }
 
   stop(): void {
+    this.queue.disconnect();
     this.running = false;
     this.session++;
     this.source?.close();
@@ -93,6 +97,7 @@ export class SymlinkLiveService {
         }
         if (change.revision < this.revision) return;
         this.revision = change.revision;
+        this.queue.receive(change.areas);
         const areas = change.areas.filter(
           (area) =>
             ALL.includes(area) && (!SYMLINK_AREAS.includes(area) || !this.symlinks.isAreaCurrent(area, change.generation, change.revision)),
@@ -100,6 +105,7 @@ export class SymlinkLiveService {
         if (areas.length) this.mark(areas);
         this.delay = 1000;
       } catch {
+        this.queue.disconnect();
         this.mark(ALL);
       }
     };
@@ -110,6 +116,7 @@ export class SymlinkLiveService {
       if (this.source !== source) return;
       source.close();
       this.source = null;
+      this.queue.disconnect();
       console.debug('Symlink event stream disconnected; reconnecting.');
       this.retry = setTimeout(() => {
         this.retry = null;

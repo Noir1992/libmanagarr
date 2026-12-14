@@ -19,7 +19,7 @@ public static class ArrEventEndpoints
 
     private static async Task<IResult> ReceiveAsync(string instanceId, HttpRequest request,
         ISettingsService settingsService, ArrEvents events, ArrWebhookOperations verification, ArrDownloadService downloads,
-        ILoggerFactory loggerFactory, CancellationToken cancellationToken)
+        QueueUpdateSignals queue, ILoggerFactory loggerFactory, CancellationToken cancellationToken)
     {
         AppSettings settings = await settingsService.GetSnapshotAsync(cancellationToken);
         string? token = request.Headers[ArrWebhookCredentials.HeaderName].Count == 1
@@ -61,6 +61,9 @@ public static class ArrEventEndpoints
             {
                 await downloads.ObserveAsync(matches[0].Kind, instanceId, payload.RootElement, cancellationToken);
                 events.Request(matches[0].Kind, instanceId);
+                if (eventType.GetString() is "Grab" or "Download" or "ManualInteractionRequired"
+                    or "MovieDelete" or "SeriesDelete" or "MovieFileDelete" or "EpisodeFileDelete")
+                    queue.Request(matches[0].Kind, instanceId);
             }
             return Results.NoContent();
         }

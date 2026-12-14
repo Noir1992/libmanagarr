@@ -1,6 +1,7 @@
 import { WebhookTranslationKey } from './_i18n-webhooks';
 import { RequestLiveTranslationKey } from './_i18n-request-live';
 import { DownloadTranslationKey } from './_i18n-downloads';
+import { QueueTranslationKey } from './_i18n-queue';
 
 export type TranslationKey =
   | RequestLiveTranslationKey
@@ -12,6 +13,7 @@ export type TranslationKey =
   | 'settings.format.info'
   | WebhookTranslationKey
   | DownloadTranslationKey
+  | QueueTranslationKey
   | 'settings.backup.errorSizeLimit'
   | 'settings.backup.errorRequiredSpace'
   | 'settings.sizeUnits'

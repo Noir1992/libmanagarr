@@ -22,6 +22,7 @@ import { ReleasesService } from './services/releases.service';
 import { SymlinkLiveService } from './services/symlink-live.service';
 import { SymlinkService } from './services/symlink.service';
 import { RequestLiveService } from './services/request-live.service';
+import { QueueLiveService } from './services/queue-live.service';
 
 const NARROW_VIEWPORT_QUERY: string = '(max-width: 820px)';
 const SCROLL_TO_TOP_THRESHOLD: number = 300;
@@ -41,8 +42,12 @@ export class App implements OnInit, OnDestroy {
   protected readonly symlinks = inject(SymlinkService);
   private readonly symlinkLive = inject(SymlinkLiveService);
   protected readonly requestLive = inject(RequestLiveService);
+  protected readonly queueLive = inject(QueueLiveService);
   protected readonly requestCountLabel = computed(() =>
     this.i18n.t(this.requestLive.stale() ? 'requests.count.stale' : 'requests.count', { count: String(this.requestLive.pending() ?? 0) }),
+  );
+  protected readonly queueCountLabel = computed(() =>
+    this.i18n.t(this.queueLive.stale() ? 'queue.count.stale' : 'queue.count', { count: String(this.queueLive.count()) }),
   );
   protected readonly menuLabel = computed(() => {
     const hint = this.navigationTooltip()?.replace(/\n/g, ', ');
@@ -52,10 +57,17 @@ export class App implements OnInit, OnDestroy {
     const hints: string[] = [];
     if (this.updateAvailable()) hints.push(this.updateAvailableHint());
     if ((this.requestLive.pending() ?? 0) > 0) hints.push(this.requestCountLabel());
+    if (this.queueLive.count() > 0) hints.push(this.queueCountLabel());
     return hints.length ? hints.join('\n') : null;
   });
+  // One mark on the menu icon for both counts, so the tooltip carries which numbers it stands for.
+  protected readonly navigationBadge = computed(() => (this.requestLive.pending() ?? 0) > 0 || this.queueLive.count() > 0);
+  protected readonly navigationBadgeStale = computed(() => this.requestLive.stale() || this.queueLive.stale());
   protected readonly requestNavigationLabel = computed(
     () => this.requestsLabel() + ((this.requestLive.pending() ?? 0) > 0 ? ', ' + this.requestCountLabel() : ''),
+  );
+  protected readonly queueNavigationLabel = computed(
+    () => this.queueLabel() + (this.queueLive.count() > 0 ? ', ' + this.queueCountLabel() : ''),
   );
   private narrowMediaQuery?: MediaQueryList;
   protected readonly navigationOpen: WritableSignal<boolean> = signal<boolean>(false);
@@ -68,6 +80,7 @@ export class App implements OnInit, OnDestroy {
   protected readonly libraryTrendLabel: Signal<string> = computed((): string => this.i18n.t('navigation.libraryTrend'));
   protected readonly requestsLabel: Signal<string> = computed((): string => this.i18n.t('navigation.requests'));
   protected readonly calendarLabel: Signal<string> = computed((): string => this.i18n.t('navigation.calendar'));
+  protected readonly queueLabel: Signal<string> = computed((): string => this.i18n.t('navigation.queue'));
   protected readonly symlinksLabel: Signal<string> = computed((): string => this.i18n.t('navigation.symlinks'));
   protected readonly logsLabel: Signal<string> = computed((): string => this.i18n.t('navigation.logs'));
   protected readonly releasesLabel: Signal<string> = computed((): string => this.i18n.t('navigation.releases'));
@@ -98,9 +111,11 @@ export class App implements OnInit, OnDestroy {
       if (this.authService.state() !== 'authenticated') return;
       this.symlinkLive.start();
       this.requestLive.start();
+      this.queueLive.start();
       onCleanup(() => {
         this.symlinkLive.stop();
         this.requestLive.stop();
+        this.queueLive.stop();
       });
     });
   }

@@ -1,0 +1,165 @@
+.queue-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--theme-default-gap-small);
+  min-width: 0;
+}
+
+.queue-section-header {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--theme-default-gap-small);
+}
+
+.queue-section-title {
+  margin: 0;
+  color: var(--theme-text);
+  font-size: 1.05rem;
+  line-height: 1.35;
+  font-weight: 700;
+}
+
+.queue-stale,
+.queue-empty {
+  margin: 0;
+  color: var(--theme-muted);
+  font-size: 0.82rem;
+}
+
+.queue-scroll {
+  overflow-x: auto;
+}
+
+.queue-table {
+  width: 100%;
+  min-width: 1040px;
+}
+
+.queue-table .mat-column-status {
+  width: 215px;
+}
+
+.queue-table .mat-column-movie,
+.queue-table .mat-column-series {
+  width: 240px;
+}
+
+.queue-table .mat-column-year,
+.queue-table .mat-column-episode {
+  width: 90px;
+}
+
+.queue-table .mat-column-languages {
+  width: 185px;
+}
+
+.queue-table .mat-column-quality {
+  width: 150px;
+}
+
+.queue-table .mat-column-score {
+  width: 170px;
+}
+
+.queue-table .mat-column-size {
+  width: 100px;
+}
+
+.queue-media {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.queue-media-title {
+  color: var(--theme-text);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+// Same-type instances share a table, so their name keeps equal titles apart.
+.queue-media-instance {
+  color: var(--theme-muted);
+  font-size: 0.78rem;
+}
+
+.queue-text {
+  display: block;
+  color: var(--theme-text);
+  font-size: 0.88rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.queue-score,
+.queue-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-width: 0;
+}
+
+.queue-score-value {
+  color: var(--theme-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.queue-status {
+  max-width: 100%;
+}
+
+.queue-status-label,
+.queue-language,
+.queue-bubble {
+  padding: 0.2rem 0.5rem;
+  border-radius: 5px;
+  font-size: 0.78rem;
+  font-weight: 500;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.queue-status-label {
+  color: var(--theme-control-icon);
+  background: var(--theme-border-color);
+  font-weight: 600;
+}
+
+.queue-status[data-tone='active'] .queue-status-label {
+  color: var(--theme-download-active);
+  background: var(--theme-accent-soft);
+}
+
+.queue-status[data-tone='waiting'] .queue-status-label {
+  color: var(--theme-warning-color);
+  background: var(--theme-warning-surface);
+}
+
+.queue-status[data-tone='problem'] .queue-status-label {
+  color: var(--theme-danger-color);
+  background: var(--theme-danger-surface);
+}
+
+.queue-icon {
+  flex: 0 0 auto;
+}
+
+.queue-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin: 0;
+  padding: 0.25rem 0;
+  list-style: none;
+}
+
+.queue-language,
+.queue-bubble {
+  background: var(--theme-version-entry-soft);
+  color: var(--theme-download-active);
+}
