@@ -29,11 +29,13 @@ public sealed class JsonSettingsService : ISettingsService
     private readonly IHistoryStore historyStore;
     private AppSettings? snapshot;
     private readonly SymlinkChangeHub? changes;
+    private readonly RequestUpdateSignals? requestUpdates;
 
     public JsonSettingsService(StoragePaths storagePaths, LogFileService logFileService, IHistoryStore historyStore,
-        BackupOperationCoordinator writes, SymlinkChangeHub? changes = null)
+        BackupOperationCoordinator writes, SymlinkChangeHub? changes = null, RequestUpdateSignals? requestUpdates = null)
     {
         this.changes = changes;
+        this.requestUpdates = requestUpdates;
         this.logFileService = logFileService;
         this.historyStore = historyStore;
         storageLock = new BackupWriteGate(writes);
@@ -99,7 +101,9 @@ public sealed class JsonSettingsService : ISettingsService
             await historyStore.ReplaceSonarrInstanceSnapshotsAsync(published.SonarrSnapshots, cancellationToken);
             await historyStore.ReplaceRadarrInstanceSnapshotsAsync(published.RadarrSnapshots, cancellationToken);
             await historyStore.ReplaceLibraryFilterValuesAsync(published.LibraryFilterValues, cancellationToken);
+            bool seerrChanged = !SameSeerrConnection(snapshot?.Seerr, published.Seerr);
             Volatile.Write(ref snapshot, published);
+            if (seerrChanged) requestUpdates?.SettingsChanged();
             logFileService.UpdateSettings(published.Logging);
             changes?.Publish(SymlinkChangeHub.All);
             return normalized;
@@ -111,6 +115,10 @@ public sealed class JsonSettingsService : ISettingsService
     }
 
     private static byte[] SerializeForFile(AppSettings settings) => JsonSerializer.SerializeToUtf8Bytes(settings, FileSerializerOptions);
+
+    private static bool SameSeerrConnection(SeerrInstanceSettings? previous, SeerrInstanceSettings? current) =>
+        (previous?.Id, previous?.BaseUrl, previous?.ApiKey, previous?.WebhookCallbackUrl, previous?.WebhookSecret)
+        == (current?.Id, current?.BaseUrl, current?.ApiKey, current?.WebhookCallbackUrl, current?.WebhookSecret);
 
     private static void OmitStoreOwnedProperties(JsonTypeInfo typeInfo)
     {

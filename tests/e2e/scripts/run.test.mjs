@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { execute } from './process.mjs';
+import { selectScenarios } from './scenarios.mjs';
 
 // Exercise the real orchestrator with an executable Docker shim on the Linux CI platform.
 // This verifies orchestration and cleanup; it does not stand in for a real browser/container run.
@@ -56,14 +57,15 @@ if (args.includes('playwright')) {
   };
 }
 
-test('orchestrator executes all 24 cases with one runner, one baseline restore and one final teardown', { skip }, async (t) => {
+test('orchestrator executes the full catalog with one runner, one baseline restore and one final teardown', { skip }, async (t) => {
   const fixtureOfRun = await fixture(t);
   await fixtureOfRun.run('--suite', 'full');
   const calls = (await fixtureOfRun.calls()).map((item) => item.args);
   const summary = await fixtureOfRun.summary();
+  const expectedIds = selectScenarios({ suite: 'full' }).map((scenario) => scenario.id);
   assert.equal(summary.failed, false);
-  assert.equal(summary.completed.length, 24);
-  assert.equal(calls.filter((args) => args.includes('playwright')).length, 24);
+  assert.deepEqual(summary.completed, expectedIds);
+  assert.equal(calls.filter((args) => args.includes('playwright')).length, expectedIds.length);
   assert.equal(calls.filter((args) => args.includes('tar') && args.includes('-xzf')).length, 1);
   assert.equal(calls.filter((args) => args.includes('up') && args.at(-1) === 'runner').length, 1);
   assert.equal(calls.filter((args) => args.includes('down')).length, 1);
@@ -72,7 +74,7 @@ test('orchestrator executes all 24 cases with one runner, one baseline restore a
     false,
   );
   assert.equal(calls.filter((args) => args.includes('--check-offline')).length, 1);
-  assert.equal(calls.filter((args) => args.includes('bootstrap/reset.mjs')).length, 24);
+  assert.equal(calls.filter((args) => args.includes('bootstrap/reset.mjs')).length, expectedIds.length);
   assert.equal(new Set((await fixtureOfRun.calls()).map((item) => item.artifacts)).size, 1);
   assert.equal(
     calls.some((args) => args[0] === 'image' && args[1] === 'rm'),

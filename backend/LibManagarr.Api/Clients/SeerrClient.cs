@@ -7,6 +7,36 @@ namespace LibManagarr.Api.Clients;
 
 public sealed class SeerrClient(HttpClient httpClient)
 {
+    public async Task<int> GetPendingCountAsync(SeerrInstanceSettings instance, CancellationToken token)
+    {
+        JsonElement result = await GetAsync<JsonElement>(instance, "/api/v1/request/count", token);
+        if (result.ValueKind != JsonValueKind.Object || !result.TryGetProperty("pending", out JsonElement pending)
+            || pending.ValueKind != JsonValueKind.Number || !pending.TryGetInt32(out int count) || count < 0)
+            throw new JsonException("Invalid Seerr request count.");
+        return count;
+    }
+
+    public async Task<System.Text.Json.Nodes.JsonObject> GetWebhookAsync(SeerrInstanceSettings instance, CancellationToken token)
+    {
+        var result = await GetAsync<System.Text.Json.Nodes.JsonObject>(instance, "/api/v1/settings/notifications/webhook", token)
+            ?? throw new JsonException("Invalid Seerr webhook settings.");
+        // 3.0.1 can return an object here; expose the same editable JSON string on both versions.
+        if (result["options"]?["jsonPayload"] is System.Text.Json.Nodes.JsonObject payload)
+            result["options"]!["jsonPayload"] = payload.ToJsonString();
+        return result;
+    }
+
+    public async Task SaveWebhookAsync(SeerrInstanceSettings instance, System.Text.Json.Nodes.JsonObject configuration, CancellationToken token)
+    {
+        JsonElement status = await GetAsync<JsonElement>(instance, "/api/v1/status", token);
+        var body = (System.Text.Json.Nodes.JsonObject)configuration.DeepClone();
+        // The pinned E2E release predates Seerr's fix to stringify before storing its payload.
+        // Both contracts receive a JSON string; base64 remains entirely Seerr's responsibility.
+        if (status.TryGetProperty("version", out JsonElement version) && version.GetString()?.TrimStart('v') == "3.0.1")
+            body["options"]!["jsonPayload"] = JsonSerializer.Serialize(body["options"]!["jsonPayload"]!.GetValue<string>());
+        await SendAsync(HttpMethod.Post, instance, "/api/v1/settings/notifications/webhook", body, token);
+    }
+
     // Bounded parallelism for the per-media metadata calls that enrich one page of requests.
     private const int MetadataConcurrency = 8;
 

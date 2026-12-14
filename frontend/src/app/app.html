@@ -5,14 +5,19 @@
         type="button"
         mat-icon-button
         class="material-symbols-outlined navigation-toggle"
-        [attr.aria-label]="navigationToggleLabel()"
+        [attr.aria-label]="menuLabel()"
         [attr.aria-expanded]="navigationOpen()"
-        [attr.title]="updateAvailable() ? updateAvailableHint() : null"
+        [attr.title]="navigationTooltip()"
         (click)="toggleNavigation()"
       >
         <span aria-hidden="true">{{ navigationOpen() ? 'left_panel_close' : 'left_panel_open' }}</span>
         @if (updateAvailable()) {
           <mat-icon class="material-symbols-outlined download-badge navigation-toggle-badge" aria-hidden="true">download</mat-icon>
+        }
+        @if ((requestLive.pending() ?? 0) > 0) {
+          <mat-icon class="material-symbols-outlined request-toggle-badge" [class.is-stale]="requestLive.stale()" aria-hidden="true"
+            >info</mat-icon
+          >
         }
       </button>
 
@@ -61,9 +66,20 @@
           <mat-icon class="material-symbols-outlined">timeline</mat-icon>
           <span>{{ libraryTrendLabel() }}</span>
         </a>
-        <a routerLink="/requests" routerLinkActive="is-active" class="navigation-item" (click)="closeNavigation()">
+        <a
+          routerLink="/requests"
+          routerLinkActive="is-active"
+          class="navigation-item"
+          [attr.aria-label]="requestNavigationLabel()"
+          (click)="closeNavigation()"
+        >
           <mat-icon class="material-symbols-outlined">subscriptions</mat-icon>
           <span>{{ requestsLabel() }}</span>
+          @if ((requestLive.pending() ?? 0) > 0) {
+            <span class="navigation-count" [class.is-stale]="requestLive.stale()" [attr.title]="requestCountLabel()" aria-hidden="true">{{
+              requestLive.badge()
+            }}</span>
+          }
         </a>
         <a routerLink="/calendar" routerLinkActive="is-active" class="navigation-item" (click)="closeNavigation()">
           <mat-icon class="material-symbols-outlined">calendar_month</mat-icon>

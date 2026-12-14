@@ -26,5 +26,7 @@ test('E08: cancelling preserves a request and confirmation deletes it in real Se
   await expect(page.getByText('Inception', { exact: true })).toBeHidden();
   expect((await upstream()).results).toHaveLength(0);
   await page.reload();
+  // The list opens on the pending filter, so the unfiltered view proves the row is really gone.
+  await page.getByRole('button', { name: 'All', exact: true }).click();
   await expect(page.getByText('No data available', { exact: true })).toBeVisible();
 });

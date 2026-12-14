@@ -43,6 +43,14 @@ public static class RequestEndpoints
     {
         RouteGroupBuilder group = endpoints.MapGroup("/api/requests");
         group.RequireAuthorization();
+        group.AddEndpointFilter(async (context, next) =>
+        {
+            object? result = await next(context);
+            if (!HttpMethods.IsGet(context.HttpContext.Request.Method)
+                && result is IStatusCodeHttpResult { StatusCode: >= 200 and < 300 })
+                context.HttpContext.RequestServices.GetRequiredService<RequestUpdateSignals>().Request();
+            return result;
+        });
 
         group.MapGet("/", GetRequestsAsync);
         group.MapGet("{type}/poster/{tmdbId:int}", GetPosterAsync);

@@ -21,6 +21,7 @@ import { AuthService } from './services/auth.service';
 import { ReleasesService } from './services/releases.service';
 import { SymlinkLiveService } from './services/symlink-live.service';
 import { SymlinkService } from './services/symlink.service';
+import { RequestLiveService } from './services/request-live.service';
 
 const NARROW_VIEWPORT_QUERY: string = '(max-width: 820px)';
 const SCROLL_TO_TOP_THRESHOLD: number = 300;
@@ -39,6 +40,23 @@ export class App implements OnInit, OnDestroy {
   private readonly releasesService: ReleasesService = inject(ReleasesService);
   protected readonly symlinks = inject(SymlinkService);
   private readonly symlinkLive = inject(SymlinkLiveService);
+  protected readonly requestLive = inject(RequestLiveService);
+  protected readonly requestCountLabel = computed(() =>
+    this.i18n.t(this.requestLive.stale() ? 'requests.count.stale' : 'requests.count', { count: String(this.requestLive.pending() ?? 0) }),
+  );
+  protected readonly menuLabel = computed(() => {
+    const hint = this.navigationTooltip()?.replace(/\n/g, ', ');
+    return this.navigationToggleLabel() + (hint ? ', ' + hint : '');
+  });
+  protected readonly navigationTooltip = computed(() => {
+    const hints: string[] = [];
+    if (this.updateAvailable()) hints.push(this.updateAvailableHint());
+    if ((this.requestLive.pending() ?? 0) > 0) hints.push(this.requestCountLabel());
+    return hints.length ? hints.join('\n') : null;
+  });
+  protected readonly requestNavigationLabel = computed(
+    () => this.requestsLabel() + ((this.requestLive.pending() ?? 0) > 0 ? ', ' + this.requestCountLabel() : ''),
+  );
   private narrowMediaQuery?: MediaQueryList;
   protected readonly navigationOpen: WritableSignal<boolean> = signal<boolean>(false);
   protected readonly narrowViewport: WritableSignal<boolean> = signal<boolean>(false);
@@ -80,7 +98,11 @@ export class App implements OnInit, OnDestroy {
     effect((onCleanup) => {
       if (this.authService.state() !== 'authenticated') return;
       this.symlinkLive.start();
-      onCleanup(() => this.symlinkLive.stop());
+      this.requestLive.start();
+      onCleanup(() => {
+        this.symlinkLive.stop();
+        this.requestLive.stop();
+      });
     });
   }
 

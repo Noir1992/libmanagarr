@@ -13,6 +13,18 @@ const DEFAULT_LIMIT: number = 20;
 const DEFAULT_SORT_FIELD: string = 'createdAt';
 const DEFAULT_SORT_ORDER: string = 'desc';
 const NOT_CONFIGURED_PROBLEM_CODE: string = 'seerr-not-configured';
+const STATUS_STORAGE_KEY = 'requests:status';
+const FILTERS = ['pending', 'approved', 'processing', 'available', 'failed'];
+
+function readStatusFilter(): string | null {
+  try {
+    const stored = globalThis.localStorage.getItem(STATUS_STORAGE_KEY);
+    if (stored === 'all') return null;
+    return stored !== null && FILTERS.includes(stored) ? stored : 'pending';
+  } catch {
+    return 'pending';
+  }
+}
 
 @Injectable({ providedIn: 'root' })
 export class RequestsService {
@@ -23,7 +35,8 @@ export class RequestsService {
   private readonly totalState: WritableSignal<number> = signal<number>(0);
   private readonly pageState: WritableSignal<number> = signal<number>(DEFAULT_PAGE);
   private readonly limitState: WritableSignal<number> = signal<number>(DEFAULT_LIMIT);
-  private readonly statusFilterState: WritableSignal<string | null> = signal<string | null>(null);
+  private readonly statusFilterState: WritableSignal<string | null> = signal<string | null>(readStatusFilter());
+  private readVersion = 0;
   private readonly sortFieldState: WritableSignal<string> = signal<string>(DEFAULT_SORT_FIELD);
   private readonly sortOrderState: WritableSignal<string> = signal<string>(DEFAULT_SORT_ORDER);
   private readonly loadingState: WritableSignal<boolean> = signal<boolean>(false);
@@ -41,6 +54,7 @@ export class RequestsService {
   readonly notConfigured: Signal<boolean> = computed((): boolean => this.notConfiguredState());
 
   async loadAsync(): Promise<void> {
+    const version = ++this.readVersion;
     this.loadingState.set(true);
     this.loadErrorState.set(null);
     this.notConfiguredState.set(false);
@@ -58,12 +72,14 @@ export class RequestsService {
       }
 
       const response: SeerrRequestsResponse = await firstValueFrom(this.http.get<SeerrRequestsResponse>(this.apiUrl, { params }));
+      if (version !== this.readVersion) return;
 
       this.requestsState.set(response.requests ?? []);
       this.totalState.set(response.total ?? 0);
       this.pageState.set(response.page ?? this.pageState());
       this.limitState.set(response.limit ?? this.limitState());
     } catch (error: unknown) {
+      if (version !== this.readVersion) return;
       this.requestsState.set([]);
       this.totalState.set(0);
 
@@ -73,12 +89,17 @@ export class RequestsService {
         this.loadErrorState.set(this.readErrorMessage(error, 'requests.loadError'));
       }
     } finally {
-      this.loadingState.set(false);
+      if (version === this.readVersion) this.loadingState.set(false);
     }
   }
 
   async setStatusFilterAsync(status: string | null): Promise<void> {
     this.statusFilterState.set(status);
+    try {
+      globalThis.localStorage.setItem(STATUS_STORAGE_KEY, status ?? 'all');
+    } catch {
+      /* Storage can be disabled. */
+    }
     this.pageState.set(DEFAULT_PAGE);
     await this.loadAsync();
   }

@@ -1,9 +1,11 @@
 import { TranslationKey } from './_i18n-key';
+import { requestLiveEn } from './_i18n-request-live';
 import { webhooksEn } from './_i18n-webhooks';
 import { downloadsEn } from './_i18n-downloads';
 import { queueEn } from './_i18n-queue';
 
 export const i18nEn: Record<TranslationKey, string> = {
+  ...requestLiveEn,
   ...webhooksEn,
   ...downloadsEn,
   ...queueEn,

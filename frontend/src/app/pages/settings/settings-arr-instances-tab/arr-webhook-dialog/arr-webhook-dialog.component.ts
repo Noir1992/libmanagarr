@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { form, FormField, required } from '@angular/forms/signals';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatButtonModule } from '@angular/material/button';
@@ -30,7 +30,8 @@ export class ArrWebhookDialogComponent {
   protected readonly data = inject<ArrWebhookDialogData>(MAT_DIALOG_DATA);
   private readonly ref = inject<MatDialogRef<ArrWebhookDialogComponent, ArrWebhookDialogResult>>(MatDialogRef);
   private readonly api = inject(ArrWebhookApiService);
-  protected readonly busy = signal(false);
+  protected readonly pendingAction = signal<'save' | 'remove' | null>(null);
+  protected readonly busy = computed(() => this.pendingAction() !== null);
   protected readonly failure = signal('');
   protected readonly model = signal({
     callbackBaseUrl: this.data.status?.callbackUrl?.replace(/\/api\/integrations\/arr-events\/[^/]+$/, '') ?? window.location.origin,
@@ -48,7 +49,7 @@ export class ArrWebhookDialogComponent {
       (!remove && (this.fields().invalid() || ((this.data.status?.duplicates ?? 0) > 0 && !this.model().consolidateDuplicates)))
     )
       return;
-    this.busy.set(true);
+    this.pendingAction.set(remove ? 'remove' : 'save');
     this.failure.set('');
     this.ref.disableClose = true;
     try {
@@ -58,7 +59,7 @@ export class ArrWebhookDialogComponent {
     } catch (error) {
       this.failure.set(error instanceof Error ? error.message : this.i18n.t('settings.saveError'));
     } finally {
-      this.busy.set(false);
+      this.pendingAction.set(null);
       this.ref.disableClose = false;
     }
   }
