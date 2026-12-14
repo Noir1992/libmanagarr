@@ -17,9 +17,7 @@ Not affiliated with the Sonarr or Radarr projects.
 
 >## AI disclosure
 >
->This project is AI-assisted but not vibe-coded. AI is used as a tool for discussing specific problems,
->analysis, suggestions, and spell checking, never as a substitute for the logic, regression testing, code
->coverage, and static checks that gate every change. AI output is never trusted blindly.
+>This project uses AI to speedup development. Generated code is always checked by a human and is never trusted blindly!
 
 ---
 
@@ -59,7 +57,7 @@ services:
       - HTTP_PORTS=8080
     volumes:
       - ./libmanagarr-config:/config   # settings.json, database, logs
-      - ./media:/media                 # Media library - for symlink functionality (optional)
+      - ./media:/media                 # Media library root folder (optional) - required for symlink functionality 
       - ./libmanagarr-data:/app/data   # poster cache (optional)
     restart: unless-stopped
 ```

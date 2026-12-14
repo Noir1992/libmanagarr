@@ -45,7 +45,10 @@
   } @else {
     @if (data.status?.hasStoredIdentity || data.status?.agentId) {
       <button type="button" mat-flat-button class="danger-button" [disabled]="busy()" (click)="save(true)">
-        {{ i18n.t('settings.push.remove') }}
+        <span class="button-content">
+          <span>{{ i18n.t('settings.push.remove') }}</span>
+          <app-feedback-icon [state]="pendingAction() === 'remove' ? 'loading' : null" variant="inline" />
+        </span>
       </button>
     }
     <button
@@ -57,7 +60,7 @@
     >
       <span class="button-content"
         ><span>{{ i18n.t('settings.push.confirm') }}</span
-        ><app-feedback-icon [state]="busy() ? 'loading' : null" variant="inline"
+        ><app-feedback-icon [state]="pendingAction() === 'save' ? 'loading' : null" variant="inline"
       /></span>
     </button>
   }

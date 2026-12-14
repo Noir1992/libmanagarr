@@ -2,6 +2,9 @@ import { signal, WritableSignal } from '@angular/core';
 import type { Mock, MockInstance } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
+import { MatDialog } from '@angular/material/dialog';
+import { of, Subject } from 'rxjs';
+import { SeerrWebhookApiService } from '../../../../services/seerr-webhook-api.service';
 import { ARR_APPLICATION_KINDS } from '../../../../interfaces/general/arr-application-kind';
 import { SeerrInstanceFormGroup } from '../../../../interfaces/settings/seerr-instance-form-group';
 import { SeerrInstanceSettings } from '../../../../interfaces/settings/seerr-instance-settings';
@@ -15,6 +18,8 @@ describe('SettingsSeerrCardWidget', () => {
   let testConnectionSpy: Mock<AppSettingsService['testConnection']>;
   let saveSeerrInstanceSpy: Mock<AppSettingsService['saveSeerrInstance']>;
   let appSettingsServiceStub: Pick<AppSettingsService, 'testConnection' | 'saveSeerrInstance' | 'seerrInstance'>;
+  let webhookGet: Mock<SeerrWebhookApiService['get']>;
+  const dialog = { open: vi.fn() };
 
   const configuredInstance: SeerrInstanceSettings = {
     id: 'seerr-1',
@@ -35,6 +40,11 @@ describe('SettingsSeerrCardWidget', () => {
   }
 
   beforeEach(async () => {
+    webhookGet = vi
+      .fn<SeerrWebhookApiService['get']>()
+      .mockResolvedValue({ configured: false, foreignConfiguration: false, callbackUrl: null, reachable: true });
+    dialog.open.mockReset();
+    dialog.open.mockReturnValue({ afterClosed: () => of(false) });
     seerrInstanceSignal = signal<SeerrInstanceSettings | null>(null);
     testConnectionSpy = vi.fn().mockResolvedValue({ message: '', testedAt: null, isSuccess: true });
     saveSeerrInstanceSpy = vi.fn<AppSettingsService['saveSeerrInstance']>().mockImplementation(async (instance: SeerrInstanceSettings) => {
@@ -49,6 +59,8 @@ describe('SettingsSeerrCardWidget', () => {
     await TestBed.configureTestingModule({
       imports: [ReactiveFormsModule, SettingsSeerrCardWidget],
       providers: [
+        { provide: SeerrWebhookApiService, useValue: { get: webhookGet } },
+        { provide: MatDialog, useValue: dialog },
         { provide: AppSettingsService, useValue: appSettingsServiceStub },
         {
           provide: AppI18nService,
@@ -61,6 +73,9 @@ describe('SettingsSeerrCardWidget', () => {
                 'settings.instanceApiKey': 'API key',
                 'settings.instanceApiKey.info': 'API key info',
                 'settings.testConnection': 'Test connection',
+                'settings.push.setup': 'Set up webhook',
+                'settings.push.configured': 'Edit webhook',
+                'settings.push.check': 'Edit webhook',
                 'settings.remove': 'Remove',
                 'settings.saveError': 'Save error',
                 'settings.connectionChanged': 'Connection changed',
@@ -91,6 +106,59 @@ describe('SettingsSeerrCardWidget', () => {
     expect(compiled.querySelector('.danger-button')).toBeNull();
   });
 
+  const webhookButton = (): HTMLButtonElement =>
+    [...(fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('.instance-actions button')].find((button) =>
+      button.textContent?.includes('webhook'),
+    )!;
+
+  it('uses the ARR button design and offers setup for an unconfigured webhook', async () => {
+    fixture.componentRef.setInput('instanceGroup', createFormGroup(configuredInstance));
+    fixture.componentRef.setInput('isConfigured', true);
+    await fixture.whenStable();
+    expect(webhookButton().classList.contains('secondary-button')).toBe(true);
+    expect(webhookButton().querySelector('.button-content')).not.toBeNull();
+    expect(webhookButton().textContent?.trim()).toBe('Set up webhook');
+    expect(webhookButton().disabled).toBe(false);
+    expect(webhookGet).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers editing for a configured webhook and refreshes its status after closing the dialog', async () => {
+    const configured = { configured: true, foreignConfiguration: false, callbackUrl: 'http://app/api/seerr/events', reachable: true };
+    webhookGet.mockResolvedValue(configured);
+    fixture.componentRef.setInput('instanceGroup', createFormGroup(configuredInstance));
+    fixture.componentRef.setInput('isConfigured', true);
+    await fixture.whenStable();
+    expect(webhookButton().textContent?.trim()).toBe('Edit webhook');
+    dialog.open.mockImplementation(() => {
+      webhookGet.mockResolvedValue({ ...configured, configured: false, callbackUrl: null, hasWebhook: false });
+      return { afterClosed: () => of(true) };
+    });
+    webhookButton().click();
+    await fixture.whenStable();
+    expect(dialog.open).toHaveBeenCalledTimes(1);
+    expect(webhookGet).toHaveBeenCalledTimes(2);
+    expect(fixture.componentInstance['webhookStatus']()?.configured).toBe(false);
+    expect(webhookButton().textContent?.trim()).toBe('Set up webhook');
+  });
+
+  it('shows loading feedback while checking the webhook and keeps unknown states editable', async () => {
+    let reject!: (error: Error) => void;
+    webhookGet.mockReturnValue(
+      new Promise((_resolve, rejectRead) => {
+        reject = rejectRead;
+      }),
+    );
+    fixture.componentRef.setInput('isConfigured', true);
+    await fixture.whenStable();
+    expect(webhookButton().disabled).toBe(true);
+    expect(webhookButton().querySelector('.spinning')).not.toBeNull();
+    reject(new Error('unreachable'));
+    await expect.poll(() => webhookButton().disabled).toBe(false);
+    await fixture.whenStable();
+    expect(webhookButton().querySelector('.button-content > span')?.textContent).toBe('Set up webhook');
+    expect(webhookButton().disabled).toBe(false);
+  });
+
   it('shows the remove button when configured and emits removeInstance on click', () => {
     fixture.componentRef.setInput('isConfigured', true);
     fixture.detectChanges();
@@ -99,6 +167,65 @@ describe('SettingsSeerrCardWidget', () => {
     (fixture.nativeElement.querySelector('.danger-button') as HTMLButtonElement).click();
 
     expect(removeSpy).toHaveBeenCalled();
+  });
+
+  it('keeps the card idle throughout an open dialog and does not reload on cancel', async () => {
+    const closed = new Subject<boolean>();
+    dialog.open.mockReturnValue({ afterClosed: () => closed });
+    fixture.componentRef.setInput('instanceGroup', createFormGroup(configuredInstance));
+    fixture.componentRef.setInput('isConfigured', true);
+    await fixture.whenStable();
+    webhookButton().click();
+    await fixture.whenStable();
+    expect(dialog.open).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ width: '480px', panelClass: 'libmanagarr-dialog-panel' }),
+    );
+    expect(fixture.componentInstance['webhookBusy']()).toBe(false);
+    expect(webhookButton().querySelector('.spinning')).toBeNull();
+    expect(webhookGet).toHaveBeenCalledTimes(1);
+    closed.next(false);
+    closed.complete();
+    await fixture.whenStable();
+    expect(webhookGet).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    { configured: false, hasWebhook: false, callbackUrl: 'http://old/api/seerr/events', reachable: true, label: 'Set up webhook' },
+    { configured: false, hasWebhook: false, callbackUrl: null, reachable: false, label: 'Set up webhook' },
+    { configured: false, hasWebhook: true, callbackUrl: 'http://app/api/seerr/events', reachable: true, label: 'Edit webhook' },
+  ])('bases the label on a verified webhook: $label ($hasWebhook, $reachable)', async ({ label, ...status }) => {
+    webhookGet.mockResolvedValue({ ...status, foreignConfiguration: false });
+    fixture.componentRef.setInput('instanceGroup', createFormGroup(configuredInstance));
+    fixture.componentRef.setInput('isConfigured', true);
+    await fixture.whenStable();
+    expect(webhookButton().textContent?.trim()).toBe(label);
+  });
+
+  it('allows the dialog to open after a failed status check so setup can be retried', async () => {
+    webhookGet.mockRejectedValue(new Error('unreachable'));
+    fixture.componentRef.setInput('isConfigured', true);
+    await fixture.whenStable();
+    webhookButton().click();
+    await fixture.whenStable();
+    expect(dialog.open).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ data: null }));
+    expect(fixture.componentInstance['webhookBusy']()).toBe(false);
+  });
+
+  it('allows managing the webhook after connection edits are reverted', async () => {
+    const group = createFormGroup(configuredInstance);
+    fixture.componentRef.setInput('instanceGroup', group);
+    fixture.componentRef.setInput('isConfigured', true);
+    await fixture.whenStable();
+    const input: HTMLInputElement = fixture.nativeElement.querySelector('input[formControlName="baseUrl"]');
+    input.value = 'http://changed';
+    input.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    expect(webhookButton().disabled).toBe(true);
+    input.value = configuredInstance.baseUrl;
+    input.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    expect(webhookButton().disabled).toBe(false);
   });
 
   it('saves the instance through the service after a successful connection test', async () => {

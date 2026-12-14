@@ -18,6 +18,8 @@ test('decline a pending real Seerr request through the UI', async ({ request, pa
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('textbox').fill('Declined by browser E2E');
   await dialog.getByRole('button', { name: /Decline/, exact: false }).click();
+  // Pending is the default now; switch to All to inspect the declined row and persist the choice.
+  await page.getByRole('button', { name: 'All', exact: true }).click();
   await expect(page.getByText('Declined', { exact: true })).toBeVisible();
   const upstream = await request.get('http://seerr:5055/api/v1/request?take=10', { headers: { 'X-Api-Key': seerrKey } });
   expect(upstream.ok()).toBeTruthy();

@@ -7,6 +7,8 @@ import { provideRouter } from '@angular/router';
 import { ReleaseOverview } from './interfaces/releases/release-overview';
 import { ReleaseVersion } from './interfaces/releases/release-version';
 import { ReleasesService } from './services/releases.service';
+import { RequestLiveService } from './services/request-live.service';
+import { AppI18nService } from './services/app-i18n.service';
 import { App } from './app';
 import { appRoutes } from './app.routes';
 
@@ -50,6 +52,36 @@ describe('App', () => {
     expect(versionEntry?.querySelector('.navigation-version-value')?.textContent).toContain('1.3.0');
   });
 
+  it.each([false, true])('shows the full accessible pending count with both badges (narrow=%s)', async (narrow) => {
+    stubNarrowViewport(narrow);
+    overview.set(overviewWith('1.3.0', true));
+    const live = TestBed.inject(RequestLiveService);
+    live.snapshot.set({ generation: 'one', revision: 1, pending: 1234, checkedAt: null, status: 'ok' });
+    const fixture = TestBed.createComponent(App);
+    await fixture.whenStable();
+    const root: HTMLElement = fixture.nativeElement;
+    const toggle = root.querySelector<HTMLButtonElement>('.navigation-toggle')!;
+    for (let i = 0; i < 2; i++) {
+      const badge = toggle.querySelector<HTMLElement>('.request-toggle-badge')!;
+      expect(badge.textContent?.trim()).toBe('info');
+      expect(getComputedStyle(badge).color).toBe('rgb(250, 204, 21)');
+      expect(badge.getAttribute('aria-hidden')).toBe('true');
+      expect(toggle.getAttribute('aria-label')).toContain('1234 pending requests');
+      expect(root.querySelector('a[href="/requests"]')?.getAttribute('aria-label')).toContain('1234');
+      expect(root.querySelector('a[href="/requests"] .navigation-count')?.textContent?.trim()).toBe('999+');
+      const update = toggle.querySelector<HTMLElement>('.navigation-toggle-badge')!;
+      expect(getComputedStyle(badge).bottom).toBe('0px');
+      expect(getComputedStyle(update).top).toBe('0px');
+      expect(badge.getBoundingClientRect().top).toBeGreaterThanOrEqual(update.getBoundingClientRect().bottom);
+      toggle.click();
+      await fixture.whenStable();
+    }
+    live.snapshot.set({ generation: 'one', revision: 2, pending: 0, checkedAt: null, status: 'ok' });
+    await fixture.whenStable();
+    expect(toggle.querySelector('.request-toggle-badge')).toBeNull();
+    expect(root.querySelector('a[href="/requests"] .navigation-count')).toBeNull();
+  });
+
   it('raises the update icon only while a newer stable release exists', () => {
     overview.set(overviewWith('1.3.0', false));
 
@@ -74,6 +106,25 @@ describe('App', () => {
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('.navigation-toggle-badge')).toBeNull();
     expect(visibleIcon?.classList.contains('is-visible')).toBe(false);
+  });
+
+  it.each([
+    { update: false, pending: 0 },
+    { update: true, pending: 0 },
+    { update: false, pending: 4 },
+    { update: true, pending: 4 },
+  ])('combines all active menu hints in the tooltip (update=$update, pending=$pending)', async ({ update, pending }) => {
+    overview.set(overviewWith('1.3.0', update));
+    TestBed.inject(RequestLiveService).snapshot.set({ generation: 'one', revision: 1, pending, checkedAt: null, status: 'ok' });
+    const fixture = TestBed.createComponent(App);
+    await fixture.whenStable();
+    const root: HTMLElement = fixture.nativeElement;
+    const toggle = root.querySelector<HTMLButtonElement>('.navigation-toggle')!;
+    const i18n = TestBed.inject(AppI18nService);
+    expect(toggle.title.includes(i18n.t('releases.updateAvailable'))).toBe(update);
+    expect(toggle.title.includes('4 pending requests')).toBe(pending > 0);
+    expect(toggle.getAttribute('aria-label')?.includes(i18n.t('releases.updateAvailable'))).toBe(update);
+    expect(root.querySelector('.request-toggle-badge')?.hasAttribute('title') ?? false).toBe(false);
   });
 
   // The frame is the entry's own identity, so the rules resolving in the browser are the proof:

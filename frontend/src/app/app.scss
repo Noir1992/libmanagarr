@@ -253,6 +253,20 @@
 .navigation-toggle {
   position: relative;
 
+  .request-toggle-badge {
+    position: absolute;
+    bottom: 0;
+    right: 0;
+    width: 15px;
+    height: 15px;
+    border-radius: 50%;
+    background: var(--theme-panel-bg);
+    color: #facc15;
+    font-size: 15px;
+    line-height: 15px;
+    pointer-events: none;
+  }
+
   .navigation-toggle-badge {
     position: absolute;
     top: 0;
@@ -262,4 +276,8 @@
     font-size: 13px;
     pointer-events: none;
   }
+}
+
+.is-stale {
+  opacity: 0.65;
 }

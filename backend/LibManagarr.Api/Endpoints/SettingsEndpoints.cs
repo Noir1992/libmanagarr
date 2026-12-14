@@ -29,7 +29,7 @@ public static class SettingsEndpoints
         group.MapDelete("/radarr/{index:int}", DeleteRadarrInstanceAsync);
         group.MapGet("/seerr", GetSeerrInstanceAsync);
         group.MapPut("/seerr", SaveSeerrInstanceAsync);
-        group.MapDelete("/seerr", DeleteSeerrInstanceAsync);
+        group.MapDelete("/seerr", DeleteSeerrWithWebhookAsync);
         group.MapPost("/test-connection", TestConnectionAsync);
         group.MapPost("/sync", SyncInstanceAsync);
 
@@ -398,6 +398,12 @@ public static class SettingsEndpoints
     {
         using IDisposable updateLease = await settingsService.BeginUpdateAsync(cancellationToken);
         AppSettings currentSettings = await settingsService.GetAsync(cancellationToken);
+        // These fields belong to the server and cannot be replaced by an instance form payload.
+        instance.WebhookSecret = currentSettings.Seerr?.WebhookSecret;
+        instance.WebhookCallbackUrl = currentSettings.Seerr?.WebhookCallbackUrl;
+        bool sameConnection = currentSettings.Seerr?.BaseUrl.TrimEnd('/') == instance.BaseUrl?.Trim().TrimEnd('/')
+            && currentSettings.Seerr?.ApiKey == instance.ApiKey?.Trim();
+        instance.WebhookConfigured = sameConnection ? currentSettings.Seerr?.WebhookConfigured : null;
         currentSettings.Seerr = instance;
 
         Dictionary<string, string[]> validationErrors = AppSettingsValidator.ValidateSeerr(instance);
@@ -408,6 +414,22 @@ public static class SettingsEndpoints
 
         await settingsService.SaveAsync(currentSettings, cancellationToken);
         return TypedResults.NoContent();
+    }
+
+    private static async Task<IResult> DeleteSeerrWithWebhookAsync(ISettingsService settingsService,
+        SeerrWebhookService webhook, CancellationToken cancellationToken)
+    {
+        bool cleanupFailed = false;
+        if ((await settingsService.GetSnapshotAsync(cancellationToken)).Seerr?.WebhookSecret is not null)
+        {
+            try { await webhook.DeleteAsync(cancellationToken); }
+            catch (Exception error) when (error is HttpRequestException or System.Text.Json.JsonException or ApiProblemException || error is OperationCanceledException && !cancellationToken.IsCancellationRequested)
+            { cleanupFailed = true; }
+        }
+        await DeleteSeerrInstanceAsync(settingsService, cancellationToken);
+        return cleanupFailed
+            ? Results.Problem(statusCode: 502, title: "Seerr removed. Its webhook could not be disabled; remove it in Seerr manually.")
+            : Results.NoContent();
     }
 
     private static async Task<NoContent> DeleteSeerrInstanceAsync(

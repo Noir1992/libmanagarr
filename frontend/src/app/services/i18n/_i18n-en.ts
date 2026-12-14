@@ -1,8 +1,10 @@
 import { TranslationKey } from './_i18n-key';
+import { requestLiveEn } from './_i18n-request-live';
 import { webhooksEn } from './_i18n-webhooks';
 import { downloadsEn } from './_i18n-downloads';
 
 export const i18nEn: Record<TranslationKey, string> = {
+  ...requestLiveEn,
   ...webhooksEn,
   ...downloadsEn,
   'settings.backup.errorSizeLimit': 'The backup exceeds the allowed size. Limit: {size}.',

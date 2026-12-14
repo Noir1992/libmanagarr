@@ -17,7 +17,10 @@ import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
-import { Subscription } from 'rxjs';
+import { MatDialog } from '@angular/material/dialog';
+import { SeerrWebhookApiService, SeerrWebhookStatus } from '../../../../services/seerr-webhook-api.service';
+import { SeerrWebhookDialog } from '../seerr-webhook-dialog/seerr-webhook-dialog';
+import { firstValueFrom, Subscription } from 'rxjs';
 import { ARR_APPLICATION_KINDS } from '../../../../interfaces/general/arr-application-kind';
 import { FeedbackState } from '../../../../interfaces/general/feedback-state';
 import { SeerrInstanceFormGroup } from '../../../../interfaces/settings/seerr-instance-form-group';
@@ -42,6 +45,56 @@ type SeerrConnectionField = 'baseUrl' | 'apiKey';
   styleUrl: './settings-seerr-card.widget.scss',
 })
 export class SettingsSeerrCardWidget implements OnDestroy {
+  private readonly webhookApi = inject(SeerrWebhookApiService);
+  private readonly dialog = inject(MatDialog);
+  protected readonly webhookBusy = signal(false);
+  protected readonly webhookError = signal('');
+  protected readonly webhookStatus = signal<SeerrWebhookStatus | null>(null);
+  private webhookRead = 0;
+  protected readonly webhookLabel = computed(() =>
+    this.i18n.t(this.webhookStatus()?.configured || this.webhookStatus()?.hasWebhook ? 'settings.push.configured' : 'settings.push.setup'),
+  );
+
+  protected canManageWebhook(): boolean {
+    return (
+      this.isConfigured() &&
+      !this.webhookBusy() &&
+      !this.isDeletingState() &&
+      !this.isTestingState() &&
+      buildInstanceFingerprint(this.instanceGroup().getRawValue()) === this.initialInstanceFingerprintState()
+    );
+  }
+
+  private async loadWebhookStatus(): Promise<void> {
+    const read = ++this.webhookRead;
+    if (!this.isConfigured()) {
+      this.webhookStatus.set(null);
+      this.webhookError.set('');
+      this.webhookBusy.set(false);
+      return;
+    }
+    this.webhookBusy.set(true);
+    try {
+      const status = await this.webhookApi.get();
+      if (read !== this.webhookRead) return;
+      this.webhookStatus.set(status);
+      this.webhookError.set(status.reachable ? '' : this.i18n.t('settings.push.unreachable'));
+    } catch {
+      if (read === this.webhookRead) this.webhookError.set(this.i18n.t('settings.push.unreachable'));
+    } finally {
+      if (read === this.webhookRead) this.webhookBusy.set(false);
+    }
+  }
+
+  protected async openWebhook(): Promise<void> {
+    if (!this.canManageWebhook()) return;
+    const changed = await firstValueFrom(
+      this.dialog
+        .open(SeerrWebhookDialog, { data: this.webhookStatus(), width: '480px', maxWidth: '95vw', panelClass: 'libmanagarr-dialog-panel' })
+        .afterClosed(),
+    );
+    if (changed) await this.loadWebhookStatus();
+  }
   private readonly i18n: AppI18nService = inject(AppI18nService);
   private readonly appSettingsService: AppSettingsService = inject(AppSettingsService);
   private readonly initialInstanceFingerprintState: WritableSignal<string> = signal<string>('');
@@ -86,6 +139,10 @@ export class SettingsSeerrCardWidget implements OnDestroy {
   protected readonly connectionHintMessageState: WritableSignal<string | null> = signal<string | null>(null);
 
   constructor() {
+    effect(() => {
+      this.instanceGroup();
+      void this.loadWebhookStatus();
+    });
     // The parent replaces the whole form group when it resyncs from the service, so the
     // subscriptions and the baseline fingerprint have to follow the current input value.
     effect(() => {
@@ -101,6 +158,7 @@ export class SettingsSeerrCardWidget implements OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.webhookRead++;
     if (this.connectionFeedbackTimeout) {
       clearTimeout(this.connectionFeedbackTimeout);
       this.connectionFeedbackTimeout = undefined;
@@ -175,6 +233,7 @@ export class SettingsSeerrCardWidget implements OnDestroy {
       instanceGroup.controls.testMessage.setValue('');
       this.connectionHintMessageState.set(null);
       await this.saveInstanceAsync();
+      await this.loadWebhookStatus();
       this.initialInstanceFingerprintState.set(fingerprint);
       this.setConnectionFeedback('success', null);
     } catch (error) {
