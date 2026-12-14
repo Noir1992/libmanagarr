@@ -1,5 +1,5 @@
 import { AppDatePipe } from '../../pipes/app-date.pipe';
-import { ChangeDetectionStrategy, Component, computed, inject, OnInit, Signal, signal, WritableSignal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, OnInit, OnDestroy, Signal, signal, WritableSignal } from '@angular/core';
 import { MatIcon } from '@angular/material/icon';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatDialog } from '@angular/material/dialog';
@@ -12,6 +12,7 @@ import { SeerrRequestUpdate } from '../../interfaces/requests/seerr-request-upda
 import { AppI18nService } from '../../services/app-i18n.service';
 import { TranslationKey } from '../../services/i18n/_i18n-key';
 import { RequestsService } from '../../services/requests.service';
+import { RequestLiveService } from '../../services/request-live.service';
 import { openErrorToast, openSuccessToast } from '../../utils/feedback-toast-utils';
 import { RequestDeclineDialogWidget } from '../../widgets/request-decline-dialog/request-decline-dialog.widget';
 import { RequestDeleteDialogWidget } from '../../widgets/request-delete-dialog/request-delete-dialog.widget';
@@ -46,7 +47,9 @@ const FILTERABLE_STATUSES: readonly Exclude<SeerrRequestStatus, 'unknown'>[] = [
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './requests.page.scss',
 })
-export class RequestsPage implements OnInit {
+export class RequestsPage implements OnInit, OnDestroy {
+  private readonly live = inject(RequestLiveService);
+  private unsubscribe?: () => void;
   private readonly requestsService: RequestsService = inject(RequestsService);
   private readonly i18n: AppI18nService = inject(AppI18nService);
   private readonly dialog: MatDialog = inject(MatDialog);
@@ -98,7 +101,13 @@ export class RequestsPage implements OnInit {
   );
 
   ngOnInit(): void {
+    this.unsubscribe = this.live.subscribe(() => this.requestsService.loadAsync());
     void this.requestsService.loadAsync();
+    void this.live.reconcile();
+  }
+
+  ngOnDestroy(): void {
+    this.unsubscribe?.();
   }
 
   protected isActiveFilter(value: SeerrRequestStatus | null): boolean {

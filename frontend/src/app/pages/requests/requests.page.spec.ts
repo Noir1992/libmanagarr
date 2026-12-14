@@ -10,6 +10,7 @@ import { SeerrRequest } from '../../interfaces/requests/seerr-request';
 import { SeerrRequestEditOptions } from '../../interfaces/requests/seerr-request-edit-options';
 import { SeerrRequestUpdate } from '../../interfaces/requests/seerr-request-update';
 import { RequestsService } from '../../services/requests.service';
+import { RequestLiveService } from '../../services/request-live.service';
 import { RequestDeclineDialogWidget } from '../../widgets/request-decline-dialog/request-decline-dialog.widget';
 import { RequestDeleteDialogWidget } from '../../widgets/request-delete-dialog/request-delete-dialog.widget';
 import { RequestEditDialogWidget } from '../../widgets/request-edit-dialog/request-edit-dialog.widget';
@@ -138,6 +139,7 @@ describe('RequestsPage', () => {
       imports: [RequestsPage],
       providers: [
         provideRouter([]),
+        { provide: RequestLiveService, useValue: { subscribe: () => () => undefined, reconcile: async () => undefined } },
         { provide: RequestsService, useValue: stub },
         { provide: MatDialog, useValue: dialog },
         { provide: MatSnackBar, useValue: snackBar },

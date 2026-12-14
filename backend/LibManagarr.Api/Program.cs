@@ -33,7 +33,7 @@ static async Task<int> RunHostAsync(string[] args, ApplicationRestart restart)
         options.SerializerOptions.Converters.Add(new JsonStringEnumConverter());
         options.SerializerOptions.TypeInfoResolver = new DefaultJsonTypeInfoResolver
         {
-            Modifiers = { ArrWebhookCredentials.HideToken }
+            Modifiers = { ArrWebhookCredentials.HideToken, SeerrWebhookCredentials.HideSecret }
         };
     });
     builder.Services.AddOptions<FrontendOptions>()
@@ -121,6 +121,10 @@ static async Task<int> RunHostAsync(string[] args, ApplicationRestart restart)
     builder.Services.AddSingleton<MediaTitleRefreshService>();
     builder.Services.AddHostedService<MediaTitleRefreshBackgroundService>();
     builder.Services.AddHttpClient<SeerrClient>();
+    builder.Services.AddSingleton<RequestUpdateSignals>();
+    builder.Services.AddSingleton<RequestCountService>();
+    builder.Services.AddSingleton<SeerrWebhookService>();
+    builder.Services.AddHostedService<RequestUpdatesBackgroundService>();
     builder.Services.AddHttpClient<PosterCacheService>();
     builder.Services.AddSingleton<IPosterCacheService, PosterCacheService>();
 
@@ -185,7 +189,8 @@ static async Task<int> RunHostAsync(string[] args, ApplicationRestart restart)
         options.OnRejected = static async (context, cancellationToken) =>
         {
             HttpContext httpContext = context.HttpContext;
-            if (httpContext.GetEndpoint()?.Metadata.GetMetadata<ArrWebhookAuthenticationMetadata>() is not null)
+            if (httpContext.GetEndpoint()?.Metadata.GetMetadata<ArrWebhookAuthenticationMetadata>() is not null
+                || httpContext.GetEndpoint()?.Metadata.GetMetadata<SeerrWebhookAuthenticationMetadata>() is not null)
             {
                 httpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
                 return;
@@ -300,6 +305,8 @@ static async Task<int> RunHostAsync(string[] args, ApplicationRestart restart)
     app.MapAccountEndpoints();
     app.MapSettingsEndpoints();
     app.MapArrEventEndpoints();
+    app.MapSeerrEventEndpoints();
+    app.MapRequestLiveEndpoints();
     app.MapArrWebhookEndpoints();
     app.MapLogsEndpoints();
     app.MapSonarrEndpoints();

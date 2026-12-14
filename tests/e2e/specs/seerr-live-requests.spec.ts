@@ -1,0 +1,131 @@
+import { expect, test } from '@playwright/test';
+import { createServer, request as upstreamRequest } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { instanceSettings, login, mutation, prepareAccount, seerrKey } from '../fixtures/app.js';
+
+const parsePayload = (payload: string | Record<string, unknown>): unknown => (typeof payload === 'string' ? JSON.parse(payload) : payload);
+
+test('E21: central polling, webhook setup, live pending list and fallback after disabling', async ({ request, page }) => {
+  test.setTimeout(300_000);
+  const headers = { 'X-Api-Key': seerrKey };
+  let countReads = 0;
+  let lastCountAt = 0;
+  // Observe the real backend-to-Seerr boundary, including the absence of polling in webhook mode.
+  const proxy = createServer((incoming, outgoing) => {
+    if (incoming.url === '/api/v1/request/count') {
+      countReads++;
+      lastCountAt = Date.now();
+    }
+    const upstream = upstreamRequest(
+      `http://seerr:5055${incoming.url}`,
+      { method: incoming.method, headers: incoming.headers },
+      (response) => {
+        outgoing.writeHead(response.statusCode ?? 502, response.headers);
+        response.pipe(outgoing);
+      },
+    );
+    upstream.on('error', () => {
+      outgoing.writeHead(502);
+      outgoing.end();
+    });
+    incoming.pipe(upstream);
+  });
+  await new Promise<void>((resolve) => proxy.listen(0, '0.0.0.0', resolve));
+  const address = proxy.address();
+  expect(typeof address).toBe('object');
+  const port = (address as AddressInfo).port;
+  let createdId: number | undefined;
+  const createdIds = new Set<number>();
+  try {
+    const defaultsResponse = await request.get('http://seerr:5055/api/v1/settings/notifications/webhook', { headers });
+    expect(defaultsResponse.ok()).toBeTruthy();
+    const defaultPayload = parsePayload((await defaultsResponse.json()).options.jsonPayload as string | Record<string, unknown>);
+    const seeded = await request.get('http://seerr:5055/api/v1/request?take=10', { headers });
+    for (const row of (await seeded.json()).results as { id: number }[]) {
+      expect((await request.delete(`http://seerr:5055/api/v1/request/${row.id}`, { headers })).ok()).toBeTruthy();
+    }
+    await prepareAccount(request);
+    await mutation(request, 'put', '/api/settings/seerr', { baseUrl: `http://runner:${port}`, apiKey: seerrKey });
+    await login(page);
+    await page.goto('/requests');
+    await expect(page.locator('.request-toggle-badge')).toHaveCount(0);
+    const users = await request.get('http://seerr:5055/api/v1/user?take=20', { headers });
+    const requester = ((await users.json()).results as { id: number; email: string }[]).find(
+      (user) => user.email === 'requester@example.test',
+    );
+    expect(requester).toBeDefined();
+    const create = async () => {
+      const response = await request.post('http://seerr:5055/api/v1/request', {
+        headers: { ...headers, 'X-API-User': String(requester!.id) },
+        data: { mediaType: 'movie', mediaId: 27205 },
+      });
+      expect(response.ok()).toBeTruthy();
+      const row = (await response.json()) as { id: number; status: number };
+      expect(row.status).toBe(1);
+      createdId = row.id;
+      createdIds.add(row.id);
+    };
+
+    // No browser refresh: only the central fallback can discover this external request.
+    await create();
+    await expect(page.locator('.request-toggle-badge')).toHaveText('info', { timeout: 80_000 });
+    await expect(page.locator('a[href="/requests"] .navigation-count')).toHaveText('1');
+    await expect(page.getByText('Inception', { exact: true })).toBeVisible();
+    await instanceSettings(page);
+    await page.getByRole('button', { name: 'Set up webhook', exact: true }).click();
+    await page.getByLabel('Callback base address', { exact: true }).fill('http://app:8080');
+    await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByRole('dialog')).toBeHidden();
+    await page.goto('/requests');
+    await expect(page.getByText('Inception', { exact: true })).toBeVisible();
+    await expect.poll(() => Date.now() - lastCountAt).toBeGreaterThan(500);
+    const configuredReads = countReads;
+    const intervalEnd = Date.now() + 65_000;
+    await expect
+      .poll(() => ({ elapsed: Date.now() >= intervalEnd, reads: countReads }), { timeout: 70_000, intervals: [1000] })
+      .toEqual({ elapsed: true, reads: configuredReads });
+
+    const wrong = await request.post('/api/seerr/events', {
+      headers: { Authorization: 'wrong-secret' },
+      data: { notification_type: 'MEDIA_PENDING' },
+    });
+    expect(wrong.status()).toBe(404);
+    expect(countReads).toBe(configuredReads);
+    const declined = await request.post(`http://seerr:5055/api/v1/request/${createdId}/decline`, { headers });
+    expect(declined.ok()).toBeTruthy();
+    await expect(page.locator('.request-toggle-badge')).toHaveCount(0, { timeout: 30_000 });
+    await expect(page.getByText('Inception', { exact: true })).toBeHidden();
+    expect((await request.delete(`http://seerr:5055/api/v1/request/${createdId}`, { headers })).ok()).toBeTruthy();
+    createdIds.delete(createdId!);
+    createdId = undefined;
+    await create();
+    await expect(page.locator('.request-toggle-badge')).toHaveText('info', { timeout: 30_000 });
+    await expect(page.locator('a[href="/requests"] .navigation-count')).toHaveText('1');
+    await expect(page.getByText('Inception', { exact: true })).toBeVisible();
+
+    await instanceSettings(page);
+    await page.getByRole('button', { name: 'Edit webhook', exact: true }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Remove', exact: true }).click();
+    await expect(page.getByRole('dialog')).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Set up webhook', exact: true })).toBeVisible();
+    const removedWebhook = await request.get('http://seerr:5055/api/v1/settings/notifications/webhook', { headers });
+    expect(removedWebhook.ok()).toBeTruthy();
+    const removedConfiguration = (await removedWebhook.json()) as {
+      enabled: boolean;
+      options: { webhookUrl: string; authHeader: string; jsonPayload: string | Record<string, unknown> };
+    };
+    expect(removedConfiguration.enabled).toBe(false);
+    expect(removedConfiguration.options.webhookUrl).toBe('');
+    expect(removedConfiguration.options.authHeader).toBe('');
+    expect(parsePayload(removedConfiguration.options.jsonPayload)).toEqual(defaultPayload);
+    await page.goto('/requests');
+    await expect(page.getByText('Inception', { exact: true })).toBeVisible();
+    expect((await request.post(`http://seerr:5055/api/v1/request/${createdId}/decline`, { headers })).ok()).toBeTruthy();
+    await expect(page.locator('.request-toggle-badge')).toHaveCount(0, { timeout: 80_000 });
+    await expect(page.getByText('Inception', { exact: true })).toBeHidden();
+  } finally {
+    for (const id of createdIds) await request.delete(`http://seerr:5055/api/v1/request/${id}`, { headers });
+    proxy.closeAllConnections();
+    await new Promise<void>((resolve, reject) => proxy.close((error) => (error ? reject(error) : resolve())));
+  }
+});

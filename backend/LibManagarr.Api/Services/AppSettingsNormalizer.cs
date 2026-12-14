@@ -47,7 +47,10 @@ public static class AppSettingsNormalizer
         {
             Id = UuidV7.IsUuidV7(instance.Id) ? instance.Id.Trim() : UuidV7.Create(),
             BaseUrl = instance.BaseUrl.Trim().TrimEnd('/'),
-            ApiKey = instance.ApiKey.Trim()
+            ApiKey = instance.ApiKey.Trim(),
+            WebhookCallbackUrl = instance.WebhookCallbackUrl,
+            WebhookSecret = instance.WebhookSecret,
+            WebhookConfigured = instance.WebhookConfigured
         };
     }
 

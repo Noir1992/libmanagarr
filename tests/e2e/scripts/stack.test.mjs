@@ -99,13 +99,14 @@ test('restoring media stops both Arr readers and restores both databases changed
 
 test('the complete catalog restores the full baseline once and keeps external startups bounded', async () => {
   const { session, calls, starts } = fixture();
-  for (const item of selectScenarios({})) {
+  const catalog = selectScenarios({});
+  for (const item of catalog) {
     await session.prepare(item);
     session.markMutations(item);
   }
   assert.equal(calls.filter((call) => call[1] === 'tar').length, 1);
   assert.equal(starts.get('runner'), 1);
-  assert.equal(starts.get('app'), 24);
+  assert.equal(starts.get('app'), catalog.length);
   assert.equal(starts.get('sonarr'), 6);
   assert.equal(starts.get('radarr'), 5);
   assert.equal(starts.get('seerr'), 3);
@@ -124,4 +125,5 @@ test('Seerr scenarios need only Seerr and its metadata boundary', () => {
   assert.deepEqual(requiredServices(scenario('S03')).sort(), ['metadata', 'seerr']);
   assert.deepEqual(requiredServices(scenario('E08')).sort(), ['metadata', 'seerr']);
   assert.deepEqual(requiredServices(scenario('E09')).sort(), ['metadata', 'seerr']);
+  assert.deepEqual(requiredServices(scenario('E21')).sort(), ['metadata', 'seerr']);
 });

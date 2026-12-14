@@ -52,6 +52,30 @@ describe('ArrWebhookDialogComponent', () => {
     return result;
   }
 
+  function expectVisibleDisabledCancel(): void {
+    const cancel = button('Cancel');
+    const previousTheme = document.documentElement.dataset['theme'];
+    const probe = document.createElement('span');
+    probe.style.color = 'var(--theme-text)';
+    document.body.append(probe);
+    try {
+      for (const theme of ['light', 'dark']) {
+        document.documentElement.dataset['theme'] = theme;
+        const style = getComputedStyle(cancel);
+        expect(cancel.disabled).toBe(true);
+        expect(cancel.getBoundingClientRect().width).toBeGreaterThan(0);
+        expect(style.display).not.toBe('none');
+        expect(style.visibility).toBe('visible');
+        expect(Number(style.opacity)).toBeGreaterThan(0);
+        expect(style.color).toBe(getComputedStyle(probe).color);
+      }
+    } finally {
+      probe.remove();
+      if (previousTheme === undefined) delete document.documentElement.dataset['theme'];
+      else document.documentElement.dataset['theme'] = previousTheme;
+    }
+  }
+
   it('does not write anything before confirmation and sends the editable callback address', async () => {
     await create();
     expect(api.configure).not.toHaveBeenCalled();
@@ -102,5 +126,30 @@ describe('ArrWebhookDialogComponent', () => {
     expect(ref.close).toHaveBeenCalledExactlyOnceWith(undefined);
     expect(api.configure).not.toHaveBeenCalled();
     expect(api.remove).not.toHaveBeenCalled();
+  });
+
+  it.each(['Save', 'Remove'] as const)('shows the loading indicator only in the active %s button', async (action) => {
+    await create('configure', { ...status(), hasStoredIdentity: true });
+    let finish!: () => void;
+    const done = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    api.remove.mockReturnValue(done);
+    api.configure.mockImplementation(async () => {
+      await done;
+      return { ...status(), configured: true };
+    });
+    button(action).click();
+    await fixture.whenStable();
+    expect(button('Save').querySelector('.spinning') !== null).toBe(action === 'Save');
+    expect(button('Remove').querySelector('.spinning') !== null).toBe(action === 'Remove');
+    expect(button('Save').disabled).toBe(true);
+    expect(button('Remove').disabled).toBe(true);
+    expectVisibleDisabledCancel();
+    expect(ref.disableClose).toBe(true);
+    finish();
+    await expect.poll(() => ref.close.mock.calls.length).toBe(1);
+    expect(fixture.componentInstance['busy']()).toBe(false);
+    expect(ref.disableClose).toBe(false);
   });
 });

@@ -1,0 +1,37 @@
+<h2 mat-dialog-title>{{ i18n.t(hasWebhook ? 'settings.push.configured' : 'settings.push.title') }}</h2>
+<mat-dialog-content>
+  <p>{{ i18n.t('seerr.webhook.intro') }}</p>
+  <p>{{ i18n.t('seerr.webhook.writes') }}</p>
+  @if (!hasWebhook) {
+    <p class="foreign-warning" role="alert">{{ i18n.t('seerr.webhook.warning') }}</p>
+  }
+  <div class="callback-label">
+    <label for="seerr-callback">{{ i18n.t('settings.push.callback') }}</label>
+    <app-info-icon [messageText]="i18n.t('seerr.webhook.hint')" />
+  </div>
+  <input id="seerr-callback" matInput type="url" [formField]="fields.callbackBaseUrl" [readOnly]="busy()" />
+  <p class="interval-hint">{{ i18n.t('seerr.webhook.interval') }}</p>
+  @if (status?.reachable === false || !status) {
+    <p role="status">{{ i18n.t('settings.push.unreachable') }}</p>
+  }
+  @if (failure()) {
+    <p role="alert" class="error">{{ failure() }}</p>
+  }
+</mat-dialog-content>
+<mat-dialog-actions align="end">
+  <button type="button" mat-button class="cancel-button" [disabled]="busy()" (click)="close()">{{ i18n.t('settings.push.cancel') }}</button>
+  @if (hasWebhook) {
+    <button type="button" mat-flat-button class="danger-button" [disabled]="busy()" (click)="save(true)">
+      <span class="button-content">
+        <span>{{ i18n.t('settings.push.remove') }}</span>
+        <app-feedback-icon [state]="pendingAction() === 'remove' ? 'loading' : null" variant="inline" />
+      </span>
+    </button>
+  }
+  <button type="button" mat-stroked-button class="secondary-button" [disabled]="busy() || fields().invalid()" (click)="save()">
+    <span class="button-content"
+      ><span>{{ i18n.t('settings.push.confirm') }}</span
+      ><app-feedback-icon [state]="pendingAction() === 'save' ? 'loading' : null" variant="inline"
+    /></span>
+  </button>
+</mat-dialog-actions>

@@ -27,6 +27,7 @@ describe('RequestsService', () => {
   };
 
   beforeEach(() => {
+    localStorage.removeItem('requests:status');
     TestBed.configureTestingModule({
       providers: [provideHttpClient(withXhr()), provideHttpClientTesting()],
     });
@@ -36,10 +37,11 @@ describe('RequestsService', () => {
   });
 
   afterEach(() => {
+    localStorage.removeItem('requests:status');
     httpMock.verify();
   });
 
-  it('loads the first page with sorting and no status filter', async () => {
+  it('loads the first page with sorting and pending as the default status', async () => {
     const promise: Promise<void> = service.loadAsync();
 
     const request = httpMock.expectOne((req) => req.url === '/api/requests/');
@@ -47,7 +49,7 @@ describe('RequestsService', () => {
     expect(request.request.params.get('limit')).toBe('20');
     expect(request.request.params.get('sortField')).toBe('createdAt');
     expect(request.request.params.get('sortOrder')).toBe('desc');
-    expect(request.request.params.has('status')).toBe(false);
+    expect(request.request.params.get('status')).toBe('pending');
 
     request.flush(pagedResponse);
     await promise;

@@ -33,4 +33,8 @@ input[type='url'] {
 mat-dialog-actions {
   gap: 0.5rem;
   flex-wrap: wrap;
+
+  .cancel-button {
+    --mat-button-text-disabled-label-text-color: var(--theme-text);
+  }
 }

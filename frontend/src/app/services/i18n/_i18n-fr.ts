@@ -1,8 +1,10 @@
 import { TranslationKey } from './_i18n-key';
+import { requestLiveFr } from './_i18n-request-live';
 import { webhooksFr } from './_i18n-webhooks';
 import { downloadsFr } from './_i18n-downloads';
 
 export const i18nFr: Record<TranslationKey, string> = {
+  ...requestLiveFr,
   ...webhooksFr,
   ...downloadsFr,
   'settings.backup.errorSizeLimit': 'La sauvegarde dépasse la taille autorisée. Limite : {size}.',
