@@ -35,9 +35,7 @@ export function setGeneralFieldValidationError(control: FormControl<GeneralField
   });
 }
 
-export function clearGeneralFieldValidationError(
-  control: FormControl<GeneralFieldValue>,
-): void {
+export function clearGeneralFieldValidationError(control: FormControl<GeneralFieldValue>): void {
   const errors: ValidationErrors | null = control.errors;
   if (!errors?.['server']) {
     return;
@@ -48,9 +46,7 @@ export function clearGeneralFieldValidationError(
   control.setErrors(Object.keys(nextErrors).length > 0 ? nextErrors : null);
 }
 
-export function clearGeneralFieldValidationErrors(
-  controls: Record<GeneralField, FormControl<GeneralFieldValue>>,
-): void {
+export function clearGeneralFieldValidationErrors(controls: Record<GeneralField, FormControl<GeneralFieldValue>>): void {
   clearGeneralFieldValidationError(controls.dateFormat);
   clearGeneralFieldValidationError(controls.timeFormat);
   clearGeneralFieldValidationError(controls.language);
