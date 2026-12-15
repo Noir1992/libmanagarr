@@ -12,8 +12,12 @@ export async function selectFilter(page: Page, label: string, value: string, exc
   await control.click();
   await page.getByRole('option', { name: new RegExp(`^${value}(?:\\s*\\(\\d+\\))?$`) }).click();
   await page.keyboard.press('Escape');
-  // The existing outside-click backdrop closes this non-modal popover.
-  await page.locator('.filter-popover-backdrop').click({ position: { x: 5, y: 5 } });
+  // The backdrop covers the viewport, but the sidebar and mobile header sit above it.
+  const position = await page.locator('.content-scroll').evaluate((content) => {
+    const { left, top } = content.getBoundingClientRect();
+    return { x: left + 5, y: top + 5 };
+  });
+  await page.locator('.filter-popover-backdrop').click({ position });
   await expect(page.getByRole('searchbox', { name: 'Find a filter', exact: true })).toBeHidden();
 }
 export async function clearFilters(page: Page) {

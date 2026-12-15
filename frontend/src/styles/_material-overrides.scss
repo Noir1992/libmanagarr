@@ -453,6 +453,19 @@ button.danger-button.mat-mdc-unelevated-button {
   }
 }
 
+.mat-mdc-menu-panel.user-menu-panel {
+  min-width: 0;
+
+  .mat-mdc-menu-content {
+    padding-block: 4px;
+  }
+
+  .mat-mdc-menu-item {
+    min-height: 36px;
+    padding-inline: 8px;
+  }
+}
+
 /* ------------------------------------------------------------------ */
 /*  Date Range Picker                                                 */
 /* ------------------------------------------------------------------ */

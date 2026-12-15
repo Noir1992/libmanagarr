@@ -1,141 +1,127 @@
-<div class="app-frame" [class.is-navigation-open]="showShell() && navigationOpen()" [class.is-auth-view]="!showShell()">
+<div
+  class="app-frame"
+  [class.is-navigation-open]="showShell() && navigationOpen()"
+  [class.is-narrow]="narrowViewport()"
+  [class.is-auth-view]="!showShell()"
+>
   @if (showShell()) {
-    <header class="app-header">
+    <ng-template #navigationHeader let-expanded>
+      <span class="app-logo" [attr.title]="navigationTooltip()">
+        <img src="icons/logo_libmanagarr.svg" alt="LibManagarr" width="26" height="26" />
+        @if (updateAvailable()) {
+          <mat-icon class="material-symbols-outlined download-badge logo-update" aria-hidden="true">download</mat-icon>
+        }
+        @if (navigationBadge()) {
+          <mat-icon class="material-symbols-outlined logo-info" [class.is-stale]="navigationBadgeStale()" aria-hidden="true">info</mat-icon>
+        }
+      </span>
+      @if (narrowViewport() || expanded) {
+        <span class="app-title" aria-hidden="true">LibManagarr</span>
+      }
       <button
         type="button"
         mat-icon-button
         class="material-symbols-outlined navigation-toggle"
         [attr.aria-label]="menuLabel()"
-        [attr.aria-expanded]="navigationOpen()"
-        [attr.title]="navigationTooltip()"
+        [attr.aria-expanded]="expanded"
         (click)="toggleNavigation()"
       >
-        <span aria-hidden="true">{{ navigationOpen() ? 'left_panel_close' : 'left_panel_open' }}</span>
-        @if (updateAvailable()) {
-          <mat-icon class="material-symbols-outlined download-badge navigation-toggle-badge" aria-hidden="true">download</mat-icon>
-        }
-        @if (navigationBadge()) {
-          <mat-icon class="material-symbols-outlined navigation-toggle-info" [class.is-stale]="navigationBadgeStale()" aria-hidden="true"
-            >info</mat-icon
-          >
-        }
+        <span aria-hidden="true">{{ expanded ? 'left_panel_close' : 'left_panel_open' }}</span>
       </button>
+    </ng-template>
 
-      <img class="app-logo" src="icons/logo_libmanagarr.svg" alt="" aria-hidden="true" />
-
-      <span class="app-title">LibManagarr</span>
-
+    @if (narrowViewport()) {
+      <header class="mobile-header" [inert]="navigationOpen()">
+        <ng-container [ngTemplateOutlet]="navigationHeader" [ngTemplateOutletContext]="{ $implicit: false }" />
+      </header>
       <button
         type="button"
-        mat-icon-button
-        class="material-symbols-outlined user-menu"
-        [matMenuTriggerFor]="userMenu"
-        [attr.aria-label]="userMenuLabel()"
-      >
-        account_circle
-      </button>
-      <mat-menu #userMenu="matMenu" xPosition="before">
-        <a mat-menu-item routerLink="/settings">
-          <span class="material-symbols-outlined user-menu-item-icon" aria-hidden="true">settings</span>
-          <span>{{ settingsLabel() }}</span>
-        </a>
-        <button mat-menu-item type="button" [disabled]="logoutBusy()" (click)="logoutAsync()">
-          <span class="material-symbols-outlined user-menu-item-icon" aria-hidden="true">logout</span>
-          <span>{{ logoutLabel() }}</span>
-        </button>
-      </mat-menu>
-    </header>
+        class="navigation-backdrop"
+        [inert]="!navigationOpen()"
+        [attr.aria-label]="navigationToggleLabel()"
+        (click)="closeNavigation()"
+      ></button>
+    }
 
-    <aside class="app-sidebar" aria-label="Main navigation" [attr.inert]="navigationOpen() ? null : ''">
+    <aside class="app-sidebar" aria-label="Main navigation" [inert]="narrowViewport() && !navigationOpen()">
+      <header class="app-header">
+        <ng-container
+          [ngTemplateOutlet]="navigationHeader"
+          [ngTemplateOutletContext]="{ $implicit: narrowViewport() || navigationOpen() }"
+        />
+      </header>
+
       <nav class="main-navigation">
+        @for (item of navigationItems(); track item.path) {
+          @let linkLabel = item.badge ? item.label + ', ' + (item.countLabel ?? item.badge) : item.label;
+          <a
+            [routerLink]="item.path"
+            routerLinkActive="is-active"
+            ariaCurrentWhenActive="page"
+            [routerLinkActiveOptions]="{ exact: item.path === '/library' }"
+            class="navigation-item"
+            [attr.aria-label]="linkLabel"
+            [attr.title]="navigationOpen() ? null : linkLabel"
+            (click)="closeNavigation()"
+          >
+            <mat-icon class="material-symbols-outlined">{{ item.icon }}</mat-icon>
+            <span class="navigation-label">{{ item.label }}</span>
+            @if (item.badge) {
+              <span class="navigation-count" [class.is-stale]="item.stale" [attr.title]="item.countLabel" aria-hidden="true">{{
+                item.badge
+              }}</span>
+            }
+          </a>
+        }
+
         <a
-          routerLink="/library"
+          routerLink="/settings"
           routerLinkActive="is-active"
-          [routerLinkActiveOptions]="{ exact: true }"
-          class="navigation-item"
+          ariaCurrentWhenActive="page"
+          class="navigation-item navigation-settings"
+          [attr.aria-label]="settingsLabel()"
+          [attr.title]="navigationOpen() ? null : settingsLabel()"
           (click)="closeNavigation()"
         >
-          <mat-icon class="material-symbols-outlined">movie</mat-icon>
-          <span>{{ libraryLabel() }}</span>
+          <mat-icon class="material-symbols-outlined">settings</mat-icon>
+          <span class="navigation-label">{{ settingsLabel() }}</span>
         </a>
-        <a routerLink="/codec-statistics" routerLinkActive="is-active" class="navigation-item" (click)="closeNavigation()">
-          <mat-icon class="material-symbols-outlined">av1</mat-icon>
-          <span>{{ codecStatsLabel() }}</span>
-        </a>
-        <a routerLink="/library-trend" routerLinkActive="is-active" class="navigation-item" (click)="closeNavigation()">
-          <mat-icon class="material-symbols-outlined">timeline</mat-icon>
-          <span>{{ libraryTrendLabel() }}</span>
-        </a>
-        <a
-          routerLink="/requests"
-          routerLinkActive="is-active"
-          class="navigation-item"
-          [attr.aria-label]="requestNavigationLabel()"
-          (click)="closeNavigation()"
+        <button
+          type="button"
+          class="navigation-item user-menu"
+          [matMenuTriggerFor]="userMenu"
+          [attr.aria-label]="userMenuLabel()"
+          aria-describedby="account-name"
+          [title]="accountLabel()"
         >
-          <mat-icon class="material-symbols-outlined">subscriptions</mat-icon>
-          <span>{{ requestsLabel() }}</span>
-          @if ((requestLive.pending() ?? 0) > 0) {
-            <span class="navigation-count" [class.is-stale]="requestLive.stale()" [attr.title]="requestCountLabel()" aria-hidden="true">{{
-              requestLive.badge()
-            }}</span>
-          }
-        </a>
-        <a routerLink="/calendar" routerLinkActive="is-active" class="navigation-item" (click)="closeNavigation()">
-          <mat-icon class="material-symbols-outlined">calendar_month</mat-icon>
-          <span>{{ calendarLabel() }}</span>
-        </a>
-        <a
-          routerLink="/queue"
-          routerLinkActive="is-active"
-          class="navigation-item"
-          [attr.aria-label]="queueNavigationLabel()"
-          (click)="closeNavigation()"
-        >
-          <mat-icon class="material-symbols-outlined">queue</mat-icon>
-          <span>{{ queueLabel() }}</span>
-          @if (queueLive.count() > 0) {
-            <span class="navigation-count" [class.is-stale]="queueLive.stale()" [attr.title]="queueCountLabel()" aria-hidden="true">{{
-              queueLive.badge()
-            }}</span>
-          }
-        </a>
-        <a routerLink="/symlinks" routerLinkActive="is-active" class="navigation-item" (click)="closeNavigation()">
-          <mat-icon class="material-symbols-outlined">link</mat-icon>
-          <span>{{ symlinksLabel() }}</span>
-          @if (symlinks.pendingCount() > 0) {
-            <span class="navigation-count">{{ symlinks.pendingCount() }}</span>
-          }
-        </a>
-        <a routerLink="/logs" routerLinkActive="is-active" class="navigation-item" (click)="closeNavigation()">
-          <mat-icon class="material-symbols-outlined">text_snippet</mat-icon>
-          <span>{{ logsLabel() }}</span>
-        </a>
+          <mat-icon class="material-symbols-outlined">account_circle</mat-icon>
+          <span id="account-name" class="navigation-label">{{ accountLabel() }}</span>
+        </button>
+        <mat-menu #userMenu="matMenu" class="user-menu-panel" yPosition="above">
+          <button mat-menu-item type="button" [disabled]="logoutBusy()" (click)="logoutAsync()">
+            <span class="material-symbols-outlined user-menu-item-icon" aria-hidden="true">logout</span>
+            <span>{{ logoutLabel() }}</span>
+          </button>
+        </mat-menu>
+
+        @let version = runningVersion() ? versionLabel() + ' ' + runningVersion() : releasesLabel();
+        @let versionHint = updateAvailable() ? version + ' - ' + updateAvailableHint() : version;
         <a
           routerLink="/releases"
           routerLinkActive="is-active"
+          ariaCurrentWhenActive="page"
           class="navigation-item navigation-version"
           [attr.aria-label]="releasesLabel()"
-          [attr.title]="updateAvailable() ? updateAvailableHint() : null"
+          [title]="versionHint"
           (click)="closeNavigation()"
         >
-          <span class="navigation-version-body">
-            <span class="navigation-version-label">{{ versionLabel() }}</span>
-            <span class="navigation-version-value">{{ runningVersion() || releasesLabel() }}</span>
-            <mat-icon
-              class="material-symbols-outlined download-badge navigation-version-icon"
-              [class.is-visible]="updateAvailable()"
-              aria-hidden="true"
-              >download</mat-icon
-            >
-          </span>
+          <mat-icon class="material-symbols-outlined" [class.download-badge]="updateAvailable()">{{
+            updateAvailable() ? 'download' : 'info'
+          }}</mat-icon>
+          <span class="navigation-label">{{ version }}</span>
         </a>
       </nav>
     </aside>
-
-    @if (navigationOpen() && narrowViewport()) {
-      <button type="button" class="navigation-backdrop" [attr.aria-label]="navigationToggleLabel()" (click)="closeNavigation()"></button>
-    }
   }
 
   <main class="app-content">

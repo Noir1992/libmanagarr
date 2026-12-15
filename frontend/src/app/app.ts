@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -7,6 +8,7 @@ import {
   inject,
   OnInit,
   OnDestroy,
+  resource,
   Signal,
   signal,
   viewChild,
@@ -16,6 +18,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatMenuModule } from '@angular/material/menu';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { AccountService } from './services/account.service';
 import { AppI18nService } from './services/app-i18n.service';
 import { AuthService } from './services/auth.service';
 import { ReleasesService } from './services/releases.service';
@@ -30,7 +33,7 @@ const NAVIGATION_OPEN_STORAGE_KEY: string = 'navigation:open';
 
 @Component({
   selector: 'app-root',
-  imports: [RouterLink, RouterLinkActive, RouterOutlet, MatButtonModule, MatIconModule, MatMenuModule],
+  imports: [NgTemplateOutlet, RouterLink, RouterLinkActive, RouterOutlet, MatButtonModule, MatIconModule, MatMenuModule],
   templateUrl: './app.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './app.scss',
@@ -38,15 +41,21 @@ const NAVIGATION_OPEN_STORAGE_KEY: string = 'navigation:open';
 export class App implements OnInit, OnDestroy {
   private readonly i18n: AppI18nService = inject(AppI18nService);
   private readonly authService: AuthService = inject(AuthService);
+  private readonly accountService = inject(AccountService);
+  private readonly username = resource({
+    params: () => (this.authService.state() === 'authenticated' ? true : undefined),
+    loader: async () => (await this.accountService.getAccountAsync()).username,
+  });
+  protected readonly accountLabel = computed(() => (this.username.hasValue() ? this.username.value() : this.userMenuLabel()));
   private readonly releasesService: ReleasesService = inject(ReleasesService);
-  protected readonly symlinks = inject(SymlinkService);
+  private readonly symlinks = inject(SymlinkService);
   private readonly symlinkLive = inject(SymlinkLiveService);
-  protected readonly requestLive = inject(RequestLiveService);
-  protected readonly queueLive = inject(QueueLiveService);
-  protected readonly requestCountLabel = computed(() =>
+  private readonly requestLive = inject(RequestLiveService);
+  private readonly queueLive = inject(QueueLiveService);
+  private readonly requestCountLabel = computed(() =>
     this.i18n.t(this.requestLive.stale() ? 'requests.count.stale' : 'requests.count', { count: String(this.requestLive.pending() ?? 0) }),
   );
-  protected readonly queueCountLabel = computed(() =>
+  private readonly queueCountLabel = computed(() =>
     this.i18n.t(this.queueLive.stale() ? 'queue.count.stale' : 'queue.count', { count: String(this.queueLive.count()) }),
   );
   protected readonly menuLabel = computed(() => {
@@ -60,29 +69,44 @@ export class App implements OnInit, OnDestroy {
     if (this.queueLive.count() > 0) hints.push(this.queueCountLabel());
     return hints.length ? hints.join('\n') : null;
   });
-  // One mark on the menu icon for both counts, so the tooltip carries which numbers it stands for.
+  // The logo shares one indicator for both counts, with the details in its tooltip.
   protected readonly navigationBadge = computed(() => (this.requestLive.pending() ?? 0) > 0 || this.queueLive.count() > 0);
   protected readonly navigationBadgeStale = computed(() => this.requestLive.stale() || this.queueLive.stale());
-  protected readonly requestNavigationLabel = computed(
-    () => this.requestsLabel() + ((this.requestLive.pending() ?? 0) > 0 ? ', ' + this.requestCountLabel() : ''),
-  );
-  protected readonly queueNavigationLabel = computed(
-    () => this.queueLabel() + (this.queueLive.count() > 0 ? ', ' + this.queueCountLabel() : ''),
-  );
+  protected readonly navigationItems = computed(() => [
+    { path: '/library', icon: 'movie', label: this.i18n.t('navigation.library') },
+    { path: '/codec-statistics', icon: 'av1', label: this.i18n.t('navigation.codecStats') },
+    { path: '/library-trend', icon: 'timeline', label: this.i18n.t('navigation.libraryTrend') },
+    { path: '/calendar', icon: 'calendar_month', label: this.i18n.t('navigation.calendar') },
+    {
+      path: '/requests',
+      icon: 'subscriptions',
+      label: this.i18n.t('navigation.requests'),
+      badge: (this.requestLive.pending() ?? 0) > 0 ? this.requestLive.badge() : null,
+      countLabel: this.requestCountLabel(),
+      stale: this.requestLive.stale(),
+    },
+    {
+      path: '/queue',
+      icon: 'queue',
+      label: this.i18n.t('navigation.queue'),
+      badge: this.queueLive.count() > 0 ? this.queueLive.badge() : null,
+      countLabel: this.queueCountLabel(),
+      stale: this.queueLive.stale(),
+    },
+    {
+      path: '/symlinks',
+      icon: 'link',
+      label: this.i18n.t('navigation.symlinks'),
+      badge: this.symlinks.pendingCount() > 0 ? String(this.symlinks.pendingCount()) : null,
+    },
+    { path: '/logs', icon: 'text_snippet', label: this.i18n.t('navigation.logs') },
+  ]);
   private narrowMediaQuery?: MediaQueryList;
   protected readonly navigationOpen: WritableSignal<boolean> = signal<boolean>(false);
   protected readonly narrowViewport: WritableSignal<boolean> = signal<boolean>(false);
   protected readonly scrollToTopVisible: WritableSignal<boolean> = signal<boolean>(false);
   private readonly contentScroll: Signal<ElementRef<HTMLDivElement> | undefined> = viewChild<ElementRef<HTMLDivElement>>('contentScroll');
-  protected readonly libraryLabel: Signal<string> = computed((): string => this.i18n.t('navigation.library'));
   protected readonly settingsLabel: Signal<string> = computed((): string => this.i18n.t('navigation.settings'));
-  protected readonly codecStatsLabel: Signal<string> = computed((): string => this.i18n.t('navigation.codecStats'));
-  protected readonly libraryTrendLabel: Signal<string> = computed((): string => this.i18n.t('navigation.libraryTrend'));
-  protected readonly requestsLabel: Signal<string> = computed((): string => this.i18n.t('navigation.requests'));
-  protected readonly calendarLabel: Signal<string> = computed((): string => this.i18n.t('navigation.calendar'));
-  protected readonly queueLabel: Signal<string> = computed((): string => this.i18n.t('navigation.queue'));
-  protected readonly symlinksLabel: Signal<string> = computed((): string => this.i18n.t('navigation.symlinks'));
-  protected readonly logsLabel: Signal<string> = computed((): string => this.i18n.t('navigation.logs'));
   protected readonly releasesLabel: Signal<string> = computed((): string => this.i18n.t('navigation.releases'));
   protected readonly versionLabel: Signal<string> = computed((): string => this.i18n.t('navigation.version'));
   protected readonly runningVersion: Signal<string> = this.releasesService.currentVersion;
@@ -168,6 +192,7 @@ export class App implements OnInit, OnDestroy {
       await this.authService.logoutAsync();
       globalThis.location.assign('/login');
     } catch {
+      this.closeNavigation();
       this.logoutError.set(this.i18n.t('auth.logoutFailed'));
     } finally {
       this.logoutBusy.set(false);
