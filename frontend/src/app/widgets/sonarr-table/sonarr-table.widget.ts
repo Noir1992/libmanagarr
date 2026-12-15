@@ -8,6 +8,8 @@ import {
   inject,
   input,
   InputSignal,
+  output,
+  OutputEmitterRef,
   QueryList,
   Signal,
   signal,
@@ -15,6 +17,7 @@ import {
   WritableSignal,
 } from '@angular/core';
 import { MatIconButton } from '@angular/material/button';
+import { MatSortModule, Sort } from '@angular/material/sort';
 import { MatTable, MatTableModule } from '@angular/material/table';
 import { MatDialog } from '@angular/material/dialog';
 import { episodeDetailData, isDetailRowActivation, specialsLast } from '../../utils/media-detail-utils';
@@ -32,7 +35,7 @@ import { TableColumnTemplateDirective } from '../table-column-template.directive
 
 @Component({
   selector: 'app-sonarr-table',
-  imports: [MatTableModule, AppDatePipe, MatIconButton, NgTemplateOutlet],
+  imports: [MatTableModule, MatSortModule, AppDatePipe, MatIconButton, NgTemplateOutlet],
   templateUrl: './sonarr-table.widget.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './sonarr-table.widget.scss',
@@ -52,9 +55,16 @@ export class SonarrTableWidget {
   }
 
   readonly table: InputSignal<SonarrTableType> = input.required<SonarrTableType>();
+  readonly sort: InputSignal<Sort> = input<Sort>({ active: '', direction: '' });
+  readonly sortChange: OutputEmitterRef<Sort> = output<Sort>();
 
   protected readonly collapsed: WritableSignal<boolean> = signal<boolean>(false);
   private readonly expandedKeys: WritableSignal<string[]> = signal<string[]>([]);
+
+  // The page owns the ordering and exposes a sort value per sortable column, so a column without one stays unsorted.
+  protected isSortable(column: TableColumnTemplateDirective<SonarrTableSeriesType>): boolean {
+    return column.appTableColumnConfig().sortValue !== undefined;
+  }
 
   protected readonly trackBySeriesId = (_index: number, row: SonarrTableSeriesType): number => row.id;
   protected readonly detailColumn: readonly string[] = ['expandedDetail'];

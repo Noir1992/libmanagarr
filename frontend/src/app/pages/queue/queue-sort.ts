@@ -15,27 +15,6 @@ const PRIORITY: Record<QueueState, number> = {
   unknown: 9,
 };
 
-export function readQueueSort(key: string, columns: readonly string[]): Sort {
-  try {
-    const [active, direction, extra] = (globalThis.localStorage.getItem(key) ?? '').split(':');
-    if (columns.includes(active) && (direction === 'asc' || direction === 'desc') && extra === undefined) {
-      return { active, direction };
-    }
-  } catch {
-    // Storage may be disabled in this browser.
-  }
-  return { active: '', direction: '' };
-}
-
-export function saveQueueSort(key: string, sort: Sort): void {
-  try {
-    if (sort.direction) globalThis.localStorage.setItem(key, `${sort.active}:${sort.direction}`);
-    else globalThis.localStorage.removeItem(key);
-  } catch {
-    // The in-memory sort still applies to live updates.
-  }
-}
-
 // The queue contains the displayed quality name, without an instance's profile weights.
 function resolution(name: string): number | null {
   const match = /(?:2160|1080|720|576|480|360)(?=[pi]?\b)/i.exec(name);

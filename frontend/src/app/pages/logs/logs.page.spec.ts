@@ -1,6 +1,4 @@
 import { formatAppDate } from '../../utils/format-app-date';
-import { LibrarySortDirection } from '../../enums/library-sort-direction';
-import { SortControlWidget } from '../../widgets/sort-control/sort-control.widget';
 import { CdkVirtualScrollViewport } from '@angular/cdk/scrolling';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -217,7 +215,12 @@ describe('LogsPage', () => {
     expect(fixture.componentInstance['isFiltered']()).toBe(true);
   });
 
-  it('sorts filtered logs and persists the selection without reloading', async () => {
+  it('sorts filtered logs through the column header and persists the selection without reloading', async () => {
+    function clickHeader(column: string): void {
+      (fixture.nativeElement.querySelector(`th.mat-column-${column}`) as HTMLElement).click();
+      fixture.detectChanges();
+    }
+
     fixture.detectChanges();
     const entries: LogEntry[] = [
       { timestamp: '2026-05-26T08:15:00Z', level: 'Error', source: 'Zulu', message: 'Match first' },
@@ -230,17 +233,16 @@ describe('LogsPage', () => {
     fixture.detectChanges();
     const page = fixture.componentInstance;
     expect(page['visibleLogs']()).toEqual([...entries].reverse());
-    const sort = fixture.debugElement.query(By.directive(SortControlWidget)).componentInstance as SortControlWidget<'source'>;
     page['logSearch'].set('match');
-    sort.sortFieldChange.emit('source');
-    sort.sortDirectionChange.emit(LibrarySortDirection.ASCENDING);
+    fixture.detectChanges();
+    clickHeader('source');
     expect(page['visibleLogs']()).toEqual([entries[1], entries[0]]);
-    sort.sortDirectionChange.emit(LibrarySortDirection.DESCENDING);
+    clickHeader('source');
     expect(page['visibleLogs']()).toEqual([entries[0], entries[1]]);
-    expect(globalThis.localStorage.getItem('sort:logs')).toBe('source:descending');
+    expect(globalThis.localStorage.getItem('sort:logs')).toBe('source:desc');
+    expect(fixture.nativeElement.querySelector('th.mat-column-source').getAttribute('aria-sort')).toBe('descending');
     const restored = TestBed.createComponent(LogsPage);
-    expect(restored.componentInstance['sortField']()).toBe('source');
-    expect(restored.componentInstance['sortDirection']()).toBe(LibrarySortDirection.DESCENDING);
+    expect(restored.componentInstance['sort']()).toEqual({ active: 'source', direction: 'desc' });
     restored.destroy();
     expect(page['logsState']()).toEqual(entries);
     httpTestingController.expectNone((request) => request.url === '/api/logs/');

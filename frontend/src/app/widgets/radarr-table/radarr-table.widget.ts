@@ -7,12 +7,15 @@ import {
   inject,
   input,
   InputSignal,
+  output,
+  OutputEmitterRef,
   QueryList,
   Signal,
   signal,
   WritableSignal,
 } from '@angular/core';
 import { MatIconButton } from '@angular/material/button';
+import { MatSortModule, Sort } from '@angular/material/sort';
 import { MatTableModule } from '@angular/material/table';
 import { MatDialog } from '@angular/material/dialog';
 import { isDetailRowActivation, movieDetailData } from '../../utils/media-detail-utils';
@@ -24,7 +27,7 @@ import { TableColumnTemplateDirective } from '../table-column-template.directive
 
 @Component({
   selector: 'app-radarr-table',
-  imports: [MatTableModule, AppDatePipe, MatIconButton, NgTemplateOutlet],
+  imports: [MatTableModule, MatSortModule, AppDatePipe, MatIconButton, NgTemplateOutlet],
   templateUrl: './radarr-table.widget.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './radarr-table.widget.scss',
@@ -42,6 +45,8 @@ export class RadarrTableWidget {
   }
 
   readonly table: InputSignal<RadarrTableType> = input.required<RadarrTableType>();
+  readonly sort: InputSignal<Sort> = input<Sort>({ active: '', direction: '' });
+  readonly sortChange: OutputEmitterRef<Sort> = output<Sort>();
 
   protected readonly collapsed: WritableSignal<boolean> = signal<boolean>(false);
   protected readonly movieColumns: Signal<readonly TableColumnTemplateDirective<RadarrTableMovieType>[]> = computed(
@@ -53,6 +58,11 @@ export class RadarrTableWidget {
   );
 
   protected readonly trackByMovieId = (_index: number, row: RadarrTableMovieType): number => row.id;
+
+  // The page owns the ordering and exposes a sort value per sortable column, so a column without one stays unsorted.
+  protected isSortable(column: TableColumnTemplateDirective<RadarrTableMovieType>): boolean {
+    return column.appTableColumnConfig().sortValue !== undefined;
+  }
 
   protected toggleCollapsed(): void {
     this.collapsed.update((collapsed) => !collapsed);

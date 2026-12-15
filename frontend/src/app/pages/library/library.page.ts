@@ -20,6 +20,7 @@ import {
 import { MatIconButton } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInput } from '@angular/material/input';
+import { Sort } from '@angular/material/sort';
 import { finalize, firstValueFrom, forkJoin, Observable, Subject, Subscription, takeUntil } from 'rxjs';
 import { AiredStatus } from '../../enums/aired-status';
 import { MonitoredStatus } from '../../enums/monitored-status';
@@ -54,6 +55,8 @@ import { airStatusTone, fileStatusTone, libraryStatusTone, availabilityTone, sco
 import { normalizeResolutionGroup, RESOLUTION_GROUPS } from '../../utils/resolution-statistics-utils';
 import { dateRangeFilter, multiSelectFilterValues, numberRangeFilter, selectFilterValue } from '../../utils/filter-utils';
 import { latestAirDate, LibrarySortKey, sortLibraryEntries } from '../../utils/library-sort-utils';
+import { persistMatSort, restoreMatSort, sortByColumn, SortValue } from '../../utils/table-sort-utils';
+import { buildTitleSortKey } from '../../utils/title-sort-key-utils';
 import { MediaGridWidget } from '../../widgets/media-grid/media-grid.widget';
 import { PageFilterWidget } from '../../widgets/page-filter/page-filter.widget';
 import { RadarrTableWidget } from '../../widgets/radarr-table/radarr-table.widget';
@@ -64,6 +67,20 @@ import { NoArrInstancesConfiguredSectionWidget } from '../../widgets/sections/no
 import { NoDataSectionWidget } from '../../widgets/sections/no-data-section/no-data-section.widget';
 import { SonarrTableWidget } from '../../widgets/sonarr-table/sonarr-table.widget';
 import { TableColumnTemplateDirective } from '../../widgets/table-column-template.directive';
+
+function columnKeys<T>(columns: readonly TableColumnTemplateDefinition<T>[]): string[] {
+  return columns.map((column) => column.key);
+}
+
+// Missing dates trail instead of turning the comparison into NaN.
+function dateSortValue(date: string | null | undefined): number | null {
+  if (!date) {
+    return null;
+  }
+
+  const time: number = new Date(date).getTime();
+  return Number.isNaN(time) ? null : time;
+}
 
 @Component({
   selector: 'app-library-page',
@@ -92,6 +109,8 @@ import { TableColumnTemplateDirective } from '../../widgets/table-column-templat
 export class LibraryPage implements OnInit, OnDestroy {
   private static readonly VIEW_MODE_KEY: string = 'viewMode:library';
   private static readonly SORT_KEY: string = 'sort:library';
+  private static readonly RADARR_TABLE_SORT_KEY: string = 'sort:library:radarr';
+  private static readonly SONARR_TABLE_SORT_KEY: string = 'sort:library:sonarr';
 
   /* Injections */
   private readonly i18n: AppI18nService = inject(AppI18nService);
@@ -109,14 +128,56 @@ export class LibraryPage implements OnInit, OnDestroy {
   protected readonly viewToggleLabel: Signal<string> = computed((): string => this.i18n.t('view.toggle'));
   protected readonly viewListLabel: Signal<string> = computed((): string => this.i18n.t('view.list'));
   protected readonly viewGridLabel: Signal<string> = computed((): string => this.i18n.t('view.grid'));
-  protected readonly sonarrSeriesColumns: Signal<TableColumnTemplateDefinition[]> = computed(() => [
-    { kind: 'series', key: 'title', header: this.i18n.t('sonarr.column.series'), showExpandIcon: true },
-    { kind: 'series', key: 'affectedSeasons', header: this.i18n.t('common.column.seasons'), showExpandIcon: false },
-    { kind: 'series', key: 'affectedEpisodes', header: this.i18n.t('common.episodeCount'), showExpandIcon: false },
-    { kind: 'series', key: 'status', header: this.i18n.t('filter.airStatus'), showExpandIcon: false },
-    { kind: 'series', key: 'qualityProfileName', header: this.i18n.t('common.column.profile'), showExpandIcon: false },
-    { kind: 'series', key: 'upgradeUntilCustomFormatScore', header: this.i18n.t('common.column.targetScore'), showExpandIcon: false },
-    { kind: 'series', key: 'libraryStatus', header: this.i18n.t('filter.fileStatus'), showExpandIcon: false },
+  protected readonly sonarrSeriesColumns: Signal<TableColumnTemplateDefinition<SonarrLibrarySeriesTable>[]> = computed(() => [
+    {
+      kind: 'series',
+      key: 'title',
+      header: this.i18n.t('sonarr.column.series'),
+      showExpandIcon: true,
+      sortValue: (series) => this.titleSortKey(series.title),
+    },
+    {
+      kind: 'series',
+      key: 'affectedSeasons',
+      header: this.i18n.t('common.column.seasons'),
+      showExpandIcon: false,
+      sortValue: (series) => this.seriesAvailability(series, 'seasons').available,
+    },
+    {
+      kind: 'series',
+      key: 'affectedEpisodes',
+      header: this.i18n.t('common.episodeCount'),
+      showExpandIcon: false,
+      sortValue: (series) => this.seriesAvailability(series, 'episodes').available,
+    },
+    {
+      kind: 'series',
+      key: 'status',
+      header: this.i18n.t('filter.airStatus'),
+      showExpandIcon: false,
+      sortValue: (series) => this.airStatusLabel(series.status),
+    },
+    {
+      kind: 'series',
+      key: 'qualityProfileName',
+      header: this.i18n.t('common.column.profile'),
+      showExpandIcon: false,
+      sortValue: (series) => series.qualityProfileName,
+    },
+    {
+      kind: 'series',
+      key: 'upgradeUntilCustomFormatScore',
+      header: this.i18n.t('common.column.targetScore'),
+      showExpandIcon: false,
+      sortValue: (series) => series.upgradeUntilCustomFormatScore ?? null,
+    },
+    {
+      kind: 'series',
+      key: 'libraryStatus',
+      header: this.i18n.t('filter.fileStatus'),
+      showExpandIcon: false,
+      sortValue: (series) => this.seriesFileStatusLabel(series),
+    },
   ]);
   protected readonly sonarrSeasonColumns: Signal<TableColumnTemplateDefinition[]> = computed(() => [
     { kind: 'season', key: 'number', header: this.i18n.t('common.column.season'), showExpandIcon: false },
@@ -130,14 +191,57 @@ export class LibraryPage implements OnInit, OnDestroy {
     { kind: 'episode', key: 'hasFile', header: this.i18n.t('filter.fileStatus'), showExpandIcon: false },
     { kind: 'episode', key: 'monitored', header: this.i18n.t('filter.episodeMonitored'), showExpandIcon: false },
   ]);
-  protected readonly radarrColumns: Signal<TableColumnTemplateDefinition[]> = computed(() => [
-    { kind: 'movie', key: 'title', header: this.i18n.t('common.column.movie'), showExpandIcon: false },
-    { kind: 'movie', key: 'airDateUtc', header: this.i18n.t('common.column.airDate'), showExpandIcon: false },
-    { kind: 'movie', key: 'status', header: this.i18n.t('filter.airStatus'), showExpandIcon: false },
-    { kind: 'movie', key: 'qualityProfileName', header: this.i18n.t('common.column.profile'), showExpandIcon: false },
-    { kind: 'movie', key: 'upgradeUntilCustomFormatScore', header: this.i18n.t('common.column.targetScore'), showExpandIcon: false },
-    { kind: 'movie', key: 'customFormatScore', header: this.i18n.t('common.column.score'), showExpandIcon: false },
-    { kind: 'movie', key: 'hasFile', header: this.i18n.t('filter.fileStatus'), showExpandIcon: false },
+  protected readonly radarrColumns: Signal<TableColumnTemplateDefinition<RadarrLibraryMovieTable>[]> = computed(() => [
+    {
+      kind: 'movie',
+      key: 'title',
+      header: this.i18n.t('common.column.movie'),
+      showExpandIcon: false,
+      sortValue: (movie) => this.titleSortKey(movie.title),
+    },
+    {
+      kind: 'movie',
+      key: 'airDateUtc',
+      header: this.i18n.t('common.column.airDate'),
+      showExpandIcon: false,
+      sortValue: (movie) => dateSortValue(movie.airDateUtc),
+    },
+    {
+      kind: 'movie',
+      key: 'status',
+      header: this.i18n.t('filter.airStatus'),
+      showExpandIcon: false,
+      sortValue: (movie) => this.airStatusLabel(movie.status),
+    },
+    {
+      kind: 'movie',
+      key: 'qualityProfileName',
+      header: this.i18n.t('common.column.profile'),
+      showExpandIcon: false,
+      sortValue: (movie) => movie.qualityProfileName,
+    },
+    {
+      kind: 'movie',
+      key: 'upgradeUntilCustomFormatScore',
+      header: this.i18n.t('common.column.targetScore'),
+      showExpandIcon: false,
+      sortValue: (movie) => movie.upgradeUntilCustomFormatScore ?? null,
+    },
+    {
+      kind: 'movie',
+      key: 'customFormatScore',
+      header: this.i18n.t('common.column.score'),
+      showExpandIcon: false,
+      // A missing file shows no score, so it trails instead of ranking its zero.
+      sortValue: (movie) => (movie.hasFile === false ? null : movie.customFormatScore),
+    },
+    {
+      kind: 'movie',
+      key: 'hasFile',
+      header: this.i18n.t('filter.fileStatus'),
+      showExpandIcon: false,
+      sortValue: (movie) => this.fileStatusLabel(movie.hasFile),
+    },
   ]);
 
   private loadSequence = 0;
@@ -163,6 +267,13 @@ export class LibraryPage implements OnInit, OnDestroy {
   protected readonly viewMode: WritableSignal<'table' | 'grid'> = signal<'table' | 'grid'>('grid');
   protected readonly sortField: WritableSignal<LibrarySortField> = signal<LibrarySortField>(LibrarySortField.ALPHABETICAL);
   protected readonly sortDirection: WritableSignal<LibrarySortDirection> = signal<LibrarySortDirection>(LibrarySortDirection.ASCENDING);
+  // Every table of one application shares its header sort, so its cards stay comparable.
+  protected readonly radarrTableSort: WritableSignal<Sort> = signal<Sort>(
+    restoreMatSort(LibraryPage.RADARR_TABLE_SORT_KEY, columnKeys(this.radarrColumns())),
+  );
+  protected readonly sonarrTableSort: WritableSignal<Sort> = signal<Sort>(
+    restoreMatSort(LibraryPage.SONARR_TABLE_SORT_KEY, columnKeys(this.sonarrSeriesColumns())),
+  );
   protected readonly sonarrInstanceTables: WritableSignal<SonarrLibraryTable[]> = signal<SonarrLibraryTable[]>([]);
   protected readonly radarrInstanceTables: WritableSignal<RadarrLibraryTable[]> = signal<RadarrLibraryTable[]>([]);
   // Client-side title search runs on the already loaded tables only (no backend reload while typing).
@@ -196,6 +307,27 @@ export class LibraryPage implements OnInit, OnDestroy {
       }))
       .filter((table) => table.series.length > 0);
   });
+  // The table view puts the header sort on top of the order the backend sent, per instance card.
+  protected readonly sortedRadarrTables: Signal<RadarrLibraryTable[]> = computed((): RadarrLibraryTable[] =>
+    this.visibleRadarrTables().map((table) => ({
+      ...table,
+      movies: sortByColumn(table.movies, this.radarrTableSort(), this.appSettingsService.localeId(), this.movieSortValue),
+    })),
+  );
+  protected readonly sortedSonarrTables: Signal<SonarrLibraryTable[]> = computed((): SonarrLibraryTable[] =>
+    this.visibleSonarrTables().map((table) => ({
+      ...table,
+      series: sortByColumn(table.series, this.sonarrTableSort(), this.appSettingsService.localeId(), this.seriesSortValue),
+    })),
+  );
+  private readonly movieSortValue = (movie: RadarrLibraryMovieTable, column: string): SortValue =>
+    this.radarrColumns()
+      .find((definition) => definition.key === column)
+      ?.sortValue?.(movie) ?? null;
+  private readonly seriesSortValue = (series: SonarrLibrarySeriesTable, column: string): SortValue =>
+    this.sonarrSeriesColumns()
+      .find((definition) => definition.key === column)
+      ?.sortValue?.(series) ?? null;
   protected readonly noInstancesConfigured: Signal<boolean> = computed(
     (): boolean => this.sonarrInstances().length === 0 && this.radarrInstances().length === 0,
   );
@@ -791,7 +923,22 @@ export class LibraryPage implements OnInit, OnDestroy {
     this.scheduleLoadData();
   }
 
+  protected onRadarrTableSortChanged(sort: Sort): void {
+    this.radarrTableSort.set(sort);
+    persistMatSort(LibraryPage.RADARR_TABLE_SORT_KEY, sort);
+  }
+
+  protected onSonarrTableSortChanged(sort: Sort): void {
+    this.sonarrTableSort.set(sort);
+    persistMatSort(LibraryPage.SONARR_TABLE_SORT_KEY, sort);
+  }
+
   /* Helpers */
+  // Titles follow the configured ignored leading words, mirroring the order the backend applies.
+  private titleSortKey(title: string): string {
+    return buildTitleSortKey(title, this.appSettingsService.titleSorting());
+  }
+
   private upsertRadarrInstanceTable(instanceResult: RadarrLibraryInstanceResult): void {
     const instance: ArrInstanceSettings | undefined = this.appSettingsService
       .radarrInstances()

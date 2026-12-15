@@ -1,9 +1,8 @@
-import { LibrarySortDirection } from '../../enums/library-sort-direction';
-import { SortControlWidget, SortFieldOption } from '../../widgets/sort-control/sort-control.widget';
-import { restoreTableSort, sortTableEntries } from '../../utils/table-sort-utils';
+import { persistMatSort, restoreMatSort, sortByColumn, SortValue } from '../../utils/table-sort-utils';
 import { SearchClearWidget } from '../../widgets/search-clear/search-clear.widget';
 import { ScrollingModule } from '@angular/cdk/scrolling';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, OnInit, signal, Signal, WritableSignal } from '@angular/core';
+import { MatSortModule, Sort } from '@angular/material/sort';
 import { MatTableModule } from '@angular/material/table';
 import { MatInputModule } from '@angular/material/input';
 import { FilterOption } from '../../interfaces/filter-option';
@@ -24,11 +23,29 @@ const SORT_FIELDS: readonly LogSortField[] = ['timestamp', 'level', 'source', 'm
 
 const LOG_LEVELS: readonly AppLogLevel[] = ['Debug', 'Information', 'Warning', 'Error'];
 
+const SORT_KEY: string = 'sort:logs';
+
+// Levels sort by severity, not by the alphabetical order of their labels.
+function logSortValue(entry: LogEntry, column: string): SortValue {
+  switch (column) {
+    case 'timestamp':
+      return new Date(entry.timestamp).getTime();
+    case 'level':
+      return LOG_LEVELS.indexOf(entry.level);
+    case 'source':
+      return entry.source;
+    case 'message':
+      return entry.message;
+    default:
+      return null;
+  }
+}
+
 @Component({
   selector: 'app-logs-page',
   imports: [
-    SortControlWidget,
     SearchClearWidget,
+    MatSortModule,
     MatTableModule,
     MatInputModule,
     PageFilterWidget,
@@ -80,17 +97,7 @@ export class LogsPage implements OnInit {
       query.length === 0
         ? this.logsState()
         : this.logsState().filter((entry) => entry.source.toLowerCase().includes(query) || entry.message.toLowerCase().includes(query));
-    return sortTableEntries(
-      entries,
-      (entry) => {
-        const field = this.sortField();
-        if (field === 'timestamp') return new Date(entry.timestamp).getTime();
-        if (field === 'level') return LOG_LEVELS.indexOf(entry.level);
-        return entry[field];
-      },
-      this.sortDirection(),
-      this.appSettingsService.localeId(),
-    );
+    return sortByColumn(entries, this.sort(), this.appSettingsService.localeId(), logSortValue);
   });
   protected readonly noDataAvailable: Signal<boolean> = computed((): boolean => this.visibleLogs().length === 0);
   protected readonly filters: Signal<readonly FilterOption[]> = computed((): readonly FilterOption[] => [
@@ -130,28 +137,11 @@ export class LogsPage implements OnInit {
     void this.refreshLogsAsync();
   });
 
-  private readonly restoredSort = restoreTableSort('sort:logs', SORT_FIELDS, 'timestamp');
-  protected readonly sortField = signal<LogSortField>(this.restoredSort.field);
-  protected readonly sortDirection = signal(this.restoredSort.direction);
-  protected readonly sortOptions = computed<readonly SortFieldOption<LogSortField>[]>(() => [
-    { value: 'timestamp', label: this.logsTimestampColumnLabel() },
-    { value: 'level', label: this.logsLevelColumnLabel() },
-    { value: 'source', label: this.logsSourceColumnLabel() },
-    { value: 'message', label: this.logsMessageColumnLabel() },
-  ]);
+  protected readonly sort = signal<Sort>(restoreMatSort(SORT_KEY, SORT_FIELDS, { active: 'timestamp', direction: 'desc' }));
 
-  protected onSortFieldChanged(field: LogSortField): void {
-    this.sortField.set(field);
-    this.persistSort();
-  }
-
-  protected onSortDirectionChanged(direction: LibrarySortDirection): void {
-    this.sortDirection.set(direction);
-    this.persistSort();
-  }
-
-  private persistSort(): void {
-    globalThis.localStorage.setItem('sort:logs', `${this.sortField()}:${this.sortDirection()}`);
+  protected onSortChanged(sort: Sort): void {
+    this.sort.set(sort);
+    persistMatSort(SORT_KEY, sort);
   }
 
   /* Runtime state */
