@@ -1,6 +1,8 @@
 services:
   app:
     image: ${E2E_APP_IMAGE:?Orchestrator must supply the tested image}
+    # Keep the image's non-root user and share the Arr services' media group.
+    group_add: ['1000']
     volumes:
       - app-config:/config
       - app-data:/app/data
@@ -8,7 +10,8 @@ services:
     networks: [test]
   sonarr:
     image: ${E2E_SONARR_IMAGE:?Pinned image required}
-    environment: { PUID: '1000', PGID: '1000', TZ: UTC }
+    # Sonarr moves links into new season folders that the app must be able to update.
+    environment: { PUID: '1000', PGID: '1000', UMASK: '002', TZ: UTC }
     volumes: ['sonarr-config:/config', 'media:/media']
     networks: [test]
   radarr:

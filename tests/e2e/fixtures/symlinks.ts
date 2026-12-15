@@ -118,9 +118,9 @@ export async function configureSymlinks(request: APIRequestContext): Promise<num
     enabled: boolean;
     capabilityChecks: { status: string; detail?: string }[];
   };
-  expect(saved.enabled, 'automatic capability checks must allow enabling symlinks').toBe(true);
   expect(saved.capabilityChecks).not.toHaveLength(0);
   for (const probe of saved.capabilityChecks) expect(probe.status, probe.detail ?? 'automatic capability check').toBe('Available');
+  expect(saved.enabled, 'automatic capability checks must allow enabling symlinks').toBe(true);
   return saved.revision;
 }
 
