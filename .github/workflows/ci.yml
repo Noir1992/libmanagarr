@@ -19,11 +19,13 @@ jobs:
     # The frontend coverage report is needed before the Sonar analysis can be finished.
     needs: [frontend-tests]
     env:
-      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
       SONAR_PROJECT_KEY: Noir1992_libmanagarr
       SONAR_ORGANIZATION: noir1992
-      # Fork PRs get no secrets, so the Sonar analysis is skipped there.
-      SONAR_ENABLED: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+      # Forks never run the scanner. Dependabot PRs need a separate Dependabot secret.
+      SONAR_ENABLED: >-
+        ${{ github.event_name != 'pull_request' ||
+            (github.event.pull_request.head.repo.full_name == github.repository &&
+             (github.actor != 'dependabot[bot]' || secrets.SONAR_TOKEN != '')) }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -46,15 +48,18 @@ jobs:
           path: frontend/coverage
       - name: Install dotnet-sonarscanner
         if: env.SONAR_ENABLED == 'true'
-        run: dotnet tool install --global dotnet-sonarscanner
+        run: dotnet tool install --global dotnet-sonarscanner --version 12.1.0
       - name: Sonar begin
         if: env.SONAR_ENABLED == 'true'
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
         run: >
           dotnet sonarscanner begin
           /k:"$SONAR_PROJECT_KEY"
           /o:"$SONAR_ORGANIZATION"
           /d:sonar.token="$SONAR_TOKEN"
           /d:sonar.host.url="https://sonarcloud.io"
+          /d:sonar.qualitygate.wait=true
           /d:sonar.cs.opencover.reportsPaths="**/TestResults/**/coverage.opencover.xml"
           /d:sonar.javascript.lcov.reportPaths="frontend/coverage/**/lcov.info"
           /d:sonar.exclusions="**/node_modules/**,**/bin/**,**/obj/**,frontend/dist/**,frontend/coverage/**,test-data/**"
@@ -65,6 +70,8 @@ jobs:
           --collect:"XPlat Code Coverage" -- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Format=opencover
       - name: Sonar end
         if: env.SONAR_ENABLED == 'true'
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
         run: dotnet sonarscanner end /d:sonar.token="$SONAR_TOKEN"
 
   frontend-tests:
@@ -93,8 +100,9 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: frontend-coverage
-          path: frontend/coverage
+          path: frontend/coverage/**/lcov.info
           if-no-files-found: error
+          retention-days: 1
 
   e2e:
     uses: ./.github/workflows/e2e.yml
