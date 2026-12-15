@@ -182,6 +182,7 @@ describe('SettingsPage', () => {
     await fixture.componentInstance['initializePageAsync']();
     fixture.detectChanges();
 
+    expect(fixture.nativeElement.querySelectorAll('[role=tab]')[1].textContent.trim()).toBe('Connections');
     const appSettingsService: AppSettingsService = TestBed.inject(AppSettingsService);
     expect(appSettingsService.language()).toBe('en');
     expect(appSettingsService.theme()).toBe('system');
@@ -196,7 +197,7 @@ describe('SettingsPage', () => {
     await fixture.componentInstance['initializePageAsync']();
     fixture.detectChanges();
 
-    fixture.componentInstance['selectedTabIndex'].set(1);
+    activatedRouteStub.setQueryParams({ tab: 'arr-instances' });
     const instancesRequest: TestRequest = await requestWhenDispatched('/api/settings/instances');
     instancesRequest.flush(createInstancesResponse());
     const seerrRequest: TestRequest = await requestWhenDispatched('/api/settings/seerr');
@@ -216,6 +217,24 @@ describe('SettingsPage', () => {
       },
       { timeout: PUMP_TIMEOUT_MS, interval: PUMP_INTERVAL_MS },
     );
+  });
+
+  it('opens login protection from the security URL and guards unsaved limits', async () => {
+    activatedRouteStub.setQueryParams({ tab: 'security' });
+    fixture.detectChanges();
+    httpTestingController.expectOne('/api/settings/general').flush(createGeneralSettingsResponse());
+    await fixture.whenStable();
+
+    const root: HTMLElement = fixture.nativeElement;
+    expect(root.querySelector('[role=tab][aria-selected=true]')?.textContent?.trim()).toBe('Security');
+    expect(root.querySelector('.card-header')?.textContent?.trim()).toBe('Login protection');
+    const attempts = root.querySelector<HTMLInputElement>('#auth-protection-attempts')!;
+    attempts.value = '0';
+    attempts.dispatchEvent(new Event('input'));
+    const confirm = vi.spyOn(globalThis, 'confirm').mockReturnValue(false);
+    expect(fixture.componentInstance.canDeactivate()).toBe(false);
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('Failed attempts before the account lock'));
+    confirm.mockRestore();
   });
 
   it('should read the active tab from the url', async () => {
@@ -253,7 +272,7 @@ describe('SettingsPage', () => {
     expect(navigateSpy).toHaveBeenCalledWith(
       [],
       expect.objectContaining({
-        queryParams: { tab: 'arr-instances' },
+        queryParams: { tab: 'connections' },
         queryParamsHandling: 'merge',
         replaceUrl: false,
       }),

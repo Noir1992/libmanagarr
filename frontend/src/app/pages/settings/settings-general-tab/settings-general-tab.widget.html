@@ -1,37 +1,9 @@
 <section class="tab-header">{{ generalDescription() }}</section>
 
-<section class="tab-content">
+<section class="tab-content" [formGroup]="settingsForm">
   <section class="card">
-    <div class="card-content settings-general-grid" [formGroup]="settingsForm">
-      <div class="field">
-        <div class="field-label-row">
-          <label id="language-select-label" for="language-select">{{ languageHeading() }}</label>
-          <app-info-icon [messageText]="languageInfoMessage()" />
-        </div>
-
-        <div class="field-control-wrap">
-          <mat-select
-            id="language-select"
-            formControlName="language"
-            [class.has-error]="fieldFeedbackMessage('language') !== null"
-            [aria-labelledby]="'language-select-label'"
-          >
-            @for (language of languageOptions; track language) {
-              <mat-option [value]="language">{{ languageLabel(language) }}</mat-option>
-            }
-          </mat-select>
-          <app-feedback-icon
-            [state]="generalFieldSavingState().language ? 'loading' : fieldFeedback('language')"
-            variant="overlay-space"
-            [tooltipText]="fieldFeedbackMessage('language')"
-          />
-        </div>
-
-        @if (fieldFeedbackMessage('language')) {
-          <p class="field-error">{{ fieldFeedbackMessage('language') }}</p>
-        }
-      </div>
-
+    <div class="card-header">{{ appearanceHeading() }}</div>
+    <div class="card-content">
       <div class="field">
         <div class="field-label-row">
           <label id="theme-select-label" for="theme-select">{{ themeHeading() }}</label>
@@ -58,6 +30,40 @@
 
         @if (fieldFeedbackMessage('theme')) {
           <p class="field-error">{{ fieldFeedbackMessage('theme') }}</p>
+        }
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-header">{{ localeUnitsHeading() }}</div>
+    <div class="card-content settings-general-grid">
+      <div class="field">
+        <div class="field-label-row">
+          <label id="language-select-label" for="language-select">{{ languageHeading() }}</label>
+          <app-info-icon [messageText]="languageInfoMessage()" />
+        </div>
+
+        <div class="field-control-wrap">
+          <mat-select
+            id="language-select"
+            formControlName="language"
+            [class.has-error]="fieldFeedbackMessage('language') !== null"
+            [aria-labelledby]="'language-select-label'"
+          >
+            @for (language of languageOptions; track language) {
+              <mat-option [value]="language">{{ languageLabel(language) }}</mat-option>
+            }
+          </mat-select>
+          <app-feedback-icon
+            [state]="generalFieldSavingState().language ? 'loading' : fieldFeedback('language')"
+            variant="overlay-space"
+            [tooltipText]="fieldFeedbackMessage('language')"
+          />
+        </div>
+
+        @if (fieldFeedbackMessage('language')) {
+          <p class="field-error">{{ fieldFeedbackMessage('language') }}</p>
         }
       </div>
 
@@ -124,6 +130,5 @@
   </section>
 
   <app-title-sorting-settings-card />
-  <app-auth-protection-settings-card-widget />
   <app-settings-logging-card-widget />
 </section>

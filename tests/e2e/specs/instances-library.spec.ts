@@ -7,7 +7,7 @@ test('save real Arr instances, synchronize media and open details', async ({ req
   await instanceSettings(page);
   for (const kind of ['Radarr', 'Sonarr'] as const) await addInstance(page, kind);
   await page.reload();
-  await page.getByRole('tab', { name: 'Arr instances', exact: true }).click();
+  await page.getByRole('tab', { name: 'Connections', exact: true }).click();
   for (const kind of ['Radarr', 'Sonarr'] as const) {
     await expect(instanceSection(page, kind).getByLabel('Name*', { exact: true })).toHaveValue(`E2E ${kind}`);
     await syncInstance(page, kind);

@@ -67,13 +67,15 @@
   }
 }
 
-@media (max-width: 520px) {
+@media (max-width: 720px) {
   // Needs the full selector: the nested `.instance-card .instance-grid` rule above sets
   // grid-template-columns, so a bare `.instance-grid` here would lose on specificity.
   .instance-card .instance-grid {
     grid-template-columns: minmax(0, 1fr);
   }
+}
 
+@media (max-width: 520px) {
   .instance-actions {
     flex-direction: column;
   }

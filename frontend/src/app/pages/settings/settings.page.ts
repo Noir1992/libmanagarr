@@ -21,6 +21,7 @@ import { SettingsAccountTabWidget } from './settings-account-tab/settings-accoun
 import { SettingsBackupTabWidget } from './settings-backup-tab/settings-backup-tab.widget';
 import { SettingsGeneralTabWidget } from './settings-general-tab/settings-general-tab.widget';
 import { SettingsArrInstancesTabWidget } from './settings-arr-instances-tab/settings-arr-instances-tab.widget';
+import { SettingsSecurityTabWidget } from './settings-security-tab/settings-security-tab.widget';
 import { SettingsSymlinksTabWidget } from './settings-symlinks-tab/settings-symlinks-tab.widget';
 import { SettingsTasksTabWidget } from './settings-tasks-tab/settings-tasks-tab.widget';
 
@@ -33,6 +34,7 @@ import { SettingsTasksTabWidget } from './settings-tasks-tab/settings-tasks-tab.
     SettingsSymlinksTabWidget,
     SettingsTasksTabWidget,
     SettingsBackupTabWidget,
+    SettingsSecurityTabWidget,
     SettingsAccountTabWidget,
   ],
   templateUrl: './settings.page.html',
@@ -48,7 +50,15 @@ export class SettingsPage implements OnInit, OnDestroy, CanDeactivateWithPending
 
   /* Constants */
   private static readonly tabQueryParamName: string = 'tab';
-  private static readonly tabQueryParamValues: readonly string[] = ['general', 'arr-instances', 'symlinks', 'tasks', 'backup', 'account'];
+  private static readonly tabQueryParamValues: readonly string[] = [
+    'general',
+    'connections',
+    'symlinks',
+    'tasks',
+    'backup',
+    'security',
+    'account',
+  ];
 
   /* View Queries */
   @ViewChild(MatTabGroup)
@@ -69,6 +79,9 @@ export class SettingsPage implements OnInit, OnDestroy, CanDeactivateWithPending
   @ViewChild(SettingsBackupTabWidget)
   private readonly settingsBackupTabWidget?: SettingsBackupTabWidget;
 
+  @ViewChild(SettingsSecurityTabWidget)
+  private readonly settingsSecurityTabWidget?: SettingsSecurityTabWidget;
+
   @ViewChild(SettingsAccountTabWidget)
   private readonly settingsAccountTabWidget?: SettingsAccountTabWidget;
 
@@ -80,6 +93,7 @@ export class SettingsPage implements OnInit, OnDestroy, CanDeactivateWithPending
   protected readonly symlinksTabLabel: Signal<string> = computed((): string => this.i18n.t('settings.symlinksTab'));
   protected readonly tasksTabLabel: Signal<string> = computed((): string => this.i18n.t('settings.tasksTab'));
   protected readonly backupTabLabel: Signal<string> = computed((): string => this.i18n.t('settings.backupTab'));
+  protected readonly securityTabLabel = computed(() => this.i18n.t('settings.securityTab'));
   protected readonly accountTabLabel: Signal<string> = computed((): string => this.i18n.t('settings.accountTab'));
 
   /* Signals */
@@ -180,26 +194,21 @@ export class SettingsPage implements OnInit, OnDestroy, CanDeactivateWithPending
     return this.getActiveSettingsTab()?.canDeactivate() ?? true;
   }
 
-  private getActiveSettingsTab():
-    | SettingsGeneralTabWidget
-    | SettingsArrInstancesTabWidget
-    | SettingsSymlinksTabWidget
-    | SettingsTasksTabWidget
-    | SettingsBackupTabWidget
-    | SettingsAccountTabWidget
-    | null {
-    switch (this.selectedTabIndex()) {
-      case 0:
+  private getActiveSettingsTab(): CanDeactivateWithPendingChanges | null {
+    switch (this.tabQueryParamFromIndex(this.selectedTabIndex())) {
+      case 'general':
         return this.settingsGeneralTabWidget ?? null;
-      case 1:
+      case 'connections':
         return this.settingsInstancesTabWidget ?? null;
-      case 2:
+      case 'symlinks':
         return this.settingsSymlinksTabWidget ?? null;
-      case 3:
+      case 'tasks':
         return this.settingsTasksTabWidget ?? null;
-      case 4:
+      case 'backup':
         return this.settingsBackupTabWidget ?? null;
-      case 5:
+      case 'security':
+        return this.settingsSecurityTabWidget ?? null;
+      case 'account':
         return this.settingsAccountTabWidget ?? null;
       default:
         return null;
@@ -213,20 +222,8 @@ export class SettingsPage implements OnInit, OnDestroy, CanDeactivateWithPending
   private tabIndexFromQueryParam(tabName: string | null): number {
     const normalizedTabName: string = tabName?.trim().toLowerCase() ?? '';
 
-    switch (normalizedTabName) {
-      case 'arr-instances':
-        return 1;
-      case 'symlinks':
-        return 2;
-      case 'tasks':
-        return 3;
-      case 'backup':
-        return 4;
-      case 'account':
-        return 5;
-      default:
-        return 0;
-    }
+    const tab = normalizedTabName === 'arr-instances' ? 'connections' : normalizedTabName;
+    return Math.max(0, SettingsPage.tabQueryParamValues.indexOf(tab));
   }
 
   private tabQueryParamFromIndex(tabIndex: number): string {

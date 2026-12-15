@@ -30,6 +30,6 @@ test('connection failure is visible and succeeds after service restart', async (
   expect((await response).ok()).toBeTruthy();
   await expect(section.getByText(/Connection could not be established/)).toBeHidden();
   await page.reload();
-  await page.getByRole('tab', { name: 'Arr instances', exact: true }).click();
+  await page.getByRole('tab', { name: 'Connections', exact: true }).click();
   await expect(instanceSection(page, 'Sonarr').getByLabel('Name*', { exact: true })).toHaveValue('E2E Sonarr');
 });

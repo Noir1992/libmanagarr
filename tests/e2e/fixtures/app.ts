@@ -38,7 +38,7 @@ export async function login(page: Page) {
 
 export async function instanceSettings(page: Page) {
   await page.goto('/settings');
-  await page.getByRole('tab', { name: 'Arr instances', exact: true }).click();
+  await page.getByRole('tab', { name: 'Connections', exact: true }).click();
 }
 
 export function instanceSection(page: Page, kind: 'Sonarr' | 'Radarr') {

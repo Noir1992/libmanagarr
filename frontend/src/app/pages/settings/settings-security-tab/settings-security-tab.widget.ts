@@ -1,12 +1,12 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, OnDestroy, Signal, signal, WritableSignal } from '@angular/core';
 import { FormControl, FormGroup, NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatInput } from '@angular/material/input';
-import { AuthProtectionSettings } from '../../../../interfaces/settings/auth-protection-settings';
-import { FeedbackState } from '../../../../interfaces/general/feedback-state';
-import { AppI18nService } from '../../../../services/app-i18n.service';
-import { APP_SETTINGS_AUTH_PROTECTION_LIMITS, AppSettingsService, ValidationProblemError } from '../../../../services/app-settings.service';
-import { FeedbackIconWidget } from '../../../../widgets/feedback-icon/feedback-icon.widget';
-import { InfoIconWidget } from '../../../../widgets/info-icon/info-icon.widget';
+import { AuthProtectionSettings } from '../../../interfaces/settings/auth-protection-settings';
+import { FeedbackState } from '../../../interfaces/general/feedback-state';
+import { SettingsUnsavedChangesBase } from '../settings-unsaved-changes.base';
+import { APP_SETTINGS_AUTH_PROTECTION_LIMITS, AppSettingsService, ValidationProblemError } from '../../../services/app-settings.service';
+import { FeedbackIconWidget } from '../../../widgets/feedback-icon/feedback-icon.widget';
+import { InfoIconWidget } from '../../../widgets/info-icon/info-icon.widget';
 import {
   applyAuthProtectionValidationProblemErrors,
   buildAuthProtectionPayload,
@@ -15,7 +15,7 @@ import {
   hasAuthProtectionFieldChanges,
   syncSavedAuthProtectionField,
   type AuthProtectionField,
-} from './auth-protection-settings-card.util';
+} from './settings-security-tab.util';
 
 type AuthProtectionFormGroup = FormGroup<{
   requestsPerMinute: FormControl<number>;
@@ -32,14 +32,14 @@ const DEFAULT_AUTH_PROTECTION: AuthProtectionSettings = {
 };
 
 @Component({
-  selector: 'app-auth-protection-settings-card-widget',
+  selector: 'app-settings-security-tab-widget',
   imports: [ReactiveFormsModule, FeedbackIconWidget, InfoIconWidget, MatInput],
-  templateUrl: './auth-protection-settings-card.widget.html',
+  templateUrl: './settings-security-tab.widget.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  styleUrl: './auth-protection-settings-card.widget.scss',
+  styleUrl: './settings-security-tab.widget.scss',
 })
-export class AuthProtectionSettingsCardWidget implements OnDestroy {
-  private readonly i18n: AppI18nService = inject(AppI18nService);
+export class SettingsSecurityTabWidget extends SettingsUnsavedChangesBase implements OnDestroy {
+  protected readonly descriptionLabel = computed(() => this.i18n.t('settings.securityTab.description'));
   private readonly formBuilder: NonNullableFormBuilder = inject(NonNullableFormBuilder);
   private readonly appSettingsService: AppSettingsService = inject(AppSettingsService);
 
@@ -122,7 +122,7 @@ export class AuthProtectionSettingsCardWidget implements OnDestroy {
     this.clearAuthProtectionFieldFeedback();
   }
 
-  public collectUnsavedChangeDescriptions(): string[] {
+  protected override collectUnsavedChangeDescriptions(): string[] {
     const changedFields: string[] = [];
 
     if (this.authProtectionForm.controls.requestsPerMinute.dirty) {

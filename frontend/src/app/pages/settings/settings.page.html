@@ -47,6 +47,12 @@
         </ng-template>
       </mat-tab>
 
+      <mat-tab [label]="securityTabLabel()">
+        <ng-template matTabContent>
+          <app-settings-security-tab-widget />
+        </ng-template>
+      </mat-tab>
+
       <mat-tab [label]="accountTabLabel()">
         <ng-template matTabContent>
           <app-settings-account-tab-widget />

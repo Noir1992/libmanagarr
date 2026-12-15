@@ -8,7 +8,7 @@
 
   <section class="page-content">
     @if (notConfigured()) {
-      <section class="requests-not-configured-state" routerLink="/settings" [queryParams]="{ tab: 'arr-instances' }">
+      <section class="requests-not-configured-state" routerLink="/settings" [queryParams]="{ tab: 'connections' }">
         <div class="requests-not-configured-state-header">
           <mat-icon class="material-symbols-outlined" aria-hidden="true">info</mat-icon>
           <span>{{ notConfiguredText() }}</span>

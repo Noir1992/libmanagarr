@@ -1,5 +1,5 @@
 import { FormControl, ValidationErrors } from '@angular/forms';
-import { AuthProtectionSettings } from '../../../../interfaces/settings/auth-protection-settings';
+import { AuthProtectionSettings } from '../../../interfaces/settings/auth-protection-settings';
 
 export type AuthProtectionField = 'requestsPerMinute' | 'maxFailedAttempts';
 
