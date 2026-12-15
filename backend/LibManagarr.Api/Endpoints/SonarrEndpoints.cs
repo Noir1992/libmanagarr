@@ -80,7 +80,7 @@ public static class SonarrEndpoints
                 allContainerFormats.UnionWith(fv.ContainerFormats);
                 foreach (string g in fv.Genres) allGenres.Add(g);
                 foreach (string t in fv.Tags) allTags.Add(t);
-                foreach (string s in fv.Statuses) allStatuses.Add(s);
+                allStatuses.UnionWith(fv.Statuses.SelectMany(SeriesAirStatus.FilterOptions));
                 foreach (string p in fv.QualityProfiles) allProfiles.Add(p);
                 foreach (string a in fv.AudioLanguages) allAudioLangs.Add(a);
                 foreach (string sl in fv.SubtitleLanguages) allSubtitleLangs.Add(sl);

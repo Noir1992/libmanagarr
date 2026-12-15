@@ -137,7 +137,7 @@ describe('LibraryPage instance filters', () => {
     expect(filter.options).toContainEqual(expect.objectContaining({ value: 'running', label: 'airStatus.running' }));
     expect(filter.options).toContainEqual(expect.objectContaining({ value: 'continuing', label: 'airStatus.continuing' }));
     const card = page['gridItems']().find((item) => item.kind === 'series');
-    expect(card?.detailRows).toContainEqual({ label: 'filter.airStatus', value: 'airStatus.running', tone: 'info' });
+    expect(card?.detailRows).toContainEqual({ label: 'filter.airStatus', value: 'airStatus.running', tone: 'warning' });
     expect(card?.seriesData?.status).toBe('running');
   });
 

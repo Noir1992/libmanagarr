@@ -7,6 +7,12 @@ public static class SeriesAirStatus
     public const string Continuing = "continuing";
     public const string Running = "running";
 
+    // Both choices must survive a premiere or finale between snapshot syncs.
+    public static IEnumerable<string> FilterOptions(string status) =>
+        string.Equals(status, Continuing, StringComparison.OrdinalIgnoreCase)
+            ? [Continuing, Running]
+            : [status];
+
     public static string Resolve(SonarrSeriesSnapshot series, DateTimeOffset now)
     {
         if (!string.Equals(series.Status, Continuing, StringComparison.OrdinalIgnoreCase))

@@ -1,6 +1,8 @@
 import { page } from 'vitest/browser';
+import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { MatSelectHarness } from '@angular/material/select/testing';
 import { of } from 'rxjs';
 import { LibraryPage } from './library.page';
 import { AppI18nService } from '../../services/app-i18n.service';
@@ -17,6 +19,7 @@ describe('Library table appearance', () => {
   let element: HTMLElement;
 
   beforeEach(async () => {
+    localStorage.removeItem('filters:library');
     const api = {
       fetchFilterValues: () => of({ genres: [], tags: [], statuses: [], qualityProfiles: [], audioLanguages: [], subtitleLanguages: [] }),
       fetchLibrary: () => of({ syncedAt: null, instances: [] }),
@@ -34,6 +37,8 @@ describe('Library table appearance', () => {
             sonarrInstances: signal([{ id: 's', name: 'Sonarr', baseUrl: 'http://sonarr', apiKey: '' }]),
             radarrInstances: signal([]),
             localeId: () => 'en-US',
+            dateFormat: signal('Auto'),
+            timeFormat: signal('Auto'),
             loadError: signal(null),
             titleSorting: signal({ enabled: false, ignoredLeadingWords: [] }),
             loadInstances: () => Promise.resolve(),
@@ -108,6 +113,36 @@ describe('Library table appearance', () => {
     element = fixture.nativeElement;
   });
 
+  afterEach(() => localStorage.removeItem('filters:library'));
+
+  it.each([
+    ['Läuft', 'running'],
+    ['Wird fortgesetzt', 'continuing'],
+  ])('sends only the selected air status for %s even with raw Sonarr filter values', async (label, status) => {
+    TestBed.inject(AppI18nService).setLanguage('de');
+    const api = TestBed.inject(SonarrApiService);
+    vi.spyOn(api, 'fetchFilterValues').mockReturnValue(
+      of({ genres: [], tags: [], statuses: ['Continuing'], qualityProfiles: [], audioLanguages: [], subtitleLanguages: [] }),
+    );
+    const fetchLibrary = vi.spyOn(api, 'fetchLibrary');
+    await fixture.componentInstance['loadFilterValues']();
+    fixture.componentInstance['filteredCounts'].set({ 'status-filter': { continuing: 2, running: 1, __all__: 3 } });
+    cell('.filter-toggle-button').click();
+    await fixture.whenStable();
+
+    const select = await TestbedHarnessEnvironment.loader(fixture).getHarness(
+      MatSelectHarness.with({ selector: '[aria-label="Ausstrahlungsstatus"]' }),
+    );
+    await select.open();
+    const options = await select.getOptions();
+    expect(await Promise.all(options.map((option) => option.getText()))).toEqual(['Alle(3)', 'Wird fortgesetzt(2)', 'Läuft(1)']);
+    await select.clickOptions({ text: new RegExp('^' + label) });
+    await select.close();
+
+    expect(fetchLibrary).toHaveBeenLastCalledWith(expect.objectContaining({ statuses: [status] }));
+    expect(await select.getValueText()).toBe(label);
+  });
+
   it('distinguishes running and continuing series in the status column', async () => {
     const component = fixture.componentInstance;
     component['sonarrInstanceTables'].update((tables) => [
@@ -115,8 +150,8 @@ describe('Library table appearance', () => {
     ]);
     await fixture.whenStable();
 
-    expect(page.getByText('Running', { exact: true }).element()).toHaveAttribute('data-tone', 'info');
-    expect(page.getByText('Continuing', { exact: true }).element()).toHaveAttribute('data-tone', 'warning');
+    expect(page.getByText('Running', { exact: true }).element()).toHaveAttribute('data-tone', 'warning');
+    expect(page.getByText('Continuing', { exact: true }).element()).toHaveAttribute('data-tone', 'info');
   });
 
   function cell(selector: string): HTMLElement {
@@ -135,7 +170,7 @@ describe('Library table appearance', () => {
     expect(headers).toContain('Seasons');
     expect(headers).toContain('Episodes');
     expect(headers.at(-1)).toBe('Library status');
-    expect(cell('app-sonarr-table .mat-column-status span').dataset['tone']).toBe('warning');
+    expect(cell('app-sonarr-table .mat-column-status span').dataset['tone']).toBe('info');
     expect(cell('app-sonarr-table .mat-column-libraryStatus span').dataset['tone']).toBe('warning');
     expect(cell('app-radarr-table .mat-column-status span').dataset['tone']).toBe('success');
     expect(cell('app-radarr-table .mat-column-hasFile span').dataset['tone']).toBe('success');

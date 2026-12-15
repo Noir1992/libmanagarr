@@ -92,7 +92,7 @@ public sealed class LibraryFilterValuesEndpointTests
         LibraryFilterValues cached = new()
         {
             InstanceId = "first", Version = version,
-            Statuses = version == 7 ? ["continuing"] : ["continuing", "running"],
+            Statuses = ["continuing"],
             Counts = new() { ["status-filter"] = new() { ["continuing"] = 1 } }
         };
         settings.LibraryFilterValues.Add(cached);

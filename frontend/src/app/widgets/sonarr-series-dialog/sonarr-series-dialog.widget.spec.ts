@@ -247,7 +247,7 @@ describe('SonarrSeriesDialogWidget episode table', () => {
         .find((row) => row.querySelector('dt')?.textContent?.trim() === label)!
         .querySelector('dd')!;
     expect(ddFor('Aired status').textContent?.trim()).toBe('Running');
-    expect(ddFor('Aired status').classList).toContain('tone-info');
+    expect(ddFor('Aired status').classList).toContain('tone-warning');
     expect(ddFor('Library status').textContent?.trim()).toBe('Partially available');
     expect(ddFor('Library status').classList).toContain('tone-warning');
   });
