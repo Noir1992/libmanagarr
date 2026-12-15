@@ -12,14 +12,14 @@ public static class LibraryFilterValuesBuilder
             snapshot.Movies.Select(movie => movie.Profile.Name),
             snapshot.Movies.Where(movie => movie.HasFile).Select(movie => movie.File), LibraryFilterCountBuilder.Build(snapshot));
 
-    public static LibraryFilterValues Build(string instanceId, SonarrInstanceSnapshot snapshot) =>
+    public static LibraryFilterValues Build(string instanceId, SonarrInstanceSnapshot snapshot, DateTimeOffset? now = null) =>
         Build(instanceId,
             snapshot.Series.SelectMany(series => series.Genres),
             snapshot.Series.SelectMany(series => series.Tags),
-            snapshot.Series.Select(series => series.Status),
+            snapshot.Series.Select(series => series.Status).Distinct(StringComparer.OrdinalIgnoreCase).SelectMany(SeriesAirStatus.FilterOptions),
             snapshot.Series.Select(series => series.Profile.Name),
             snapshot.Series.SelectMany(series => series.Seasons).SelectMany(season => season.Episodes).Where(episode => episode.HasFile).Select(episode => episode.File),
-            LibraryFilterCountBuilder.Build(snapshot));
+            LibraryFilterCountBuilder.Build(snapshot, now ?? DateTimeOffset.UtcNow));
 
     private static LibraryFilterValues Build(string instanceId, IEnumerable<string> genres, IEnumerable<string> tags,
         IEnumerable<string> statuses, IEnumerable<string> profiles, IEnumerable<MediaFileSnapshot> files,

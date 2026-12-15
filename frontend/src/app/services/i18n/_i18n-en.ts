@@ -191,6 +191,7 @@ export const i18nEn: Record<TranslationKey, string> = {
   'airStatus.inCinemas': 'In cinemas',
   'airStatus.physicalRelease': 'Physical release',
   'airStatus.released': 'Released',
+  'airStatus.running': 'Running',
   'airStatus.tba': 'TBA',
   'airStatus.upcoming': 'Upcoming',
   'filter.episodeMonitored': 'Monitored',

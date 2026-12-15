@@ -889,6 +889,13 @@ export class LibraryPage implements OnInit, OnDestroy {
         },
       );
 
+      // Older Sonarr caches may list only the raw status, even when the counts are already split.
+      const seriesStatuses = ['continuing', 'running'];
+      const statuses = [...mergedFilterValues.statuses, ...Object.keys(mergedFilterValues.counts?.['status-filter'] ?? {})];
+      if (sonarrIds.length > 0 && statuses.some((status) => seriesStatuses.includes(status.toLowerCase()))) {
+        mergedFilterValues.statuses = this.mergeFilterValues(seriesStatuses, mergedFilterValues.statuses);
+      }
+
       this.arrInstanceFilters.set(mergedFilterValues);
       return true;
     } catch (error: unknown) {

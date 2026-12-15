@@ -53,16 +53,26 @@ public static class SonarrEndpoints
         HashSet<string> allAudioLangs = new(StringComparer.OrdinalIgnoreCase);
         HashSet<string> allSubtitleLangs = new(StringComparer.OrdinalIgnoreCase);
 
+        DateTimeOffset now = DateTimeOffset.UtcNow;
         foreach (string instanceId in instances.Select(instance => instance.Id))
         {
             LibraryFilterValues? fv = settings.LibraryFilterValues.FirstOrDefault(f => f.InstanceId == instanceId);
-            if ((fv is null || fv.Version < LibraryFilterValues.CurrentVersion) && settings.SonarrSnapshots.FirstOrDefault(snapshot => snapshot.InstanceId == instanceId) is { } snapshot)
+            SonarrInstanceSnapshot? snapshot = settings.SonarrSnapshots.FirstOrDefault(s => s.InstanceId == instanceId);
+            if ((fv is null || fv.Version < LibraryFilterValues.CurrentVersion) && snapshot is not null)
             {
-                fv = LibraryFilterValuesBuilder.Build(instanceId, snapshot);
+                fv = LibraryFilterValuesBuilder.Build(instanceId, snapshot, now);
+                LibraryFilterCountBuilder.MergeInto(allCounts, fv.Counts);
             }
+            else if (fv is not null)
+            {
+                Dictionary<string, Dictionary<string, int>> counts = new(fv.Counts);
+                if (snapshot is not null)
+                    counts["status-filter"] = LibraryFilterCountBuilder.BuildSeriesStatuses(snapshot, now);
+                LibraryFilterCountBuilder.MergeInto(allCounts, counts);
+            }
+
             if (fv is not null)
             {
-                LibraryFilterCountBuilder.MergeInto(allCounts, fv.Counts);
                 allResolutions.UnionWith(fv.Resolutions);
                 allVideoCodecs.UnionWith(fv.VideoCodecs);
                 allAudioCodecs.UnionWith(fv.AudioCodecs);
@@ -70,7 +80,7 @@ public static class SonarrEndpoints
                 allContainerFormats.UnionWith(fv.ContainerFormats);
                 foreach (string g in fv.Genres) allGenres.Add(g);
                 foreach (string t in fv.Tags) allTags.Add(t);
-                foreach (string s in fv.Statuses) allStatuses.Add(s);
+                allStatuses.UnionWith(fv.Statuses.SelectMany(SeriesAirStatus.FilterOptions));
                 foreach (string p in fv.QualityProfiles) allProfiles.Add(p);
                 foreach (string a in fv.AudioLanguages) allAudioLangs.Add(a);
                 foreach (string sl in fv.SubtitleLanguages) allSubtitleLangs.Add(sl);
@@ -195,7 +205,7 @@ public static class SonarrEndpoints
                             SeriesTitleSlug = s.TitleSlug,
                             QualityProfileName = s.Profile.Name,
                             UpgradeUntilCustomFormatScore = s.Profile.UpgradeUntilCustomFormatScore,
-                            Status = s.Status,
+                            Status = SeriesAirStatus.Resolve(s, now),
                             AddedAt = s.AddedAt,
                             LibraryStatus = LibraryAvailability.GetStatus(s).ToWireValue(),
                             Genres = s.Genres,
@@ -303,7 +313,7 @@ public static class SonarrEndpoints
         DateTimeOffset now = DateTimeOffset.UtcNow;
 
         // Series-level filter: status, genres, tags, profiles, monitored
-        static bool MatchesSeries(
+        bool MatchesSeries(
             SonarrSeriesSnapshot s,
             string? monitoredF,
             HashSet<string>? statusS,
@@ -318,7 +328,7 @@ public static class SonarrEndpoints
                 return false;
 
             // Status
-            if (statusS is not null && !statusS.Contains(s.Status))
+            if (statusS is not null && !statusS.Contains(SeriesAirStatus.Resolve(s, now)))
                 return false;
 
             // Genres (at least one must match)
@@ -432,7 +442,7 @@ public static class SonarrEndpoints
                         SeriesTitleSlug = s.TitleSlug,
                         QualityProfileName = s.Profile.Name,
                         UpgradeUntilCustomFormatScore = s.Profile.UpgradeUntilCustomFormatScore,
-                        Status = s.Status,
+                        Status = SeriesAirStatus.Resolve(s, now),
                         AddedAt = s.AddedAt,
                         LibraryStatus = LibraryAvailability.GetStatus(s).ToWireValue(),
                         Genres = s.Genres,

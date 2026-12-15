@@ -8,6 +8,7 @@ export function airStatusTone(status: string | undefined): MediaGridDetailTone |
       return 'success';
     case 'continuing':
       return 'info';
+    case 'running':
     case 'announced':
     case 'incinemas':
     case 'physicalrelease':

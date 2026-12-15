@@ -64,6 +64,32 @@ public sealed class LibraryFilterCountBuilderTests
     }
 
     [Fact]
+    public void SeriesStatuses_ShouldSplitCountsAndKeepBothOptionsBetweenSyncs()
+    {
+        DateTimeOffset now = DateTimeOffset.UnixEpoch;
+        SonarrInstanceSnapshot snapshot = new()
+        {
+            Series = [
+                new() { Status = "continuing", Seasons = [new() { SeasonNumber = 1, Episodes = [
+                    new() { AirDateUtc = now }, new() { AirDateUtc = now.AddDays(1) }
+                ] }] },
+                new() { Status = "continuing", Seasons = [new() { SeasonNumber = 1, Episodes = [new() { AirDateUtc = now }] }] },
+                new() { Status = "continuing" }
+            ]
+        };
+
+        LibraryFilterValues values = LibraryFilterValuesBuilder.Build("first", snapshot, now.AddDays(-1));
+        Assert.Equal(new[] { "continuing", "running" }, values.Statuses.Order());
+        Assert.Equal(2, values.Counts["status-filter"]["continuing"]);
+        Assert.DoesNotContain("running", values.Counts["status-filter"].Keys);
+
+        Dictionary<string, int> counts = LibraryFilterCountBuilder.Build(snapshot, now)["status-filter"];
+        Assert.Equal(2, counts["__all__"]);
+        Assert.Equal(1, counts["running"]);
+        Assert.Equal(1, counts["continuing"]);
+    }
+
+    [Fact]
     public void Merge_ShouldAddCountsAcrossInstancesWithoutMutatingSources()
     {
         Dictionary<string, Dictionary<string, int>> first = new()

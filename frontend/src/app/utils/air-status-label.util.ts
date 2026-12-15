@@ -14,6 +14,7 @@ const AIR_STATUS_LABEL_KEYS: Readonly<Record<string, TranslationKey>> = {
   incinemas: 'airStatus.inCinemas',
   physicalrelease: 'airStatus.physicalRelease',
   released: 'airStatus.released',
+  running: 'airStatus.running',
   tba: 'airStatus.tba',
   unknown: 'filter.unknown',
   upcoming: 'airStatus.upcoming',

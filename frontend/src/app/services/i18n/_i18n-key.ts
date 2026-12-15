@@ -174,6 +174,7 @@ export type TranslationKey =
   | 'airStatus.inCinemas'
   | 'airStatus.physicalRelease'
   | 'airStatus.released'
+  | 'airStatus.running'
   | 'airStatus.tba'
   | 'airStatus.upcoming'
   | 'filter.episodeMonitored'

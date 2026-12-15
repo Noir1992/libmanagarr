@@ -25,6 +25,8 @@ Not affiliated with the Sonarr or Radarr projects.
 
 - ***Unified library*** — one view across all configured Sonarr and Radarr instances, with filters,
   change history and a snapshot archive.
+  For Sonarr, **Running** means the latest regular season has started and more episodes are
+  expected. **Continuing** covers returning series with no season currently airing.
 - ***Statistics*** — library trend charts and per-file codec statistics for movies and episodes.
 - ***Calendar*** — upcoming episode and movie releases (week / month / agenda views) with release-type
   filters and missing/partial status against your libraries.

@@ -20,6 +20,7 @@ describe('airStatusLabel', () => {
       inCinemas: 'In cinemas',
       physicalRelease: 'Physical release',
       released: 'Released',
+      running: 'Running',
       tba: 'TBA',
       upcoming: 'Upcoming',
       Unknown: 'Unknown',
@@ -37,8 +38,13 @@ describe('airStatusLabel', () => {
 
   it('translates the label into the selected language', () => {
     i18n.setLanguage('de');
-    expect(airStatusLabel('continuing', i18n)).toBe('Laufend');
+    expect(airStatusLabel('continuing', i18n)).toBe('Wird fortgesetzt');
+    expect(airStatusLabel('running', i18n)).toBe('Läuft');
     expect(airStatusLabel('released', i18n)).toBe('Erschienen');
+
+    i18n.setLanguage('fr');
+    expect(airStatusLabel('continuing', i18n)).toBe('Renouvelée');
+    expect(airStatusLabel('running', i18n)).toBe('En cours de diffusion');
   });
 
   it('keeps a status the instances introduced later as it arrived', () => {
