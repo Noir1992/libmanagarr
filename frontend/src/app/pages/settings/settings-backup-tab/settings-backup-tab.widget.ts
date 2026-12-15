@@ -290,8 +290,8 @@ export class SettingsBackupTabWidget extends SettingsUnsavedChangesBase implemen
   }
 
   /* Lifecycle */
-  async ngOnInit(): Promise<void> {
-    await Promise.all([this.loadAccountAsync(), this.loadStatusAsync()]);
+  ngOnInit(): void {
+    void Promise.all([this.loadAccountAsync(), this.loadStatusAsync()]);
   }
 
   ngOnDestroy(): void {

@@ -276,7 +276,7 @@ public static class ArrPathRules
                 continue;
             }
 
-            candidates.Add((mapping, target!, root.Segments.Count));
+            candidates.Add((mapping, target, root.Segments.Count));
         }
 
         if (candidates.Count == 0)

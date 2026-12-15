@@ -31,7 +31,7 @@ public sealed class SonarrSpecialIntegrationServiceTests
     private readonly InMemorySymlinkStore store = new();
     private readonly FakeTimeProvider clock = new(Start);
 
-    [Fact]
+    [RealSymlinkFact]
     public async Task RenamedLinkWithRemovedFolderInAbsoluteTargetIsReplacedBeforeBecomingActive()
     {
         string root = Path.Combine(Path.GetTempPath(), $"libmanagarr-renamed-link-{Guid.NewGuid():N}");
@@ -735,7 +735,8 @@ public sealed class SonarrSpecialIntegrationServiceTests
         }
     };
 
-    private static string RelativeTextToSource() => $"../../../movies/{MovieFolder}/{SourceFileName}";
+    private static string RelativeTextToSource() =>
+        Path.GetRelativePath(Path.GetDirectoryName(OldLinkPath())!, SourcePath());
 
     private const string SourceFileName = "The.Battle.of.Unato.2016.1080p.mkv";
 

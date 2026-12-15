@@ -361,7 +361,8 @@ export class CodecStatisticsPage implements OnInit, OnDestroy {
           metaTooltip: this.fileSize.exact(item.totalSizeBytes),
           metaText: `${item.count} files · ${this.fileSize.format(item.totalSizeBytes ?? 0)}`,
           get treeRoots() {
-            return (treeRoots ??= buildTree());
+            treeRoots ??= buildTree();
+            return treeRoots;
           },
         };
         offset += length;

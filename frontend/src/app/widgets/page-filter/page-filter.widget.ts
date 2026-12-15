@@ -24,6 +24,7 @@ import {
   DateTimeRangeFilterOption,
   DEFAULT_FILTER_ALL,
   FilterOption,
+  MultiSelectFilterOption,
   NumberRangeFilterOption,
 } from '../../interfaces/filter-option';
 import { FilterOptionType } from '../../enums/filter-option-type';
@@ -388,19 +389,7 @@ export class PageFilterWidget {
     }
 
     if (filter.type === FilterOptionType.MULTISELECT) {
-      if (typeof storedValue === 'string') {
-        const value = filter.normalizeValue?.(storedValue) ?? storedValue;
-        filter.selectedValues = filter.options.some((option) => option.value === value) ? [value] : [];
-        return;
-      }
-      if (!Array.isArray(storedValue) || !storedValue.every((value) => typeof value === 'string')) return;
-      const wasAll =
-        storedValue.includes(DEFAULT_FILTER_ALL) ||
-        (filter.options.length > 0 &&
-          storedValue.length === filter.options.length &&
-          filter.options.every((option) => storedValue.includes(option.value)));
-      filter.selectedValues =
-        migrateDefaults && wasAll ? [] : [...new Set(storedValue.map((value) => filter.normalizeValue?.(value) ?? value))];
+      this.restoreMultiSelectFilter(filter, storedValue, migrateDefaults);
     }
 
     if (filter.type === FilterOptionType.SELECT) {
@@ -419,6 +408,22 @@ export class PageFilterWidget {
     if (filter.type === FilterOptionType.DATE_TIME_RANGE) {
       this.restoreDateTimetRangeFilter(filter, storedValue as StoredDateTimeRangeValue);
     }
+  }
+
+  private restoreMultiSelectFilter(filter: MultiSelectFilterOption, storedValue: StoredFilterValue, migrateDefaults: boolean): void {
+    if (typeof storedValue === 'string') {
+      const value = filter.normalizeValue?.(storedValue) ?? storedValue;
+      filter.selectedValues = filter.options.some((option) => option.value === value) ? [value] : [];
+      return;
+    }
+    if (!Array.isArray(storedValue) || !storedValue.every((value) => typeof value === 'string')) return;
+    const wasAll =
+      storedValue.includes(DEFAULT_FILTER_ALL) ||
+      (filter.options.length > 0 &&
+        storedValue.length === filter.options.length &&
+        filter.options.every((option) => storedValue.includes(option.value)));
+    filter.selectedValues =
+      migrateDefaults && wasAll ? [] : [...new Set(storedValue.map((value) => filter.normalizeValue?.(value) ?? value))];
   }
 
   private restoreNumberRangeFilter(filter: NumberRangeFilterOption, storedValue: StoredNumberRangeValue): void {

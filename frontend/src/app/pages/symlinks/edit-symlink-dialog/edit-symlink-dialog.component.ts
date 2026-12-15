@@ -1,5 +1,5 @@
 import { SearchClearWidget } from '../../../widgets/search-clear/search-clear.widget';
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnInit, signal } from '@angular/core';
 import { disabled, form, FormField } from '@angular/forms/signals';
 import { MatButtonModule } from '@angular/material/button';
 import { MatInputModule } from '@angular/material/input';
@@ -31,7 +31,7 @@ function groupByInstance<T extends { instanceId: string; instanceName: string }>
   styleUrl: './edit-symlink-dialog.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class EditSymlinkDialogComponent {
+export class EditSymlinkDialogComponent implements OnInit {
   private readonly service = inject(SymlinkService);
   private readonly destroy = inject(DestroyRef);
   private readonly i18n = inject(AppI18nService);
@@ -78,7 +78,7 @@ export class EditSymlinkDialogComponent {
     this.choices().specials.find((value) => `${value.instanceId}:${value.episodeId}` === this.model().special),
   );
 
-  constructor() {
+  ngOnInit(): void {
     void this.load();
   }
 

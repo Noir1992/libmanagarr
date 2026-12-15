@@ -180,7 +180,7 @@ describe('SymlinkLiveService', () => {
   it('opens one stream, reads only the count outside the page and closes at logout', async () => {
     live.start();
     live.start();
-    expect(Stream.instances.length).toBe(1);
+    expect(Stream.instances).toHaveLength(1);
     Stream.instances[0].onopen?.();
     await advance(150);
     expect(symlinks.refreshCount).toHaveBeenCalledTimes(1);
@@ -239,7 +239,7 @@ describe('SymlinkLiveService', () => {
     await advance(150);
     Stream.instances[0].onerror?.();
     await advance(999);
-    expect(Stream.instances.length).toBe(1);
+    expect(Stream.instances).toHaveLength(1);
     await advance(1);
     Stream.instances[1].onopen?.();
     Stream.instances[1].send(['count'], 0, 'server-2');
@@ -247,7 +247,7 @@ describe('SymlinkLiveService', () => {
     expect(symlinks.refreshCount).toHaveBeenCalledTimes(2);
     live.stop();
     await advance(60000);
-    expect(Stream.instances.length).toBe(2);
+    expect(Stream.instances).toHaveLength(2);
   });
 
   it('skips events already covered by an HTTP response and still resyncs on reconnect', async () => {

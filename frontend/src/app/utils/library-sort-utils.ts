@@ -3,6 +3,8 @@ import { LibrarySortField } from '../enums/library-sort-field';
 import { TitleSortingSettings } from '../interfaces/settings/title-sorting-settings';
 import { buildTitleSortKey } from './title-sort-key-utils';
 
+const DEFAULT_TITLE_SORTING: TitleSortingSettings = { enabled: false, ignoredLeadingWords: [] };
+
 export interface LibrarySortKey {
   title: string;
   size?: number | null;
@@ -26,7 +28,7 @@ export function sortLibraryEntries<T>(
   keyOf: (entry: T) => LibrarySortKey,
   field: LibrarySortField,
   direction: LibrarySortDirection,
-  titleSorting: TitleSortingSettings = { enabled: false, ignoredLeadingWords: [] },
+  titleSorting: TitleSortingSettings = DEFAULT_TITLE_SORTING,
 ): T[] {
   const descending: boolean = direction === LibrarySortDirection.DESCENDING;
   // Prepare derived values once per entry, rather than rebuilding them inside each comparison.

@@ -30,7 +30,7 @@ public enum BackupOperationPhase
 /// </summary>
 public sealed class BackupStatusService(TimeProvider clock)
 {
-    private readonly object sync = new();
+    private readonly Lock sync = new();
     private BackupOperationPhase phase = BackupOperationPhase.Idle;
     private string? code;
     private string? operationId;

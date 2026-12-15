@@ -351,7 +351,7 @@ describe('LibraryTrendPage', () => {
     expect(page['historyEntries']()).toEqual([entries[0], entries[1], entries[2]]);
     expect(globalThis.localStorage.getItem('sort:library-trend-history')).toBe('deltaSizeBytes:desc');
     expect(page['storageChartModel']()).toBe(chart);
-    expect(apiService.fetchLibraryTrendStatistics.mock.calls.length).toBe(calls);
+    expect(apiService.fetchLibraryTrendStatistics.mock.calls).toHaveLength(calls);
     expect(page['stats']()?.history).toEqual(entries);
   });
 

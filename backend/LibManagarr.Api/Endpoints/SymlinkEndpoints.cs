@@ -68,10 +68,12 @@ public static class SymlinkEndpoints
         ILogger logger = logs.CreateLogger("SymlinkEvents");
         logger.LogDebug("Symlink event stream connected.");
         using PeriodicTimer timer = new(TimeSpan.FromSeconds(20));
+        Task<bool> NextTickAsync() => timer.WaitForNextTickAsync(token).AsTask();
+
         try
         {
             Task<SymlinkChange> next = subscription.Reader.ReadAsync(token).AsTask();
-            Task<bool> tick = timer.WaitForNextTickAsync(token).AsTask();
+            Task<bool> tick = NextTickAsync();
             while (!token.IsCancellationRequested)
             {
                 if (await Task.WhenAny(next, tick) == next)
@@ -84,12 +86,12 @@ public static class SymlinkEndpoints
                 {
                     await tick;
                     await context.Response.WriteAsync(": keepalive\n\n", token);
-                    tick = timer.WaitForNextTickAsync(token).AsTask();
+                    tick = NextTickAsync();
                 }
                 await context.Response.Body.FlushAsync(token);
             }
         }
-        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { /* Client disconnected or host is stopping. */ }
         catch (IOException) { /* Client disconnected. */ }
         finally { logger.LogDebug("Symlink event stream disconnected."); }
     }
@@ -195,7 +197,12 @@ public static class SymlinkEndpoints
             SymlinkSuggestionDto dto = SuggestionDto(suggestion, settings.Symlinks.Revision, titles);
             var inspection = cache.Read(settings, suggestion);
             dto.ExistingFileCheck = inspection.Check;
-            dto.ExistingFileCheckState = !inspection.Checked ? "Unchecked" : inspection.Stale ? "Stale" : "Current";
+            dto.ExistingFileCheckState = inspection switch
+            {
+                { Checked: false } => "Unchecked",
+                { Stale: true } => "Stale",
+                _ => "Current"
+            };
             results[index] = dto;
         }
         return TypedResults.Ok<IReadOnlyList<SymlinkSuggestionDto>>(results);

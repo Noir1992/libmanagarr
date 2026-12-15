@@ -253,7 +253,7 @@ describe('SymlinksPage', () => {
     fixture.componentInstance['toggleSection']('links');
     fixture.detectChanges();
 
-    expect(element.querySelectorAll('.card-header .managed-links-warning').length).toBe(1);
+    expect(element.querySelectorAll('.card-header .managed-links-warning')).toHaveLength(1);
     const summary = cards()[1].querySelector('.managed-links-summary');
     expect(summary?.querySelector('.card-subtitle')?.textContent).toBe('(3)');
     expect(summary?.querySelector('.managed-links-warning')).not.toBeNull();
@@ -295,7 +295,7 @@ describe('SymlinksPage', () => {
     const menu = await TestbedHarnessEnvironment.loader(fixture).getHarness(MatMenuHarness);
     await menu.open();
     const items = await menu.getItems();
-    expect(items.length).toBe(2);
+    expect(items).toHaveLength(2);
     expect(await items[0].getText()).toContain('Alphabetical');
     expect(await items[0].getText()).toContain('arrow_upward');
     expect(await items[1].getText()).toContain('Created');
@@ -456,7 +456,7 @@ describe('SymlinksPage', () => {
     expect(search.value).toBe('');
     expect(document.activeElement).toBe(search);
     expect(element.querySelector('.symlink-search app-search-clear')).toBeNull();
-    expect(cards()[1].querySelectorAll('.item').length).toBe(2);
+    expect(cards()[1].querySelectorAll('.item')).toHaveLength(2);
   });
 
   it('restores the shared filters when the page is reopened before rows arrive', async () => {
@@ -475,7 +475,7 @@ describe('SymlinksPage', () => {
     expect(rowText(1)).toContain('Another Movie');
     expect(rowText(1)).not.toContain('The Special Movie');
 
-    expect(element.querySelectorAll('.filter-bubble-remove').length).toBe(2);
+    expect(element.querySelectorAll('.filter-bubble-remove')).toHaveLength(2);
     for (let remaining = 2; remaining > 0; remaining--) {
       (element.querySelector('.filter-bubble-remove') as HTMLButtonElement).click();
       await settle();
@@ -503,7 +503,7 @@ describe('SymlinksPage', () => {
     // The retired status is no longer a choice; the page falls back to showing all offers and writes
     // the repaired value back so nothing has to be repaired again on the next visit.
     expect(rowText(0)).toContain('The Special Movie');
-    expect(element.querySelectorAll('.filter-bubble-remove').length).toBe(0);
+    expect(element.querySelectorAll('.filter-bubble-remove')).toHaveLength(0);
     expect(JSON.parse(globalThis.localStorage.getItem('filters:symlinks') ?? '{}')).toEqual(expect.objectContaining({ status: '' }));
   });
 
@@ -533,7 +533,7 @@ describe('SymlinksPage', () => {
     ]);
     fixture.detectChanges();
     const states = cards()[0].querySelectorAll('.status-pill');
-    expect(states.length).toBe(3);
+    expect(states).toHaveLength(3);
     expect(Array.from(states, (state) => state.textContent?.trim())).toEqual([
       TestBed.inject(AppI18nService).t('symlinks.suggestion.Stale'),
       TestBed.inject(AppI18nService).t('symlinks.suggestion.Conflict'),
@@ -915,7 +915,7 @@ describe('SymlinksPage', () => {
     await settle();
     stub.links.set([createLink({ operationStatus: 'CleanupPending' })]);
     fixture.detectChanges();
-    expect(cards()[1].querySelectorAll('.item').length).toBe(1);
+    expect(cards()[1].querySelectorAll('.item')).toHaveLength(1);
     expect(actionButtons(1).every((button) => button.disabled)).toBe(true);
     expect(cards()[1].querySelector('.danger-button .feedback-icon.spinning')).not.toBeNull();
 
@@ -924,9 +924,9 @@ describe('SymlinksPage', () => {
     await settle();
 
     expect(stub.refreshProgress).toHaveBeenCalledTimes(1);
-    expect(cards()[0].querySelectorAll('.item').length).toBe(1);
-    expect(cards()[1].querySelectorAll('.item').length).toBe(0);
-    expect(cards()[2].querySelectorAll('.item').length).toBe(0);
+    expect(cards()[0].querySelectorAll('.item')).toHaveLength(1);
+    expect(cards()[1].querySelectorAll('.item')).toHaveLength(0);
+    expect(cards()[2].querySelectorAll('.item')).toHaveLength(0);
   });
 
   for (const phase of ['request', 'DeletePending', 'CleanupPending'] as const) {
@@ -964,7 +964,7 @@ describe('SymlinksPage', () => {
     fixture.detectChanges();
     stub.links.set([createLink({ operationStatus: 'CleanupPending' })]);
     fixture.detectChanges();
-    expect(cards()[1].querySelectorAll('.item').length).toBe(1);
+    expect(cards()[1].querySelectorAll('.item')).toHaveLength(1);
     expect(actionButtons(1).every((button) => button.disabled)).toBe(true);
   });
 
@@ -1019,7 +1019,7 @@ describe('SymlinksPage', () => {
       const special = cards()[1].querySelector('.item-title .managed-special');
       expect(special?.textContent).toContain('Special 4');
       expect(special?.querySelector('app-info-icon')).not.toBeNull();
-      expect(cards()[1].querySelectorAll('.item-warning').length).toBe(hasError ? 1 : 0);
+      expect(cards()[1].querySelectorAll('.item-warning')).toHaveLength(hasError ? 1 : 0);
       expect(cards()[1].querySelector('.item-warning')?.textContent ?? '').not.toContain(information.code);
       expect(actionButtons(1).some((button) => button.textContent?.trim() === 'Repair')).toBe(hasError);
     });
@@ -1137,10 +1137,8 @@ describe('SymlinksPage', () => {
     fixture.detectChanges();
     expect(element.querySelector('.page-description')).not.toBeNull();
     const content = element.querySelector('.page-content')!;
-    expect(content.children.length).toBe(1);
-    expect(content.querySelector('[role="status"]')?.textContent).toContain(
-      'Symlinks are disabled. Enable them in Settings to resume processing.',
-    );
+    expect(content.children).toHaveLength(1);
+    expect(content.querySelector('output')?.textContent).toContain('Symlinks are disabled. Enable them in Settings to resume processing.');
     expect(content.querySelector('.list-controls')).toBeNull();
     expect(content.querySelector('app-page-filter')).toBeNull();
     expect(content.querySelector('.card')).toBeNull();
@@ -1151,6 +1149,6 @@ describe('SymlinksPage', () => {
     stub.settings.set(createSettings({ enabled: true }));
     fixture.detectChanges();
     expect(element.querySelector('.list-controls')).not.toBeNull();
-    expect(cards().length).toBe(3);
+    expect(cards()).toHaveLength(3);
   });
 });

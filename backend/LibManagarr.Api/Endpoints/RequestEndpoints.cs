@@ -432,7 +432,7 @@ public static class RequestEndpoints
 
         List<SeerrEditOption> qualityProfiles = [.. (service?.Profiles ?? [])
             .Select(profile => profile?.Id is int profileIdOption
-                ? new SeerrEditOption(profileIdOption, profile!.Name ?? $"Profile {profileIdOption}")
+                ? new SeerrEditOption(profileIdOption, profile.Name ?? $"Profile {profileIdOption}")
                 : null)
             .OfType<SeerrEditOption>()];
 

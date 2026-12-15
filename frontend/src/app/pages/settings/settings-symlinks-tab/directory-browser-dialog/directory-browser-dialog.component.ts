@@ -27,7 +27,11 @@ export class DirectoryBrowserDialogComponent implements OnInit {
     return this.i18n.t(key);
   }
 
-  async ngOnInit(): Promise<void> {
+  ngOnInit(): void {
+    void this.initializeAsync();
+  }
+
+  private async initializeAsync(): Promise<void> {
     if (!(await this.load(this.data.path))) await this.load(null);
   }
 

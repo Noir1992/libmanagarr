@@ -39,7 +39,6 @@ import { SettingsTasksTabWidget } from './settings-tasks-tab/settings-tasks-tab.
   ],
   templateUrl: './settings.page.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  styleUrl: './settings.page.scss',
 })
 export class SettingsPage implements OnInit, OnDestroy, CanDeactivateWithPendingChanges {
   /* Injections */

@@ -81,13 +81,8 @@ public static class AuthEndpoints
         httpContext.Response.Cookies.Append(
             CsrfCookieName,
             tokens.RequestToken ?? string.Empty,
-            new CookieOptions
-            {
-                HttpOnly = false,
-                SameSite = SameSiteMode.Lax,
-                Path = "/",
-                Secure = options.Value.RequireSecureCookies || httpContext.Request.IsHttps
-            });
+            // Angular reads this request token and echoes it in the X-XSRF-TOKEN header.
+            BuildCookie(httpContext, options.Value, "/", httpOnly: false));
 
         return TypedResults.NoContent();
     }
@@ -263,31 +258,31 @@ public static class AuthEndpoints
         await httpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, session.Principal, properties);
     }
 
+    private static CookieOptions BuildCookie(HttpContext context, AuthOptions options, string path, bool httpOnly) =>
+        new CookieBuilder
+        {
+            Path = path,
+            HttpOnly = httpOnly,
+            SameSite = SameSiteMode.Lax,
+            SecurePolicy = options.RequireSecureCookies ? CookieSecurePolicy.Always : CookieSecurePolicy.SameAsRequest
+        }.Build(context);
+
     // The challenge cookie only ever rides along with the /api/auth two-factor calls, is
     // HttpOnly and dies with the challenge itself; it is never an application credential.
     private static void AppendChallengeCookie(HttpContext httpContext, string token, DateTimeOffset expiresAt, AuthOptions options)
     {
+        CookieOptions cookie = BuildCookie(httpContext, options, ChallengeCookiePath, httpOnly: true);
+        cookie.Expires = expiresAt;
         httpContext.Response.Cookies.Append(
             ChallengeCookieName,
             token,
-            new CookieOptions
-            {
-                HttpOnly = true,
-                SameSite = SameSiteMode.Lax,
-                Path = ChallengeCookiePath,
-                Expires = expiresAt.UtcDateTime,
-                Secure = options.RequireSecureCookies || httpContext.Request.IsHttps
-            });
+            cookie);
     }
 
     private static void ClearChallengeCookie(HttpContext httpContext, AuthOptions options)
     {
         httpContext.Response.Cookies.Delete(
             ChallengeCookieName,
-            new CookieOptions
-            {
-                Path = ChallengeCookiePath,
-                Secure = options.RequireSecureCookies || httpContext.Request.IsHttps
-            });
+            BuildCookie(httpContext, options, ChallengeCookiePath, httpOnly: true));
     }
 }

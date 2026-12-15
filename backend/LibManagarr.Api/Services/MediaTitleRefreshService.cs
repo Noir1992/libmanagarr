@@ -5,9 +5,13 @@ using LibManagarr.Api.Models;
 namespace LibManagarr.Api.Services;
 
 /// <summary>Batch title reads only; never changes Arr settings or source/matching titles.</summary>
-public sealed class MediaTitleRefreshService(ISettingsService settingsService, RadarrClient radarr,
+public sealed partial class MediaTitleRefreshService(ISettingsService settingsService, RadarrClient radarr,
     TimeProvider clock, ILogger<MediaTitleRefreshService> logger, SymlinkMatchingRequests? matching = null)
 {
+    // Upstream exception messages may contain private URLs or response data.
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Localized title refresh failed for Radarr instance {InstanceId}: {ErrorType}.")]
+    private static partial void LogTitleRefreshFailure(ILogger logger, string instanceId, string errorType);
+
     private readonly SemaphoreSlim gate = new(1, 1);
     private static readonly (string Code, string Name)[] Languages = [("en", "English"), ("de", "German"), ("fr", "French")];
 
@@ -64,7 +68,7 @@ public sealed class MediaTitleRefreshService(ISettingsService settingsService, R
                 }
                 catch (Exception exception) when (exception is HttpRequestException or JsonException or OperationCanceledException && !token.IsCancellationRequested)
                 {
-                    logger.LogWarning("Localized title refresh failed for Radarr instance {InstanceId}: {ErrorType}.", instance.Id, exception.GetType().Name);
+                    LogTitleRefreshFailure(logger, instance.Id, exception.GetType().Name);
                     foreach (RadarrMovieSnapshot movie in movies)
                         foreach ((string code, _) in Languages)
                             if (Due(movie, code, now) && !results.ContainsKey((movie.MovieId, code)))
@@ -132,6 +136,6 @@ public sealed class MediaTitleRefreshBackgroundService(MediaTitleRefreshService 
                 catch (Exception exception) { logger.LogError(exception, "Could not refresh media titles."); }
             }
         }
-        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { /* Normal shutdown while waiting for the next refresh. */ }
     }
 }

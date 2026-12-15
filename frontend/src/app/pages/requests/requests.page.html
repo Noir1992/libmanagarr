@@ -17,7 +17,7 @@
         <span class="requests-not-configured-state-info-text">{{ goToSettingsText() }}</span>
       </section>
     } @else {
-      <div class="requests-filter-bar" role="group">
+      <fieldset class="requests-filter-bar">
         @for (filter of statusFilters(); track filter.value) {
           <button
             type="button"
@@ -29,7 +29,7 @@
             {{ filter.label }}
           </button>
         }
-      </div>
+      </fieldset>
 
       @if (loading()) {
         <app-loading-section />

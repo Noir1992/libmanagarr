@@ -3,9 +3,13 @@ using LibManagarr.Api.Models;
 
 namespace LibManagarr.Api.Services;
 
-public sealed class ArrDownloadQueueService(ISettingsService settingsService, ArrDownloadService downloads,
+public sealed partial class ArrDownloadQueueService(ISettingsService settingsService, ArrDownloadService downloads,
     ArrQueueClient client, QueueSnapshotCache queue, ILogger<ArrDownloadQueueService> logger, ArrWebhookService? webhooks = null)
 {
+    // Upstream exception messages may contain private URLs or response data.
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Cannot verify {Kind} webhook for {InstanceId} ({ErrorType}). Keeping regular queue checks.")]
+    private static partial void LogWebhookCheckFailure(ILogger logger, ArrApplicationKind kind, string instanceId, string errorType);
+
     public async Task CheckAsync(CancellationToken token, IReadOnlySet<ArrInstanceEvent>? requested = null, bool periodic = true)
     {
         AppSettings settings = await settingsService.GetSnapshotAsync(token);
@@ -55,8 +59,7 @@ public sealed class ArrDownloadQueueService(ISettingsService settingsService, Ar
         catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
         catch (Exception exception)
         {
-            logger.LogWarning("Cannot verify {Kind} webhook for {InstanceId} ({ErrorType}). Keeping regular queue checks.",
-                kind, instance.Id, exception.GetType().Name);
+            LogWebhookCheckFailure(logger, kind, instance.Id, exception.GetType().Name);
             return false;
         }
     }

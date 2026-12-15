@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, OnInit, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialogModule, MatDialogRef, MAT_DIALOG_DATA } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
@@ -27,7 +27,7 @@ export interface ConfirmSymlinkDialogData {
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './confirm-symlink-dialog.component.scss',
 })
-export class ConfirmSymlinkDialogComponent {
+export class ConfirmSymlinkDialogComponent implements OnInit {
   private readonly i18n = inject(AppI18nService);
   private readonly dialogRef = inject(MatDialogRef<ConfirmSymlinkDialogComponent>);
   private readonly symlinks = inject(SymlinkService);
@@ -42,7 +42,7 @@ export class ConfirmSymlinkDialogComponent {
     return this.i18n.t(key, replace);
   }
 
-  constructor() {
+  ngOnInit(): void {
     void this.loadPreview();
   }
 

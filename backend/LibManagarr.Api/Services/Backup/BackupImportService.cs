@@ -15,7 +15,7 @@ public sealed class BackupImportRegistry(TimeProvider clock)
     public static readonly TimeSpan ImportLifetime = TimeSpan.FromMinutes(15);
 
     private readonly Dictionary<string, ImportEntry> entries = [];
-    private readonly object sync = new();
+    private readonly Lock sync = new();
 
     public ImportEntry Add(
         string stagingDirectory,

@@ -26,7 +26,8 @@ public sealed class SymlinkInspectionCache
     }
     public void Prune(HashSet<string> ids)
     {
-        foreach (string id in entries.Keys) if (!ids.Contains(id)) entries.TryRemove(id, out _);
+        foreach (string id in entries.Keys.Where(key => !ids.Contains(key)))
+            entries.TryRemove(id, out _);
     }
     private static string Fingerprint(ExistingEpisodeFileCheck? check) => check is null ? "null" :
         JsonSerializer.Serialize(new { check.Status, check.Detail, check.EpisodePath, check.ExpectedTarget,

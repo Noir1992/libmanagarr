@@ -164,7 +164,7 @@ public sealed class SqliteSymlinkStore(
         {
             await using SqliteConnection connection = await OpenAsync(cancellationToken);
             using SqliteCommand command = connection.CreateCommand();
-            command.CommandText = $"INSERT INTO symlink_links ({LinkColumns}) VALUES ({InsertValues(LinkColumns)})";
+            command.CommandText = InsertLinkSql;
             AddLinkParameters(command, link);
             if (await command.ExecuteNonQueryAsync(cancellationToken) > 0) changes?.Publish("links");
         }
@@ -371,7 +371,7 @@ public sealed class SqliteSymlinkStore(
             }
 
             using SqliteCommand insert = connection.CreateCommand();
-            insert.CommandText = $"INSERT INTO symlink_suggestions ({SuggestionColumns}) VALUES ({InsertValues(SuggestionColumns)})";
+            insert.CommandText = InsertSuggestionSql;
             AddSuggestionParameters(insert, suggestion);
             if (await insert.ExecuteNonQueryAsync(cancellationToken) > 0) changes?.Publish("suggestions", "count", "inspect");
         }
@@ -466,7 +466,7 @@ public sealed class SqliteSymlinkStore(
             using SqliteCommand command = connection.CreateCommand();
             // Ignored on conflict on purpose: the first decline owns the date, and a repeated decline of
             // the same pair must not look like a newer decision.
-            command.CommandText = $"INSERT OR IGNORE INTO symlink_rejections ({PairColumns},detail,created_at) VALUES ({InsertValues(PairColumns)},$detail,$at)";
+            command.CommandText = InsertRejectionSql;
             AddPair(command, pair);
             command.Parameters.AddWithValue("$detail", (object?)detail ?? DBNull.Value);
             command.Parameters.AddWithValue("$at", SqliteScheduledTaskStore.Timestamp(at));
@@ -569,6 +569,14 @@ public sealed class SqliteSymlinkStore(
         AND sonarr_instance_id=$sonarr_instance_id AND sonarr_series_id=$sonarr_series_id
         AND sonarr_episode_id=$sonarr_episode_id
         """;
+
+    // Build the parameter lists once from the fixed schema, never from row data.
+    private static readonly string InsertLinkSql =
+        $"INSERT INTO symlink_links ({LinkColumns}) VALUES ({InsertValues(LinkColumns)})";
+    private static readonly string InsertSuggestionSql =
+        $"INSERT INTO symlink_suggestions ({SuggestionColumns}) VALUES ({InsertValues(SuggestionColumns)})";
+    private static readonly string InsertRejectionSql =
+        $"INSERT OR IGNORE INTO symlink_rejections ({PairColumns},detail,created_at) VALUES ({InsertValues(PairColumns)},$detail,$at)";
 
     private static string InsertValues(string columns) =>
         string.Join(',', columns.Split(',').Select(name => "$" + name.Trim()));

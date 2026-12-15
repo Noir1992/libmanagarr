@@ -37,7 +37,7 @@ public sealed class SqliteDownloadStore
                     """;
                 await schema.ExecuteNonQueryAsync(token);
             }
-            using SqliteTransaction transaction = connection.BeginTransaction();
+            await using SqliteTransaction transaction = (SqliteTransaction)await connection.BeginTransactionAsync(token);
             Dictionary<string, string> previous = [];
             List<DownloadObservation> rows = [];
             await using (SqliteCommand read = connection.CreateCommand())

@@ -26,7 +26,10 @@ export function normalizeResolutionGroup(raw: string): ResolutionGroup {
 
   if (height < 440) return 'SD';
   const standards = [480, 576, 720, 1080, 1440, 2160];
-  const nearest = standards.reduce((best, candidate) => (Math.abs(candidate - height) < Math.abs(best - height) ? candidate : best));
+  const nearest = standards.reduce(
+    (best, candidate) => (Math.abs(candidate - height) < Math.abs(best - height) ? candidate : best),
+    standards[0],
+  );
   return nearest === 2160 ? '4k' : (`${nearest}p` as ResolutionGroup);
 }
 

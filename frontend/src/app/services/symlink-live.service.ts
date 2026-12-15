@@ -2,7 +2,7 @@ import { inject, Injectable } from '@angular/core';
 import { QueueRefreshService } from './queue-refresh.service';
 import { SymlinkService } from './symlink.service';
 
-const SYMLINK_AREAS = ['links', 'suggestions', 'rejections', 'count', 'settings'];
+const SYMLINK_AREAS = new Set(['links', 'suggestions', 'rejections', 'count', 'settings']);
 const ALL = [...SYMLINK_AREAS, 'library', 'downloads'];
 const BACKGROUND_RECONCILE_AFTER_MS = 120_000;
 interface Change {
@@ -100,7 +100,7 @@ export class SymlinkLiveService {
         this.queue.receive(change.areas);
         const areas = change.areas.filter(
           (area) =>
-            ALL.includes(area) && (!SYMLINK_AREAS.includes(area) || !this.symlinks.isAreaCurrent(area, change.generation, change.revision)),
+            ALL.includes(area) && (!SYMLINK_AREAS.has(area) || !this.symlinks.isAreaCurrent(area, change.generation, change.revision)),
         );
         if (areas.length) this.mark(areas);
         this.delay = 1000;
@@ -139,8 +139,8 @@ export class SymlinkLiveService {
 
   private mark(areas: readonly string[]): void {
     for (const area of areas) this.dirty.add(area);
-    if (areas.some((area) => SYMLINK_AREAS.includes(area))) {
-      for (const area of this.activeAreas) if (SYMLINK_AREAS.includes(area)) this.dirty.add(area);
+    if (areas.some((area) => SYMLINK_AREAS.has(area))) {
+      for (const area of this.activeAreas) if (SYMLINK_AREAS.has(area)) this.dirty.add(area);
       this.symlinks.invalidateReads();
     }
     this.schedule();
@@ -154,6 +154,16 @@ export class SymlinkLiveService {
     }, this.readDelay);
   }
 
+  private refreshSubscribers(areas: Set<string>): Promise<void> {
+    // Keep subscribers in registration order. A full library read includes downloads.
+    let pending = Promise.resolve();
+    for (const area of areas) {
+      if (area === 'downloads' && areas.has('library') && this.subscribers.has('library')) continue;
+      for (const refresh of this.subscribers.get(area) ?? []) pending = pending.then(refresh);
+    }
+    return pending;
+  }
+
   private async flush(): Promise<void> {
     if (!this.running || document.hidden) return;
     const session = this.session;
@@ -163,13 +173,9 @@ export class SymlinkLiveService {
     this.activeAreas = areas;
     try {
       console.debug('Refreshing symlink areas', [...areas]);
-      const symlinkAreas = new Set([...areas].filter((area) => SYMLINK_AREAS.includes(area)));
+      const symlinkAreas = new Set([...areas].filter((area) => SYMLINK_AREAS.has(area)));
       if (this.pageActive && symlinkAreas.size) await this.symlinks.refreshAreas(symlinkAreas);
-      for (const area of areas) {
-        // A full library read also contains download activity. Do not fetch it twice.
-        if (area === 'downloads' && areas.has('library') && this.subscribers.has('library')) continue;
-        for (const refresh of this.subscribers.get(area) ?? []) await refresh();
-      }
+      await this.refreshSubscribers(areas);
       if (session !== this.session) return;
       if (areas.has('count') || areas.has('suggestions') || areas.has('settings')) await this.symlinks.refreshCount(true);
       this.readDelay = 150;

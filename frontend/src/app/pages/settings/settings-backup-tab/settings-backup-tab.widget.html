@@ -15,18 +15,18 @@
   }
 
   @if (restoreNotice(); as notice) {
-    <p class="backup-notice" role="status" [class.backup-warning]="notice.kind === 'rolledBack'">{{ notice.text }}</p>
+    <output class="backup-notice" [class.backup-warning]="notice.kind === 'rolledBack'">{{ notice.text }}</output>
   }
 
   @if (restoreState() === 'restartDelayed') {
-    <div class="backup-notice backup-warning" role="status">
-      <p>{{ restartDelayedLabel() }}</p>
+    <div class="backup-notice backup-warning">
+      <output>{{ restartDelayedLabel() }}</output>
       <button type="button" mat-stroked-button class="secondary-button" (click)="retryAsync()">{{ retryLabel() }}</button>
     </div>
   }
 
   @if (restoreState() === 'restarting') {
-    <p class="backup-notice" role="status" aria-live="polite">{{ waitingLabel() }}</p>
+    <output class="backup-notice" aria-live="polite">{{ waitingLabel() }}</output>
   }
 
   @if (restoreState() === 'busy') {
@@ -185,7 +185,14 @@
       <app-info-icon [messageText]="importInfoMessage()" />
     </div>
     <div class="card-content backup-stack">
-      <input #fileInput class="file-input" type="file" accept=".lmbak" (change)="handleFilePicked(fileInput)" />
+      <input
+        #fileInput
+        class="file-input"
+        [attr.aria-label]="chooseFileLabel()"
+        type="file"
+        accept=".lmbak"
+        (change)="handleFilePicked(fileInput)"
+      />
 
       <div class="backup-row">
         <button type="button" mat-stroked-button class="secondary-button" [disabled]="actionsBlocked()" (click)="fileInput.click()">

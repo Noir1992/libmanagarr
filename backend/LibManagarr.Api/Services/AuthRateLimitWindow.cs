@@ -13,7 +13,7 @@ public sealed class AuthRateLimitWindow(ISettingsService settingsService, TimePr
 {
     public static readonly TimeSpan WindowLength = TimeSpan.FromMinutes(1);
 
-    private readonly object sync = new();
+    private readonly Lock sync = new();
     private DateTimeOffset? windowEndsAt;
     private int usedPermits;
 

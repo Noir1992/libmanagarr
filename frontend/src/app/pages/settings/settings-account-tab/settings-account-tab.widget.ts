@@ -181,8 +181,8 @@ export class SettingsAccountTabWidget extends SettingsUnsavedChangesBase impleme
   });
 
   /* Lifecycle */
-  async ngOnInit(): Promise<void> {
-    await this.loadAccountAsync();
+  ngOnInit(): void {
+    void this.loadAccountAsync();
   }
 
   /* Unsaved-changes contract */

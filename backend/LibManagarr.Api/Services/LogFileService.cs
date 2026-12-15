@@ -11,9 +11,10 @@ public sealed class LogFileService(TimeProvider timeProvider, StoragePaths stora
 {
     private static readonly Regex LogLineRegex = new(
         @"^(?<timestamp>.+?) \[(?<level>[^\]]+)\] \[(?<source>[^\]]+)\] (?<message>.*)$",
-        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+        RegexOptions.Compiled | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking,
+        TimeSpan.FromSeconds(1));
 
-    private readonly object syncRoot = new();
+    private readonly Lock syncRoot = new();
     private readonly string configDirectory = storagePaths.ConfigDirectory;
     private LoggingSettings currentSettings = AppSettingsDefaults.Create().Logging;
 

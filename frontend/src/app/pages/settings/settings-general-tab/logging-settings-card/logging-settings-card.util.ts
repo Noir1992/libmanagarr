@@ -69,15 +69,8 @@ export function syncSavedLoggingField(
   field: LoggingField,
   logging: LoggingSettings,
 ): void {
-  switch (field) {
-    case 'retentionDays':
-      controls.retentionDays.setValue(logging.retentionDays, { emitEvent: false });
-      controls.retentionDays.markAsPristine();
-      return;
-    default:
-      controls.minimumLevel.setValue(logging.minimumLevel, { emitEvent: false });
-      controls.minimumLevel.markAsPristine();
-  }
+  controls[field].setValue(logging[field], { emitEvent: false });
+  controls[field].markAsPristine();
 }
 
 export function buildLoggingSettingsPayload(
@@ -85,25 +78,9 @@ export function buildLoggingSettingsPayload(
   currentLogging: LoggingSettings,
   field: LoggingField,
 ): LoggingSettings {
-  switch (field) {
-    case 'retentionDays':
-      return {
-        ...savedLogging,
-        retentionDays: currentLogging.retentionDays,
-      };
-    default:
-      return {
-        ...savedLogging,
-        minimumLevel: currentLogging.minimumLevel,
-      };
-  }
+  return { ...savedLogging, [field]: currentLogging[field] };
 }
 
 export function hasLoggingFieldChanges(savedLogging: LoggingSettings, currentLogging: LoggingSettings, field: LoggingField): boolean {
-  switch (field) {
-    case 'retentionDays':
-      return savedLogging.retentionDays !== currentLogging.retentionDays;
-    default:
-      return savedLogging.minimumLevel !== currentLogging.minimumLevel;
-  }
+  return savedLogging[field] !== currentLogging[field];
 }

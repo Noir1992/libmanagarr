@@ -29,12 +29,14 @@ public sealed class SymlinkSetupRunner(
         logger.LogDebug("{Count} managed links owe work.", owed.Count);
 
         int waiting = 0;
-        foreach (SymlinkLink observed in owed.OrderByDescending(link => link.OperationStatus is SymlinkOperationStatus.DeletePending or SymlinkOperationStatus.CleanupPending))
+        foreach (string id in owed
+                     .OrderByDescending(link => link.OperationStatus is SymlinkOperationStatus.DeletePending or SymlinkOperationStatus.CleanupPending)
+                     .Select(link => link.Id))
         {
             try
             {
-                using IDisposable lease = await links.LockLinkAsync(observed.Id, cancellationToken);
-                SymlinkLink? link = await store.GetLinkAsync(observed.Id, cancellationToken);
+                using IDisposable lease = await links.LockLinkAsync(id, cancellationToken);
+                SymlinkLink? link = await store.GetLinkAsync(id, cancellationToken);
                 if (link is null || !HasOwedWork(link)) continue;
                 if (await CarryOutAsync(link, cancellationToken) == SymlinkSetupOutcome.Waiting) waiting++;
             }
@@ -48,7 +50,7 @@ public sealed class SymlinkSetupRunner(
             {
                 waiting++;
                 // One pair that cannot be carried forward is never allowed to stop the others.
-                logger.LogError(exception, "Carrying managed link {LinkId} forward failed; it stays as it is.", observed.Id);
+                logger.LogError(exception, "Carrying managed link {LinkId} forward failed; it stays as it is.", id);
             }
         }
 

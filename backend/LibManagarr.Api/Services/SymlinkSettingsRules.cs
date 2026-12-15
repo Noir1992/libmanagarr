@@ -326,7 +326,7 @@ public static class SymlinkSettingsRules
             return string.Empty;
         }
 
-        ArrPathSyntax expected = ArrPathRules.ExpectedSyntax(expectedRole, value!);
+        ArrPathSyntax expected = ArrPathRules.ExpectedSyntax(expectedRole, value);
         if (parsed!.Syntax != expected)
         {
             errors[path] = [$"The {role} root is written in {parsed.Syntax} syntax while this installation needs {expected} syntax."];

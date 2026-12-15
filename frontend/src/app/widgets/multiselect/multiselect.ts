@@ -21,7 +21,6 @@ import { AppI18nService } from '../../services/app-i18n.service';
   selector: 'app-multiselect',
   imports: [MatSelectModule],
   templateUrl: './multiselect.html',
-  styleUrl: './multiselect.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Multiselect {

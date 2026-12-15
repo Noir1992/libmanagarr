@@ -11,7 +11,9 @@ import {
   seedFileNames,
 } from "../tests/e2e/scripts/baseline.mjs";
 import { selectScenarios } from "../tests/e2e/scripts/scenarios.mjs";
-import { chromium } from "../frontend/node_modules/playwright/index.mjs";
+import { createRequire } from "node:module";
+
+const { chromium } = createRequire(new URL("../frontend/package.json", import.meta.url))("playwright");
 
 const repo = fileURLToPath(new URL("..", import.meta.url));
 const root = join(repo, "tests/e2e");
@@ -172,61 +174,64 @@ const port = async (service, internal) => {
   return matches[0];
 };
 const results = [];
-try {
-  for (const scenario of selected) {
-    console.log(`Starting ${scenario.id}: ${scenario.name}`);
-    await compose("up", "-d", "--pull", "never", "runner");
-    await compose(
-      "exec",
-      "-T",
-      "runner",
-      "tar",
-      "-xzf",
-      "seeds/baseline.tar.gz",
-      "-C",
-      "/",
-    );
-    await compose("up", "-d", "--pull", "never", "app", "sonarr", "radarr");
-    const browserEnv = {
-      ...env,
-      E2E_BASE_URL: `http://${await port("runner", 8090)}`,
-      E2E_SONARR_URL: `http://${await port("runner", 8091)}`,
-      E2E_RADARR_URL: `http://${await port("runner", 8092)}`,
-      E2E_ARTIFACT_DIR: join(artifacts, scenario.name),
-    };
-    await mkdir(browserEnv.E2E_ARTIFACT_DIR, { recursive: true });
-    await writeFile(
-      join(browserEnv.E2E_ARTIFACT_DIR, "urls.json"),
-      JSON.stringify(
-        {
-          app: browserEnv.E2E_BASE_URL,
-          sonarr: browserEnv.E2E_SONARR_URL,
-          radarr: browserEnv.E2E_RADARR_URL,
-        },
-        null,
-        2,
-      ),
-    );
-    await compose(
-      "exec",
-      "-T",
-      "runner",
-      "node",
-      "bootstrap/verify.mjs",
-      "--services=sonarr,radarr",
-    );
-    await execute(
-      "node",
-      ["node_modules/@playwright/test/cli.js", "test", scenario.spec],
+async function runScenario(scenario) {
+  console.log(`Starting ${scenario.id}: ${scenario.name}`);
+  await compose("up", "-d", "--pull", "never", "runner");
+  await compose(
+    "exec",
+    "-T",
+    "runner",
+    "tar",
+    "-xzf",
+    "seeds/baseline.tar.gz",
+    "-C",
+    "/",
+  );
+  await compose("up", "-d", "--pull", "never", "app", "sonarr", "radarr");
+  const browserEnv = {
+    ...env,
+    E2E_BASE_URL: `http://${await port("runner", 8090)}`,
+    E2E_SONARR_URL: `http://${await port("runner", 8091)}`,
+    E2E_RADARR_URL: `http://${await port("runner", 8092)}`,
+    E2E_ARTIFACT_DIR: join(artifacts, scenario.name),
+  };
+  await mkdir(browserEnv.E2E_ARTIFACT_DIR, { recursive: true });
+  await writeFile(
+    join(browserEnv.E2E_ARTIFACT_DIR, "urls.json"),
+    JSON.stringify(
       {
-        cwd: root,
-        env: browserEnv,
-        logFile: join(browserEnv.E2E_ARTIFACT_DIR, "browser.log"),
+        app: browserEnv.E2E_BASE_URL,
+        sonarr: browserEnv.E2E_SONARR_URL,
+        radarr: browserEnv.E2E_RADARR_URL,
       },
-    );
-    results.push({ scenario: scenario.id, name: scenario.name, passed: true });
-    await compose("down", "--volumes", "--remove-orphans", "--timeout", "10");
-  }
+      null,
+      2,
+    ),
+  );
+  await compose(
+    "exec",
+    "-T",
+    "runner",
+    "node",
+    "bootstrap/verify.mjs",
+    "--services=sonarr,radarr",
+  );
+  await execute(
+    "node",
+    ["node_modules/@playwright/test/cli.js", "test", scenario.spec],
+    {
+      cwd: root,
+      env: browserEnv,
+      logFile: join(browserEnv.E2E_ARTIFACT_DIR, "browser.log"),
+    },
+  );
+  results.push({ scenario: scenario.id, name: scenario.name, passed: true });
+  await compose("down", "--volumes", "--remove-orphans", "--timeout", "10");
+}
+
+try {
+  // Each scenario shares the Compose project and must finish teardown before the next starts.
+  await selected.reduce((previous, scenario) => previous.then(() => runScenario(scenario)), Promise.resolve());
 } catch (error) {
   await writeFile(join(artifacts, "failure.txt"), error.stack ?? String(error));
   process.exitCode = 1;

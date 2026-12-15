@@ -63,8 +63,10 @@ export class SonarrSeriesDialogWidget {
       value: value || na,
       tone,
     });
-    const flag = (value: boolean | undefined, yes: TranslationKey, no: TranslationKey) =>
-      value === undefined ? na : this.i18n.t(value ? yes : no);
+    const flag = (value: boolean | undefined, yes: TranslationKey, no: TranslationKey) => {
+      if (value === undefined) return na;
+      return this.i18n.t(value ? yes : no);
+    };
     return [
       row('filter.airStatus', airStatusLabel(series?.status, this.i18n), airStatusTone(series?.status)),
       row('filter.fileStatus', this.libraryStatusLabel(series?.libraryStatus), libraryStatusTone(series?.libraryStatus)),

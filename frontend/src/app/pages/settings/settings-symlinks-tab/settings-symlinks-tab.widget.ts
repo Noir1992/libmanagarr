@@ -102,7 +102,11 @@ export class SettingsSymlinksTabWidget extends SettingsUnsavedChangesBase implem
     return this.i18n.t(key);
   }
 
-  async ngOnInit(): Promise<void> {
+  ngOnInit(): void {
+    void this.initializeAsync();
+  }
+
+  private async initializeAsync(): Promise<void> {
     this.subscriptions.add(
       this.form.valueChanges.subscribe(() => {
         clearTimeout(this.feedbackTimeout);
@@ -169,7 +173,10 @@ export class SettingsSymlinksTabWidget extends SettingsUnsavedChangesBase implem
   }
 
   protected structureExample(): string {
-    const root = this.form.controls.mediaRoot.value.trim().replace(/[\\/]+$/, '') || '/media';
+    const path = this.form.controls.mediaRoot.value.trim();
+    let end = path.length;
+    while (end > 0 && (path[end - 1] === '/' || path[end - 1] === '\\')) end--;
+    const root = path.slice(0, end) || '/media';
     return `${root}/
 ├── movies/
 │   └── Example Movie/

@@ -194,6 +194,14 @@ export function translateAuthFieldError(code: string, i18n: AppI18nService): str
   return key !== undefined ? i18n.t(key) : code;
 }
 
+function readString(value: unknown): string | undefined {
+  return typeof value === 'string' ? value : undefined;
+}
+
+function readNumber(value: unknown): number | undefined {
+  return typeof value === 'number' ? value : undefined;
+}
+
 function readProblemPayload(payload: unknown): ProblemPayload | null {
   if (typeof payload !== 'object' || payload === null) {
     return null;
@@ -206,18 +214,18 @@ function readProblemPayload(payload: unknown): ProblemPayload | null {
   }
 
   return {
-    status: typeof record.status === 'number' ? record.status : undefined,
-    title: typeof record.title === 'string' ? record.title : undefined,
-    detail: typeof record.detail === 'string' ? record.detail : undefined,
-    code: typeof record.code === 'string' ? record.code : undefined,
+    status: readNumber(record.status),
+    title: readString(record.title),
+    detail: readString(record.detail),
+    code: readString(record.code),
     errors: typeof record.errors === 'object' && record.errors !== null ? (record.errors as Record<string, string[]>) : undefined,
-    failureKind: typeof record.failureKind === 'string' ? record.failureKind : undefined,
-    remainingAttempts: typeof record.remainingAttempts === 'number' ? record.remainingAttempts : undefined,
-    retryAfterSeconds: typeof record.retryAfterSeconds === 'number' ? record.retryAfterSeconds : undefined,
-    retryAt: typeof record.retryAt === 'string' ? record.retryAt : undefined,
-    limitBytes: typeof record.limitBytes === 'number' ? record.limitBytes : undefined,
-    requiredBytes: typeof record.requiredBytes === 'number' ? record.requiredBytes : undefined,
-    serverTime: typeof record.serverTime === 'string' ? record.serverTime : undefined,
+    failureKind: readString(record.failureKind),
+    remainingAttempts: readNumber(record.remainingAttempts),
+    retryAfterSeconds: readNumber(record.retryAfterSeconds),
+    retryAt: readString(record.retryAt),
+    limitBytes: readNumber(record.limitBytes),
+    requiredBytes: readNumber(record.requiredBytes),
+    serverTime: readString(record.serverTime),
   };
 }
 

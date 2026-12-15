@@ -16,10 +16,10 @@
     <input id="arr-webhook-callback" type="url" matInput [formField]="fields.callbackBaseUrl" [readOnly]="busy()" />
     <p class="interval-hint">{{ i18n.t('settings.push.interval') }}</p>
     @if (data.status?.reachable === false) {
-      <p role="status">{{ i18n.t('settings.push.unreachable') }}</p>
+      <output>{{ i18n.t('settings.push.unreachable') }}</output>
     }
     @if (data.status?.ownershipConflict) {
-      <p role="status">{{ i18n.t('settings.push.conflict') }}</p>
+      <output>{{ i18n.t('settings.push.conflict') }}</output>
     }
     @if ((data.status?.duplicates ?? 0) > 0) {
       <label class="duplicate-choice"

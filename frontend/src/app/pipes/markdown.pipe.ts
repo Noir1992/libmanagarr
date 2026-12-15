@@ -1,5 +1,4 @@
-import { Pipe, PipeTransform, inject } from '@angular/core';
-import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
+import { Pipe, PipeTransform } from '@angular/core';
 import DOMPurify from 'dompurify';
 import { marked } from 'marked';
 
@@ -17,17 +16,13 @@ DOMPurify.addHook('afterSanitizeAttributes', (node: Element): void => {
   pure: true,
 })
 export class MarkdownPipe implements PipeTransform {
-  private readonly sanitizer: DomSanitizer = inject(DomSanitizer);
-
-  transform(value: string | null): SafeHtml {
+  transform(value: string | null): string {
     if (value === null || value.length === 0) {
-      return this.sanitizer.bypassSecurityTrustHtml('');
+      return '';
     }
 
     // marked renders synchronously with async disabled; DOMPurify strips everything a release
-    // note could smuggle in (scripts, event handlers, javascript: urls) before Angular trusts it.
-    const html: string = DOMPurify.sanitize(marked.parse(value, { async: false, gfm: true, breaks: true }));
-
-    return this.sanitizer.bypassSecurityTrustHtml(html);
+    // note could smuggle in (scripts, event handlers, javascript: urls) before Angular sanitizes the bound HTML.
+    return DOMPurify.sanitize(marked.parse(value, { async: false, gfm: true, breaks: true }));
   }
 }

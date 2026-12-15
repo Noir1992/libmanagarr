@@ -58,11 +58,11 @@ public static class LibrarySorter
     /// <summary>Entries without a value trail in both directions, so unknown entries never crowd out the top.</summary>
     private static int CompareValues<T>(T? x, T? y, bool descending) where T : struct, IComparable<T>
     {
-        if (x.HasValue != y.HasValue)
-            return x.HasValue ? -1 : 1;
-        if (!x.HasValue)
-            return 0;
-        return descending ? y!.Value.CompareTo(x!.Value) : x.Value.CompareTo(y!.Value);
+        if (x is null)
+            return y is null ? 0 : 1;
+        if (y is null)
+            return -1;
+        return descending ? y.Value.CompareTo(x.Value) : x.Value.CompareTo(y.Value);
     }
 
     private static int CompareTitles(SortKey x, SortKey y, bool descending)

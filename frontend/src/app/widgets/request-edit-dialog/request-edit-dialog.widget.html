@@ -8,8 +8,12 @@
   <div class="request-fields" [formGroup]="form">
     @if (data.options.seasons.length > 0) {
       <div class="field" formArrayName="seasons">
-        <label>{{ seasonsLabel() }}</label>
         <table class="request-seasons">
+          <caption>
+            {{
+              seasonsLabel()
+            }}
+          </caption>
           <thead>
             <tr>
               <th class="request-season-toggle-column" scope="col">
