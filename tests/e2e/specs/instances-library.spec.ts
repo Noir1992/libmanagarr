@@ -1,5 +1,14 @@
 import { test, expect } from '@playwright/test';
-import { prepareAccount, login, instanceSettings, addInstance, syncInstance, instanceSection, baseline } from '../fixtures/app.js';
+import {
+  prepareAccount,
+  login,
+  instanceSettings,
+  selectConnectionsTab,
+  addInstance,
+  syncInstance,
+  instanceSection,
+  baseline,
+} from '../fixtures/app.js';
 
 test('save real Arr instances, synchronize media and open details', async ({ request, page }) => {
   await prepareAccount(request);
@@ -7,7 +16,7 @@ test('save real Arr instances, synchronize media and open details', async ({ req
   await instanceSettings(page);
   for (const kind of ['Radarr', 'Sonarr'] as const) await addInstance(page, kind);
   await page.reload();
-  await page.getByRole('tab', { name: 'Connections', exact: true }).click();
+  await selectConnectionsTab(page);
   for (const kind of ['Radarr', 'Sonarr'] as const) {
     await expect(instanceSection(page, kind).getByLabel('Name*', { exact: true })).toHaveValue(`E2E ${kind}`);
     await syncInstance(page, kind);

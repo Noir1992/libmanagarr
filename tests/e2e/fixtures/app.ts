@@ -40,7 +40,14 @@ export async function login(page: Page) {
 
 export async function instanceSettings(page: Page) {
   await page.goto('/settings');
+  await selectConnectionsTab(page);
+}
+
+export async function selectConnectionsTab(page: Page) {
   await page.getByRole('tab', { name: 'Connections', exact: true }).click();
+  // Material enables the controls while their tab content is still sliding into place.
+  const panel = page.getByRole('tabpanel', { name: 'Connections', exact: true });
+  await expect(panel.locator('.mat-mdc-tab-body-content')).toHaveCSS('transform', 'none');
 }
 
 export function instanceSection(page: Page, kind: 'Sonarr' | 'Radarr') {
