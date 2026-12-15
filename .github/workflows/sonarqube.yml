@@ -1,0 +1,67 @@
+name: SonarQube Cloud
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  sonarqube:
+    name: Analyze
+    runs-on: ubuntu-latest
+    # Fork PRs get no secrets, so the analysis cannot authenticate there.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    env:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+      SONAR_PROJECT_KEY: Noir1992_libmanagarr
+      SONAR_ORGANIZATION: noir1992
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          # Sonar needs the full history for blame information and new-code detection.
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install dotnet-sonarscanner
+        run: dotnet tool install --global dotnet-sonarscanner
+      - name: Begin analysis
+        run: >
+          dotnet sonarscanner begin
+          /k:"$SONAR_PROJECT_KEY"
+          /o:"$SONAR_ORGANIZATION"
+          /d:sonar.token="$SONAR_TOKEN"
+          /d:sonar.host.url="https://sonarcloud.io"
+          /d:sonar.cs.opencover.reportsPaths="**/TestResults/**/coverage.opencover.xml"
+          /d:sonar.javascript.lcov.reportPaths="frontend/coverage/**/lcov.info"
+          /d:sonar.exclusions="**/node_modules/**,**/bin/**,**/obj/**,frontend/dist/**,frontend/coverage/**,test-data/**"
+          /d:sonar.coverage.exclusions="**/*.spec.ts,tests/**,backend/LibManagarr.Api.Tests/**"
+      - name: Build and test backend with coverage
+        run: >
+          dotnet test backend/LibManagarr.Backend.sln -c Release --nologo -v minimal
+          --collect:"XPlat Code Coverage" -- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Format=opencover
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: |
+          npm install -g npm@11.12.1
+          npm ci --ignore-scripts
+          npx --no-install playwright install --with-deps chromium
+      - name: Test frontend with coverage
+        working-directory: frontend
+        run: npm run test:cov
+      - name: End analysis
+        run: dotnet sonarscanner end /d:sonar.token="$SONAR_TOKEN"

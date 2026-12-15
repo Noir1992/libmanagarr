@@ -2,11 +2,21 @@
 
 ---
 
-[![Release](https://img.shields.io/github/v/release/Noir1992/libmanagarr?label=release&color=blue)](https://github.com/Noir1992/libmanagarr/releases)
-[![Apache License 2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
-![UI languages](https://img.shields.io/badge/i18n-en%20%C2%B7%20de%20%C2%B7%20fr-informational)
-![Angular](https://img.shields.io/badge/Angular-22-DD0031?logo=angular&logoColor=white)
-![.NET](https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet&logoColor=white)
+<p align="center">
+  <a href="https://github.com/Noir1992/libmanagarr/releases"><img alt="Release" src="https://img.shields.io/github/v/release/Noir1992/libmanagarr?label=release&color=blue"></a>
+  <a href="LICENSE"><img alt="Apache License 2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
+  <img alt="UI languages" src="https://img.shields.io/badge/i18n-en%20%C2%B7%20de%20%C2%B7%20fr-informational">
+  <br>
+  <img alt="Angular" src="https://img.shields.io/badge/Angular-22-DD0031?logo=angular&logoColor=white">
+  <img alt=".NET" src="https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet&logoColor=white">
+  <br>
+  <a href="https://sonarcloud.io/summary/new_code?id=Noir1992_libmanagarr"><img alt="Quality Gate Status" src="https://sonarcloud.io/api/project_badges/measure?project=Noir1992_libmanagarr&metric=alert_status"></a>
+  <a href="https://sonarcloud.io/summary/new_code?id=Noir1992_libmanagarr"><img alt="Coverage" src="https://sonarcloud.io/api/project_badges/measure?project=Noir1992_libmanagarr&metric=coverage"></a>
+  <br>
+  <a href="https://sonarcloud.io/summary/new_code?id=Noir1992_libmanagarr"><img alt="Maintainability Rating" src="https://sonarcloud.io/api/project_badges/measure?project=Noir1992_libmanagarr&metric=sqale_rating"></a>
+  <a href="https://sonarcloud.io/summary/new_code?id=Noir1992_libmanagarr"><img alt="Reliability Rating" src="https://sonarcloud.io/api/project_badges/measure?project=Noir1992_libmanagarr&metric=reliability_rating"></a>
+  <a href="https://sonarcloud.io/summary/new_code?id=Noir1992_libmanagarr"><img alt="Security Rating" src="https://sonarcloud.io/api/project_badges/measure?project=Noir1992_libmanagarr&metric=security_rating"></a>
+</p>
 
 LibManagarr is a companion web app for [Sonarr](https://sonarr.tv) and [Radarr](https://radarr.video).
 It sits beside your existing *arr installation, reads their libraries through the public APIs and adds
@@ -53,18 +63,24 @@ Angular frontend from the same port.
 services:
   libmanagarr:
     image: ghcr.io/noir1992/libmanagarr:latest
+    user: "568:568"                    # optional - match the UID/GID of Sonarr/Radarr
     ports:
       - "8080:8080"
     environment:
       - HTTP_PORTS=8080
     volumes:
       - ./libmanagarr-config:/config   # settings.json, database, logs
-      - ./media:/media                 # Media library root folder (optional) - required for symlink functionality 
+      - ./media:/media                 # Media library root folder (optional) - required for symlink functionality
       - ./libmanagarr-data:/app/data   # poster cache (optional)
     restart: unless-stopped
 ```
 
 The UI is then available at `http://localhost:8080`. During the first start an admin account has to be created.
+
+The container runs as the non-root user `app` (UID 1654) by default. Use the `user:` option to change this. Pick the
+same UID/GID as your Sonarr/Radarr containers (required for the symlink feature to write into your media library) and
+make sure the mounted `/config` and `/app/data` directories are writable for that user, e.g. 
+`chown -R 568:568 ./libmanagarr-config ./libmanagarr-data`.
 
 ---
 

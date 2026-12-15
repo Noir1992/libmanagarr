@@ -6,7 +6,7 @@ WORKDIR /build
 # npm 10 (bundled) crashes with "Exit handler never called!" on large trees; the repo pins npm 11.
 RUN npm install -g npm@11.12.1
 COPY frontend/package.json frontend/package-lock.json ./
-RUN npm ci --no-audit --no-fund
+RUN npm ci --ignore-scripts --no-audit --no-fund
 COPY frontend/ ./
 RUN npm run build
 
@@ -32,6 +32,8 @@ EXPOSE 8080
 # files) lives in /config via LIBMANAGARR_CONFIG_DIR so it can be mounted on its own; the
 # poster cache stays in /app/data below the content root. Mount volumes on both.
 ENV LIBMANAGARR_CONFIG_DIR=/config
+RUN mkdir -p /config /app/data && chown -R app:app /config /app/data
 VOLUME /config
 VOLUME /app/data
+USER app
 ENTRYPOINT ["dotnet", "LibManagarr.Api.dll"]
