@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { apiKey, instanceSettings, login, mutation, prepareAccount, syncInstance } from '../fixtures/app.js';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chownSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync } from 'node:fs';
+import { chmodSync, chownSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { configureLibrary, expected } from '../fixtures/library.js';
 import {
@@ -23,13 +23,14 @@ test('E15: confirming an offer links the film file that the baseline paired with
   test.setTimeout(480_000);
   await prepareAccount(request);
   const pair = await seededPair(request);
-  // This seeded series starts without files or folders. Provision its folders for
-  // Sonarr's UID so it can rename the managed link into the configured season folder.
+  // Both the app and Sonarr need to create and move links in these folders.
   const specialsPath = join(pair.series.path, 'Specials');
   const prepareSpecialsFolder = () => {
     mkdirSync(specialsPath, { recursive: true });
-    chownSync(pair.series.path, 1000, 1000);
-    chownSync(specialsPath, 1000, 1000);
+    for (const path of [pair.series.path, specialsPath]) {
+      chownSync(path, 1000, 1000);
+      chmodSync(path, 0o775);
+    }
   };
   prepareSpecialsFolder();
   // Exercise the actual monitoring write: an already-unmonitored seed would skip that API call.
@@ -172,8 +173,7 @@ test('E15: confirming an offer links the film file that the baseline paired with
   const sourceHash = createHash('sha256').update(readFileSync(upgradedPath)).digest('hex');
   const sourceStat = statSync(upgradedPath);
 
-  // Sonarr removes the now-empty source folder after the first rename. The test app
-  // runs as root, so provision it for Sonarr again before it recreates the upgraded link.
+  // Sonarr removes the empty source folder after the first rename. Recreate it for the upgrade.
   prepareSpecialsFolder();
   await instanceSettings(page);
   await syncInstance(page, 'Radarr');

@@ -3,6 +3,11 @@ FROM ${RUNNER_IMAGE}
 WORKDIR /work
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg openssl && rm -rf /var/lib/apt/lists/*
 COPY package.json package-lock.json ./
-RUN npm ci --no-audit --no-fund
-COPY . ./
-CMD ["npx", "playwright", "test"]
+RUN npm ci --ignore-scripts --no-audit --no-fund
+COPY tsconfig.json playwright.config.ts versions.json ./
+COPY fixtures ./fixtures
+COPY scripts ./scripts
+COPY seeds ./seeds
+COPY specs ./specs
+COPY bootstrap ./bootstrap
+CMD ["npx", "--no-install", "playwright", "test"]

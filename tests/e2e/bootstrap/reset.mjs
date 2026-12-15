@@ -1,4 +1,4 @@
-import { readdir, rm } from 'node:fs/promises';
+import { chmod, chown, readdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { execFileSync } from 'node:child_process';
@@ -32,4 +32,9 @@ export async function resetState(resources, { root = '/', restore } = {}) {
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await resetState(process.argv.slice(2));
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  await resetState(process.argv.slice(2));
+  // The archive restores /media as root:root. The app caches its symlink probe at startup.
+  await chown('/media', -1, 1000);
+  await chmod('/media', 0o775);
+}

@@ -16,13 +16,63 @@ jobs:
   backend-tests:
     name: Backend tests
     runs-on: ubuntu-latest
+    # The frontend coverage report is needed before the Sonar analysis can be finished.
+    needs: [frontend-tests]
+    env:
+      SONAR_PROJECT_KEY: Noir1992_libmanagarr
+      SONAR_ORGANIZATION: noir1992
+      # Forks never run the scanner. Dependabot PRs need a separate Dependabot secret.
+      SONAR_ENABLED: >-
+        ${{ github.event_name != 'pull_request' ||
+            (github.event.pull_request.head.repo.full_name == github.repository &&
+             (github.actor != 'dependabot[bot]' || secrets.SONAR_TOKEN != '')) }}
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-dotnet@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          # Sonar needs the full history for blame information and new-code detection.
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
         with:
           dotnet-version: '10.0.x'
+      - name: Set up Java for the Sonar scanner
+        if: env.SONAR_ENABLED == 'true'
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Download frontend coverage
+        if: env.SONAR_ENABLED == 'true'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: frontend-coverage
+          path: frontend/coverage
+      - name: Install dotnet-sonarscanner
+        if: env.SONAR_ENABLED == 'true'
+        run: dotnet tool install --global dotnet-sonarscanner --version 12.1.0
+      - name: Sonar begin
+        if: env.SONAR_ENABLED == 'true'
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: >
+          dotnet sonarscanner begin
+          /k:"$SONAR_PROJECT_KEY"
+          /o:"$SONAR_ORGANIZATION"
+          /d:sonar.token="$SONAR_TOKEN"
+          /d:sonar.host.url="https://sonarcloud.io"
+          /d:sonar.qualitygate.wait=true
+          /d:sonar.cs.opencover.reportsPaths="**/TestResults/**/coverage.opencover.xml"
+          /d:sonar.javascript.lcov.reportPaths="frontend/coverage/**/lcov.info"
+          /d:sonar.exclusions="**/node_modules/**,**/bin/**,**/obj/**,frontend/dist/**,frontend/coverage/**,test-data/**"
+          /d:sonar.coverage.exclusions="**/*.spec.ts,tests/**,backend/LibManagarr.Api.Tests/**"
       - name: Test
-        run: dotnet test backend/LibManagarr.Backend.sln -c Release --nologo -v minimal
+        run: >
+          dotnet test backend/LibManagarr.Backend.sln -c Release --nologo -v minimal
+          --collect:"XPlat Code Coverage" -- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Format=opencover
+      - name: Sonar end
+        if: env.SONAR_ENABLED == 'true'
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: dotnet sonarscanner end /d:sonar.token="$SONAR_TOKEN"
 
   frontend-tests:
     name: Frontend tests
@@ -31,8 +81,8 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: 22
           cache: npm
@@ -41,12 +91,18 @@ jobs:
       # overrides and fails `npm ci` with "Missing: minimatch@10.2.6 from lock file".
       # Pin the same version the frontend declares (packageManager) and the Dockerfile installs.
       - run: npm install -g npm@11.12.1
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - run: npm run lint
-      - run: npx prettier --check .
+      - run: npx --no-install prettier --check .
       # The specs run in headless Chromium, so the browser binary has to exist before the first run.
-      - run: npx playwright install --with-deps chromium
-      - run: npm run test:ci
+      - run: npx --no-install playwright install --with-deps chromium
+      - run: npm run test:cov
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: frontend-coverage
+          path: frontend/coverage/**/lcov.info
+          if-no-files-found: error
+          retention-days: 1
 
   e2e:
     uses: ./.github/workflows/e2e.yml
@@ -64,8 +120,8 @@ jobs:
       contents: read
       packages: write
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: tested-image
           path: /tmp/tested-image
@@ -73,7 +129,7 @@ jobs:
         run: docker load -i /tmp/tested-image/tested-image.tar
       - name: Docker metadata
         id: meta
-        uses: docker/metadata-action@v6
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6
         with:
           images: ${{ env.IMAGE_NAME }}
           tags: |
@@ -81,7 +137,7 @@ jobs:
             type=sha,format=short,prefix=sha-
       - name: Login to GHCR
         if: github.event_name == 'push'
-        uses: docker/login-action@v4
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
