@@ -21,7 +21,7 @@ for (const path of ['/media/serien', '/media/movies', '/certs']) {
   await chown(path, 1000, 1000);
 }
 execFileSync(
-  'openssl',
+  '/usr/bin/openssl',
   [
     'req',
     '-x509',

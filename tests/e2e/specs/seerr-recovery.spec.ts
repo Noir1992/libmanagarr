@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { access, writeFile } from 'node:fs/promises';
-import { artifactPath, prepareAccount, login, seerrKey } from '../fixtures/app.js';
+import { artifactPath, prepareAccount, login, readSeerrKey } from '../fixtures/app.js';
 import { configureSeerr } from '../fixtures/library.js';
 
 test('E09: request loading reports Seerr failure and recovers after restart', async ({ request, page }) => {
@@ -31,7 +31,7 @@ test('E09: request loading reports Seerr failure and recovers after restart', as
     .poll(
       async () => {
         try {
-          return (await request.get('http://seerr:5055/api/v1/auth/me', { headers: { 'X-Api-Key': seerrKey }, timeout: 2000 })).ok();
+          return (await request.get('http://seerr:5055/api/v1/auth/me', { headers: { 'X-Api-Key': readSeerrKey() }, timeout: 2000 })).ok();
         } catch {
           return false;
         }

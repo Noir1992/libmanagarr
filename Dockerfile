@@ -4,7 +4,7 @@
 FROM node:22 AS frontend-build
 WORKDIR /build
 # npm 10 (bundled) crashes with "Exit handler never called!" on large trees; the repo pins npm 11.
-RUN npm install -g npm@11.12.1
+RUN npm install -g npm@11.12.1 --ignore-scripts
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund
 COPY frontend/ ./

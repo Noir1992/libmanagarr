@@ -79,6 +79,12 @@ test('request mutations restore Seerr without restarting metadata', async () => 
   session.markMutations(scenario('S03'));
   await session.prepare(scenario('E08'));
   assert.ok(calls.some((call) => call.includes('bootstrap/reset.mjs') && call.includes('seerr')));
+  const rotations = calls.flatMap((call, index) => (call.includes('bootstrap/rotate-seerr-key.mjs') ? [index] : []));
+  assert.equal(rotations.length, 2);
+  for (const index of rotations) {
+    assert.ok(calls[index - 1].includes('bootstrap/reset.mjs'));
+    assert.ok(calls[index + 1].includes('up') && calls[index + 1].includes('seerr'));
+  }
   assert.equal(starts.get('seerr'), 2);
   assert.equal(starts.get('metadata'), 1);
   assert.equal(starts.has('sonarr'), false);

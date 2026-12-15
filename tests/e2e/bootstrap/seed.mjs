@@ -33,7 +33,6 @@ try {
   await until('Seerr readiness', () => json('http://seerr:5055', '/api/v1/settings/public'));
   // Read the generated test key after normal onboarding, as a human would from settings.
   const { main } = JSON.parse(await readFile('/state/seerr/settings.json', 'utf8'));
-  await writeFile(artifactPath('seerr-key.json'), JSON.stringify({ apiKey: main.apiKey }));
   const headers = { 'X-Api-Key': main.apiKey };
   await json('http://seerr:5055', '/api/v1/settings/main', {
     method: 'POST',
@@ -113,7 +112,7 @@ try {
   await mkdir(movie.path, { recursive: true });
   const moviePath = filmName(movie);
   for (const path of [episodePath, moviePath]) {
-    execFileSync('ffmpeg', [
+    execFileSync('/usr/bin/ffmpeg', [
       '-hide_banner',
       '-loglevel',
       'error',
@@ -186,7 +185,7 @@ try {
   const regularDir = `${series.path}/Season 01`;
   await mkdir(regularDir, { recursive: true });
   const regularPath = `${regularDir}/${series.title} - S01E01 - E2E WEBDL-720p.mkv`;
-  execFileSync('ffmpeg', [
+  execFileSync('/usr/bin/ffmpeg', [
     '-hide_banner',
     '-loglevel',
     'error',
@@ -270,7 +269,7 @@ try {
     throw new Error(`Added film "${pairMovie.title}" does not carry the special title "${pair.episode.title}".`);
   await mkdir(pairMovie.path, { recursive: true });
   const pairPath = filmName(pairMovie);
-  execFileSync('ffmpeg', [
+  execFileSync('/usr/bin/ffmpeg', [
     '-hide_banner',
     '-loglevel',
     'error',

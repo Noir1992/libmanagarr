@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { prepareAccount, login, seerrKey } from '../fixtures/app.js';
+import { prepareAccount, login, readSeerrKey } from '../fixtures/app.js';
 import { configureSeerr } from '../fixtures/library.js';
 
 test('E08: cancelling preserves a request and confirmation deletes it in real Seerr', async ({ request, page }) => {
@@ -13,7 +13,7 @@ test('E08: cancelling preserves a request and confirmation deletes it in real Se
   await page.reload();
   await expect(page.getByText('Inception', { exact: true })).toBeVisible();
   const upstream = async () => {
-    const response = await request.get('http://seerr:5055/api/v1/request?take=10', { headers: { 'X-Api-Key': seerrKey } });
+    const response = await request.get('http://seerr:5055/api/v1/request?take=10', { headers: { 'X-Api-Key': readSeerrKey() } });
     expect(response.ok()).toBe(true);
     return (await response.json()) as { results: { id: number; status: number }[] };
   };

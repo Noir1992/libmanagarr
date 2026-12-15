@@ -12,7 +12,9 @@ export const apiKey = '0123456789abcdef0123456789abcdef';
 export const baseline: { seriesTitle: string; movieTitle: string; specialEpisode: number; seriesId: number; movieId: number } = JSON.parse(
   readFileSync(new URL('../seeds/baseline.json', import.meta.url), 'utf8'),
 );
-export const seerrKey: string = JSON.parse(readFileSync(new URL('../seeds/seerr-key.json', import.meta.url), 'utf8')).apiKey;
+export function readSeerrKey(): string {
+  return JSON.parse(readFileSync('/state/seerr/settings.json', 'utf8')).main.apiKey;
+}
 
 export async function mutation(request: APIRequestContext, method: 'post' | 'put', path: string, data: unknown) {
   expect((await request.get('/api/auth/csrf')).ok()).toBeTruthy();

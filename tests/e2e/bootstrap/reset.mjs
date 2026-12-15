@@ -28,7 +28,8 @@ export async function resetState(resources, { root = '/', restore } = {}) {
   const members = selected.filter((resource) => resource !== 'app').flatMap((resource) => directories[resource]);
   if (members.length) {
     if (restore) await restore(members);
-    else execFileSync('tar', ['-xzf', fileURLToPath(new URL('../seeds/baseline.tar.gz', import.meta.url)), '-C', root, ...members]);
+    else
+      execFileSync('/usr/bin/tar', ['-xzf', fileURLToPath(new URL('../seeds/baseline.tar.gz', import.meta.url)), '-C', root, ...members]);
   }
 }
 
