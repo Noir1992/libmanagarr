@@ -5,6 +5,7 @@ import { provideRouter } from '@angular/router';
 import { Subject, throwError } from 'rxjs';
 import type { MockInstance } from 'vitest';
 import { formatAppDate } from '../../utils/format-app-date';
+import { restoreMatSort } from '../../utils/table-sort-utils';
 import { QueueEntry, QueueInstanceStatus, QueueResponse, QueueState } from '../../interfaces/queue/queue-entry';
 import { AppI18nService } from '../../services/app-i18n.service';
 import { AppSettingsService } from '../../services/app-settings.service';
@@ -12,7 +13,7 @@ import { QueueApiService } from '../../services/queue-api.service';
 import { QueueRefreshService } from '../../services/queue-refresh.service';
 import { InfoIconWidget } from '../../widgets/info-icon/info-icon.widget';
 import { QueuePage } from './queue.page';
-import { queueComparator, readQueueSort } from './queue-sort';
+import { queueComparator } from './queue-sort';
 
 const translations: Record<string, string> = {
   'queue.title': 'Queue',
@@ -596,6 +597,6 @@ describe('Queue sorting', () => {
 
   it('ignores stored columns that do not belong to the table', () => {
     vi.spyOn(Storage.prototype, 'getItem').mockReturnValue('series:desc');
-    expect(readQueueSort('sort:queue:radarr', ['movie', 'year'])).toEqual({ active: '', direction: '' });
+    expect(restoreMatSort('sort:queue:radarr', ['movie', 'year'])).toEqual({ active: '', direction: '' });
   });
 });

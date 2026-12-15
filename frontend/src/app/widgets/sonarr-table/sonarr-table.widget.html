@@ -18,10 +18,19 @@
 
   @if (!collapsed()) {
     <div class="card-content" animate.enter="expand-in" animate.leave="expand-out">
-      <table mat-table [dataSource]="table().series" [trackBy]="trackBySeriesId" multiTemplateDataRows>
+      <table
+        mat-table
+        matSort
+        [matSortActive]="sort().active"
+        [matSortDirection]="sort().direction"
+        (matSortChange)="sortChange.emit($event)"
+        [dataSource]="table().series"
+        [trackBy]="trackBySeriesId"
+        multiTemplateDataRows
+      >
         @for (column of seriesColumns(); track column.appTableColumnConfig().key) {
           <ng-container [matColumnDef]="column.appTableColumnConfig().key">
-            <th mat-header-cell *matHeaderCellDef>
+            <th mat-header-cell *matHeaderCellDef mat-sort-header [disabled]="!isSortable(column)">
               {{ column.appTableColumnConfig().header }}
             </th>
 

@@ -40,12 +40,14 @@
             (activeFilterCountChange)="activeFilterCount.set($event)"
           />
 
-          <app-sort-control
-            [sortField]="sortField()"
-            [sortDirection]="sortDirection()"
-            (sortFieldChange)="onSortFieldChanged($event)"
-            (sortDirectionChange)="onSortDirectionChanged($event)"
-          />
+          @if (viewMode() === 'grid') {
+            <app-sort-control
+              [sortField]="sortField()"
+              [sortDirection]="sortDirection()"
+              (sortFieldChange)="onSortFieldChanged($event)"
+              (sortDirectionChange)="onSortDirectionChanged($event)"
+            />
+          }
 
           <button
             type="button"
@@ -71,10 +73,10 @@
           } @else if (viewMode() === 'grid') {
             <app-media-grid [items]="gridItems()" />
           } @else {
-            @for (table of visibleRadarrTables(); track table.instanceId) {
+            @for (table of sortedRadarrTables(); track table.instanceId) {
               @if (table.movies.length > 0) {
                 <section>
-                  <app-radarr-table [table]="table">
+                  <app-radarr-table [table]="table" [sort]="radarrTableSort()" (sortChange)="onRadarrTableSortChanged($event)">
                     @for (column of radarrColumns(); track column.key) {
                       <ng-template appTableColumn [appTableColumnConfig]="column" let-row>
                         @if ('title' === column.key && row.url) {
@@ -122,10 +124,10 @@
               }
             }
 
-            @for (table of visibleSonarrTables(); track table.instanceId) {
+            @for (table of sortedSonarrTables(); track table.instanceId) {
               @if (table.series.length > 0) {
                 <section>
-                  <app-sonarr-table [table]="table">
+                  <app-sonarr-table [table]="table" [sort]="sonarrTableSort()" (sortChange)="onSonarrTableSortChanged($event)">
                     @for (column of sonarrSeriesColumns(); track column.key) {
                       <ng-template appTableColumn [appTableColumnConfig]="column" let-row>
                         @if ('title' === column.key && row.url) {

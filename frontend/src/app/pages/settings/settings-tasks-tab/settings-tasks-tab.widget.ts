@@ -1,9 +1,10 @@
 import { AppSettingsService } from '../../../services/app-settings.service';
-import { Component, computed, inject, OnInit, Signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, computed, inject, OnInit, Signal, signal, ChangeDetectionStrategy, WritableSignal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
+import { MatSortModule, Sort } from '@angular/material/sort';
 import { MatTableModule } from '@angular/material/table';
 import { firstValueFrom } from 'rxjs';
 import { CanDeactivateWithPendingChanges } from '../../../interfaces/general/can-deactivate-with-pending-changes';
@@ -13,10 +14,39 @@ import { ScheduledTaskSettings } from '../../../interfaces/settings/scheduled-ta
 import { AppDatePipe } from '../../../pipes/app-date.pipe';
 import { AppI18nService } from '../../../services/app-i18n.service';
 import { ScheduledTaskService } from '../../../services/scheduled-task.service';
+import { persistMatSort, restoreMatSort, sortByColumn, SortValue } from '../../../utils/table-sort-utils';
 import { FeedbackIconWidget } from '../../../widgets/feedback-icon/feedback-icon.widget';
 import { InfoIconWidget } from '../../../widgets/info-icon/info-icon.widget';
 import { TaskEditorDialogComponent } from './task-editor-dialog/task-editor-dialog.component';
 import { buildTaskRows, describeTaskRunSchedule } from './settings-tasks-tab.util';
+
+const SORTABLE_TASK_COLUMNS: readonly string[] = ['name', 'lastRunAt', 'nextRunAt', 'enabled'];
+const SORT_KEY: string = 'sort:settings:tasks';
+
+// Tasks store their run dates either as ISO text or as parsed dates, and a never-run task has neither.
+function taskDateValue(value: string | Date | null): number | null {
+  if (!value) {
+    return null;
+  }
+
+  const time: number = value instanceof Date ? value.getTime() : new Date(value).getTime();
+  return Number.isNaN(time) ? null : time;
+}
+
+function taskSortValue(row: ScheduledTaskRow, column: string): SortValue {
+  switch (column) {
+    case 'name':
+      return row.name;
+    case 'lastRunAt':
+      return taskDateValue(row.lastRunAt);
+    case 'nextRunAt':
+      return taskDateValue(row.nextRunAt);
+    case 'enabled':
+      return row.enabled ? 1 : 0;
+    default:
+      return null;
+  }
+}
 
 @Component({
   selector: 'app-settings-tasks-tab-widget',
@@ -25,6 +55,7 @@ import { buildTaskRows, describeTaskRunSchedule } from './settings-tasks-tab.uti
     MatIconModule,
     MatDialogModule,
     MatSlideToggleModule,
+    MatSortModule,
     MatTableModule,
     FeedbackIconWidget,
     InfoIconWidget,
@@ -51,6 +82,15 @@ export class SettingsTasksTabWidget implements OnInit, CanDeactivateWithPendingC
   protected readonly taskRows: Signal<ScheduledTaskRow[]> = computed(() =>
     buildTaskRows(this.taskService.tasks(), this.i18n.t.bind(this.i18n)),
   );
+  protected readonly sort: WritableSignal<Sort> = signal<Sort>(restoreMatSort(SORT_KEY, SORTABLE_TASK_COLUMNS));
+  protected readonly taskTableRows: Signal<ScheduledTaskRow[]> = computed((): ScheduledTaskRow[] =>
+    sortByColumn(this.taskRows(), this.sort(), this.settings.localeId(), taskSortValue),
+  );
+
+  protected onSortChanged(sort: Sort): void {
+    this.sort.set(sort);
+    persistMatSort(SORT_KEY, sort);
+  }
 
   readonly taskColumns: readonly string[] = ['name', 'lastRunAt', 'nextRunAt', 'enabled', 'actions'];
   readonly tasksDescription: Signal<string> = computed((): string => this.i18n.t('settings.tasksTab.description'));

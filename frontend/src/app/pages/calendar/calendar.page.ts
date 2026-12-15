@@ -1,12 +1,14 @@
 import { ChangeDetectionStrategy, Component, computed, inject, OnDestroy, OnInit, signal, WritableSignal } from '@angular/core';
 import { MatIcon } from '@angular/material/icon';
 import { MatDialog } from '@angular/material/dialog';
+import { MatSortModule, Sort } from '@angular/material/sort';
 import { MatTableModule } from '@angular/material/table';
 import { CalendarEntry, CalendarReleaseType } from '../../interfaces/calendar/calendar-entry';
 import { CalendarInstanceStatus } from '../../interfaces/calendar/calendar-response';
 import { AppI18nService } from '../../services/app-i18n.service';
 import { AppSettingsService } from '../../services/app-settings.service';
 import { CalendarApiService } from '../../services/calendar-api.service';
+import { persistMatSort, restoreMatSort, sortByColumn, SortValue } from '../../utils/table-sort-utils';
 import { CalendarDayDialogWidget } from '../../widgets/calendar-day-dialog/calendar-day-dialog.widget';
 import { CalendarEntryDialogData, CalendarEntryDialogWidget } from '../../widgets/calendar-entry-dialog/calendar-entry-dialog.widget';
 import { CalendarEntryCardWidget } from '../../widgets/calendar-entry-card/calendar-entry-card.widget';
@@ -89,12 +91,30 @@ interface CalendarAgendaRow {
 }
 
 const AGENDA_COLUMNS: readonly string[] = ['date', 'time', 'media', 'episode'];
+const AGENDA_SORT_KEY: string = 'calendar:agenda-sort';
 const MONTH_VISIBLE_ENTRIES = 3;
 const POLL_INTERVAL_MS = 60_000;
 const NOW_TICK_MS = 30_000;
 const HIDDEN_TYPES_STORAGE_KEY: string = 'calendar:hidden-release-types';
 const VIEW_MODE_STORAGE_KEY: string = 'calendar:view-mode';
 const CALENDAR_VIEW_MODES: readonly CalendarViewMode[] = ['week', 'month', 'agenda'];
+
+// Every agenda header sorts by its own content: the calendar day, the time of day, the title or the episode code.
+function agendaSortValue(entry: CalendarEntry, column: string): SortValue {
+  const instant: Date | null = entryInstant(entry);
+  switch (column) {
+    case 'date':
+      return entryDayKey(entry);
+    case 'time':
+      return instant === null ? null : instant.getHours() * 60 + instant.getMinutes();
+    case 'media':
+      return entry.title;
+    case 'episode':
+      return episodeLabel(entry);
+    default:
+      return null;
+  }
+}
 
 function readStoredViewMode(): CalendarViewMode {
   try {
@@ -135,6 +155,7 @@ function readStoredHiddenReleaseTypes(): ReadonlySet<CalendarReleaseType> {
   selector: 'app-calendar-page',
   imports: [
     MatIcon,
+    MatSortModule,
     MatTableModule,
     CalendarEntryCardWidget,
     LoadingErrorSectionWidget,
@@ -158,6 +179,7 @@ export class CalendarPage implements OnInit, OnDestroy {
   private documentVisible: boolean = true;
 
   protected readonly agendaColumns: readonly string[] = AGENDA_COLUMNS;
+  protected readonly agendaSort: WritableSignal<Sort> = signal<Sort>(restoreMatSort(AGENDA_SORT_KEY, AGENDA_COLUMNS));
 
   protected readonly viewMode: WritableSignal<CalendarViewMode> = signal<CalendarViewMode>(readStoredViewMode());
   protected readonly anchorDate: WritableSignal<Date> = signal<Date>(new Date());
@@ -250,8 +272,15 @@ export class CalendarPage implements OnInit, OnDestroy {
   protected readonly agendaRows = computed((): readonly CalendarAgendaRow[] => {
     const now = this.now();
     const range = this.currentRange();
-    const sorted = sortAgendaEntries(this.visibleEntries());
-    const nowInRange = now >= range.start && now < range.end;
+    const sorted = sortByColumn(
+      sortAgendaEntries(this.visibleEntries()),
+      this.agendaSort(),
+      this.appSettingsService.localeId(),
+      agendaSortValue,
+    );
+    // The now line only splits a chronological agenda.
+    const chronological: boolean = !this.agendaSort().direction;
+    const nowInRange = chronological && now >= range.start && now < range.end;
     const firstFutureIndex = sorted.findIndex((entry: CalendarEntry) => !isEntryPast(entry, now));
     let previousDayKey: string | null = null;
 
@@ -284,7 +313,7 @@ export class CalendarPage implements OnInit, OnDestroy {
     const now = this.now();
     const range = this.currentRange();
     const entries = this.visibleEntries();
-    if (entries.length === 0 || now < range.start || now >= range.end) {
+    if (entries.length === 0 || this.agendaSort().direction !== '' || now < range.start || now >= range.end) {
       return false;
     }
 
@@ -340,6 +369,11 @@ export class CalendarPage implements OnInit, OnDestroy {
     }
 
     this.load(false);
+  }
+
+  protected onAgendaSortChanged(sort: Sort): void {
+    this.agendaSort.set(sort);
+    persistMatSort(AGENDA_SORT_KEY, sort);
   }
 
   protected previous(): void {

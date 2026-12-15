@@ -9,9 +9,16 @@
     <app-feedback-icon state="loading" variant="inline" />
   }
 
-  <table mat-table [dataSource]="taskRows()">
+  <table
+    mat-table
+    matSort
+    [matSortActive]="sort().active"
+    [matSortDirection]="sort().direction"
+    (matSortChange)="onSortChanged($event)"
+    [dataSource]="taskTableRows()"
+  >
     <ng-container matColumnDef="name">
-      <th mat-header-cell *matHeaderCellDef>{{ taskNameColumnLabel() }}</th>
+      <th mat-header-cell *matHeaderCellDef mat-sort-header>{{ taskNameColumnLabel() }}</th>
       <td mat-cell *matCellDef="let row">
         <span class="task-name">
           {{ row.name }}
@@ -23,7 +30,7 @@
     </ng-container>
 
     <ng-container matColumnDef="lastRunAt">
-      <th mat-header-cell *matHeaderCellDef>{{ taskLastRunLabel() }}</th>
+      <th mat-header-cell *matHeaderCellDef mat-sort-header>{{ taskLastRunLabel() }}</th>
       <td mat-cell *matCellDef="let row">
         @if (isTaskDateValue(row.lastRunAt)) {
           {{ row.lastRunAt | appDate: 'medium' }}
@@ -34,7 +41,7 @@
     </ng-container>
 
     <ng-container matColumnDef="nextRunAt">
-      <th mat-header-cell *matHeaderCellDef>{{ taskNextRunLabel() }}</th>
+      <th mat-header-cell *matHeaderCellDef mat-sort-header>{{ taskNextRunLabel() }}</th>
       <td mat-cell *matCellDef="let row">
         @if (isTaskDateValue(row.nextRunAt)) {
           {{ row.nextRunAt | appDate: 'medium' }}
@@ -45,7 +52,7 @@
     </ng-container>
 
     <ng-container matColumnDef="enabled">
-      <th mat-header-cell *matHeaderCellDef>{{ taskEnabledColumnLabel() }}</th>
+      <th mat-header-cell *matHeaderCellDef mat-sort-header>{{ taskEnabledColumnLabel() }}</th>
       <td mat-cell *matCellDef="let row">
         @if (!row.readOnly) {
           <mat-slide-toggle

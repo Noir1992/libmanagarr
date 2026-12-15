@@ -1,6 +1,4 @@
 import { formatAppDate } from '../../utils/format-app-date';
-import { LibrarySortDirection } from '../../enums/library-sort-direction';
-import { SortControlWidget } from '../../widgets/sort-control/sort-control.widget';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import type { MockInstance } from 'vitest';
 import { signal, WritableSignal } from '@angular/core';
@@ -160,7 +158,8 @@ describe('LibraryTrendPage', () => {
     expect(overviewCards[0].textContent).toContain('42');
     expect(overviewCards[1].textContent).toContain('Total storage');
     expect(overviewCards[1].textContent).toContain('1.4 KB');
-    expect(compiled.querySelectorAll('svg')).toHaveLength(2);
+    // The sortable history headers bring their own arrow icons, so only the two charts are counted here.
+    expect(compiled.querySelectorAll('.charts-grid svg')).toHaveLength(2);
     expect(fixture.componentInstance['historyEntries']().length).toBeGreaterThan(0);
   });
 
@@ -325,6 +324,11 @@ describe('LibraryTrendPage', () => {
   });
 
   it('sorts signed storage deltas with unknown values last and preserves chart order', async () => {
+    function clickHeader(column: string): void {
+      (fixture.nativeElement.querySelector(`th.mat-column-${column}`) as HTMLElement).click();
+      fixture.detectChanges();
+    }
+
     const entries = [
       { ...buildHistoryEntry('2026-05-01T12:00:00Z'), deltaSizeBytes: 200 },
       { ...buildHistoryEntry('2026-05-02T12:00:00Z'), deltaSizeBytes: -100 },
@@ -334,9 +338,7 @@ describe('LibraryTrendPage', () => {
     expect(page['historyEntries']()).toEqual([...entries].reverse());
     const chart = page['storageChartModel']();
     const calls = apiService.fetchLibraryTrendStatistics.mock.calls.length;
-    const sort = fixture.debugElement.query(By.directive(SortControlWidget)).componentInstance as SortControlWidget<'deltaSizeBytes'>;
-    sort.sortFieldChange.emit('deltaSizeBytes');
-    sort.sortDirectionChange.emit(LibrarySortDirection.ASCENDING);
+    clickHeader('deltaSizeBytes');
     expect(page['historyEntries']()).toEqual([entries[1], entries[0], entries[2]]);
     expect(
       page['findHistoryEntryIndexForDay'](
@@ -345,9 +347,9 @@ describe('LibraryTrendPage', () => {
         new Date('2026-05-02T00:00:00Z').getTime(),
       ),
     ).toBe(1);
-    sort.sortDirectionChange.emit(LibrarySortDirection.DESCENDING);
+    clickHeader('deltaSizeBytes');
     expect(page['historyEntries']()).toEqual([entries[0], entries[1], entries[2]]);
-    expect(globalThis.localStorage.getItem('sort:library-trend-history')).toBe('deltaSizeBytes:descending');
+    expect(globalThis.localStorage.getItem('sort:library-trend-history')).toBe('deltaSizeBytes:desc');
     expect(page['storageChartModel']()).toBe(chart);
     expect(apiService.fetchLibraryTrendStatistics.mock.calls.length).toBe(calls);
     expect(page['stats']()?.history).toEqual(entries);

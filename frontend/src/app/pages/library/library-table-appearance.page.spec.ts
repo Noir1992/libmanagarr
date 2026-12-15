@@ -33,6 +33,7 @@ describe('Library table appearance', () => {
           useValue: {
             sonarrInstances: signal([{ id: 's', name: 'Sonarr', baseUrl: 'http://sonarr', apiKey: '' }]),
             radarrInstances: signal([]),
+            localeId: () => 'en-US',
             loadError: signal(null),
             titleSorting: signal({ enabled: false, ignoredLeadingWords: [] }),
             loadInstances: () => Promise.resolve(),
