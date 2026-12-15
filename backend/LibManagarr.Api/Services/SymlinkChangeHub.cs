@@ -20,12 +20,17 @@ public sealed class SymlinkChangeHub
         {
             SymlinkChange change = new(Generation, ++revision, areas);
             foreach (Channel<SymlinkChange> client in clients)
-                if (!client.Writer.TryWrite(change))
-                {
-                    while (client.Reader.TryRead(out _)) { /* Replace queued partial invalidations with one full resync. */ }
-                    client.Writer.TryWrite(new(Generation, revision, All));
-                }
+                PublishTo(client, change);
         }
+    }
+
+    private static void PublishTo(Channel<SymlinkChange> client, SymlinkChange change)
+    {
+        if (client.Writer.TryWrite(change)) return;
+
+        // Replace queued partial invalidations with one full resync.
+        client.Reader.TryRead(out _);
+        client.Writer.TryWrite(change with { Areas = All });
     }
 
     public Subscription Subscribe()

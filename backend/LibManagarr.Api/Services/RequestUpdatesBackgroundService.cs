@@ -1,8 +1,12 @@
 namespace LibManagarr.Api.Services;
 
-public sealed class RequestUpdatesBackgroundService(RequestUpdateSignals signals, RequestCountService counts,
+public sealed partial class RequestUpdatesBackgroundService(RequestUpdateSignals signals, RequestCountService counts,
     SeerrWebhookService webhook, ISettingsService settings, TimeProvider clock, ILogger<RequestUpdatesBackgroundService> logger) : BackgroundService
 {
+    // Upstream exception messages may contain private URLs or response data.
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Request refresh failed ({ErrorType}).")]
+    private static partial void LogRefreshFailure(ILogger logger, string errorType);
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         signals.SettingsChanged();
@@ -17,7 +21,7 @@ public sealed class RequestUpdatesBackgroundService(RequestUpdateSignals signals
                 {
                     // A small bounded debounce absorbs duplicate deliveries and parallel writes.
                     await Task.Delay(TimeSpan.FromMilliseconds(100), clock, stoppingToken);
-                    while (signals.Reader.TryRead(out _)) { }
+                    while (signals.Reader.TryRead(out _)) { /* The refresh below covers all pending signals. */ }
                     counts.Publish(await counts.GetAsync(true, stoppingToken));
                 }
 
@@ -38,7 +42,7 @@ public sealed class RequestUpdatesBackgroundService(RequestUpdateSignals signals
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
             catch (Exception error)
             {
-                logger.LogWarning("Request refresh failed ({ErrorType}).", error.GetType().Name);
+                LogRefreshFailure(logger, error.GetType().Name);
                 await Task.Delay(TimeSpan.FromSeconds(60), clock, stoppingToken);
                 signals.Request();
             }

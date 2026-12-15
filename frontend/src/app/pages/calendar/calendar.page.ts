@@ -97,7 +97,7 @@ const POLL_INTERVAL_MS = 60_000;
 const NOW_TICK_MS = 30_000;
 const HIDDEN_TYPES_STORAGE_KEY: string = 'calendar:hidden-release-types';
 const VIEW_MODE_STORAGE_KEY: string = 'calendar:view-mode';
-const CALENDAR_VIEW_MODES: readonly CalendarViewMode[] = ['week', 'month', 'agenda'];
+const CALENDAR_VIEW_MODES = new Set<CalendarViewMode>(['week', 'month', 'agenda']);
 
 // Every agenda header sorts by its own content: the calendar day, the time of day, the title or the episode code.
 function agendaSortValue(entry: CalendarEntry, column: string): SortValue {
@@ -119,7 +119,7 @@ function agendaSortValue(entry: CalendarEntry, column: string): SortValue {
 function readStoredViewMode(): CalendarViewMode {
   try {
     const raw: string | null = globalThis.localStorage.getItem(VIEW_MODE_STORAGE_KEY);
-    if (CALENDAR_VIEW_MODES.includes(raw as CalendarViewMode)) {
+    if (CALENDAR_VIEW_MODES.has(raw as CalendarViewMode)) {
       return raw as CalendarViewMode;
     }
   } catch {
@@ -332,7 +332,11 @@ export class CalendarPage implements OnInit, OnDestroy {
     weekDays(this.now()).map((date: Date): string => this.formatDate(date, 'EEE')),
   );
 
-  async ngOnInit(): Promise<void> {
+  ngOnInit(): void {
+    void this.initializeAsync();
+  }
+
+  private async initializeAsync(): Promise<void> {
     await this.appSettingsService.loadInstances().catch((): undefined => undefined);
     if (this.appSettingsService.sonarrInstances().length === 0 && this.appSettingsService.radarrInstances().length === 0) {
       this.notConfigured.set(true);
@@ -483,7 +487,7 @@ export class CalendarPage implements OnInit, OnDestroy {
 
     if (this.viewMode() === 'month') {
       const cells = monthGrid(anchor);
-      return { start: cells[0].date, end: addDays(cells[cells.length - 1].date, 1) };
+      return { start: cells[0].date, end: addDays(cells.at(-1)!.date, 1) };
     }
 
     const start = new Date(anchor.getFullYear(), anchor.getMonth(), 1);

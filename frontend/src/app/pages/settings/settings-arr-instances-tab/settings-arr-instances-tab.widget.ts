@@ -146,6 +146,31 @@ export class SettingsArrInstancesTabWidget extends SettingsUnsavedChangesBase im
     instances.markAsDirty();
   }
 
+  private async cleanupWebhook(kind: ArrApplicationKind, instanceId: string): Promise<'done' | 'cancelled' | 'failed'> {
+    const status = await this.webhooks.get(kind, instanceId);
+    if (status.hasStoredIdentity || status.agentId || status.ownershipConflict) {
+      const choice = await firstValueFrom(
+        this.dialogs
+          .open<ArrWebhookDialogComponent, unknown, ArrWebhookDialogResult>(ArrWebhookDialogComponent, {
+            width: '480px',
+            maxWidth: '95vw',
+            panelClass: 'libmanagarr-dialog-panel',
+            data: { kind, instanceId, status, mode: 'removeInstance' },
+          })
+          .afterClosed(),
+      );
+      if (!choice) return 'cancelled';
+      if (choice === 'removeAgent') {
+        try {
+          await this.webhooks.remove(kind, instanceId);
+        } catch {
+          return 'failed';
+        }
+      }
+    }
+    return 'done';
+  }
+
   private async removeInstanceAsync(kind: ArrApplicationKind, index: number): Promise<void> {
     const instances: FormArray<ArrInstanceFormGroup> =
       kind === ARR_APPLICATION_KINDS.SONARR ? this.sonarrInstancesForm : this.radarrInstancesForm;
@@ -165,28 +190,8 @@ export class SettingsArrInstancesTabWidget extends SettingsUnsavedChangesBase im
     this.deletingState.update((current) => ({ ...current, [instanceKey]: true }));
 
     try {
-      let cleanupFailed = false;
-      const status = await this.webhooks.get(kind, instanceId);
-      if (status.hasStoredIdentity || status.agentId || status.ownershipConflict) {
-        const choice = await firstValueFrom(
-          this.dialogs
-            .open<ArrWebhookDialogComponent, unknown, ArrWebhookDialogResult>(ArrWebhookDialogComponent, {
-              width: '480px',
-              maxWidth: '95vw',
-              panelClass: 'libmanagarr-dialog-panel',
-              data: { kind, instanceId, status, mode: 'removeInstance' },
-            })
-            .afterClosed(),
-        );
-        if (!choice) return;
-        if (choice === 'removeAgent') {
-          try {
-            await this.webhooks.remove(kind, instanceId);
-          } catch {
-            cleanupFailed = true;
-          }
-        }
-      }
+      const cleanup = await this.cleanupWebhook(kind, instanceId);
+      if (cleanup === 'cancelled') return;
       if (kind === ARR_APPLICATION_KINDS.SONARR) {
         await this.appSettingsService.deleteSonarrInstance(index);
       } else {
@@ -194,7 +199,7 @@ export class SettingsArrInstancesTabWidget extends SettingsUnsavedChangesBase im
       }
 
       this.syncInstancesFromService();
-      if (cleanupFailed) openErrorToast(this.snackBar, this.i18n.t('settings.push.cleanupFailed'));
+      if (cleanup === 'failed') openErrorToast(this.snackBar, this.i18n.t('settings.push.cleanupFailed'));
       else openSuccessToast(this.snackBar, this.i18n.t('settings.deleteSuccess'));
     } catch (error) {
       const message: string =

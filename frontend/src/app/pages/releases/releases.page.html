@@ -13,7 +13,7 @@
       <app-loading-error-section [error]="error" />
     } @else {
       @if (statusNotice(); as notice) {
-        <p class="releases-notice" role="status">{{ notice }}</p>
+        <output class="releases-notice">{{ notice }}</output>
       }
       @if (noDataAvailable()) {
         <p class="releases-empty">{{ emptyText() }}</p>

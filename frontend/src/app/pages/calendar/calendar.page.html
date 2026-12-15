@@ -11,7 +11,7 @@
       <app-no-arr-instances-configured-section />
     } @else {
       <div class="calendar-toolbar">
-        <div class="calendar-filter-group" role="group" [attr.aria-label]="filterLabel()">
+        <fieldset class="calendar-filter-group" [attr.aria-label]="filterLabel()">
           @for (type of filterableReleaseTypes; track type) {
             <button
               type="button"
@@ -23,7 +23,7 @@
               {{ releaseTypeFilterLabel(type) }}
             </button>
           }
-        </div>
+        </fieldset>
 
         <div class="calendar-range-nav">
           <button type="button" class="calendar-nav-button" [attr.aria-label]="previousLabel()" (click)="previous()">
@@ -39,7 +39,7 @@
           </button>
         </div>
 
-        <div class="calendar-view-switch" role="group">
+        <fieldset class="calendar-view-switch">
           <button
             type="button"
             class="calendar-view-chip"
@@ -67,7 +67,7 @@
           >
             {{ agendaViewLabel() }}
           </button>
-        </div>
+        </fieldset>
       </div>
 
       @if (failedInstanceNames().length > 0) {
@@ -126,7 +126,7 @@
                         />
                       }
                       @if (column.isToday) {
-                        <div class="calendar-now-line" role="presentation"></div>
+                        <div class="calendar-now-line" aria-hidden="true"></div>
                       }
                       @for (entry of column.upcoming; track entry.id) {
                         <app-calendar-entry-card
@@ -161,13 +161,11 @@
                       }
                     </div>
                     @for (row of monthCompactRows(cell); track row.entry.id) {
-                      <div
+                      <button
+                        type="button"
                         class="calendar-month-compact calendar-clickable"
-                        role="button"
-                        tabindex="0"
                         [class.is-past]="row.isPast"
                         (click)="openEntryDetail(row.entry)"
-                        (keydown.enter)="openEntryDetail(row.entry)"
                       >
                         <mat-icon
                           class="material-symbols-outlined calendar-month-status"
@@ -182,7 +180,7 @@
                         }
                         <span class="calendar-month-time">{{ row.timeText }}</span>
                         <span class="calendar-month-title" [title]="row.entry.title">{{ row.entry.title }}</span>
-                      </div>
+                      </button>
                     }
                     @if (cell.hiddenCount > 0) {
                       <button type="button" class="calendar-more-button" (click)="openDayDialog(cell)">

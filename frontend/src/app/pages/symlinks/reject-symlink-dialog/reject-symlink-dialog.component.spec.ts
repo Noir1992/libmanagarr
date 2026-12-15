@@ -87,25 +87,14 @@ describe('RejectSymlinkDialogComponent', () => {
     expect(text).not.toContain('/data/movies/the-special-movie.mkv');
   });
 
-  it('hands the reason to whoever asked, because the archive is read later', () => {
-    typeReason('The film is a different cut.');
+  it.each([
+    ['The film is a different cut.', 'The film is a different cut.'],
+    ['   The film is a different cut.\t', 'The film is a different cut.'],
+    ['   ', ''],
+  ])('passes the trimmed optional reason %j to the archive', (input, expected) => {
+    typeReason(input);
     actions()[1].click();
-
-    expect(dialogRef.close).toHaveBeenCalledWith('The film is a different cut.');
-  });
-
-  it('sends the reason without the spaces around it', () => {
-    typeReason('   The film is a different cut.\t');
-    actions()[1].click();
-
-    expect(dialogRef.close).toHaveBeenCalledWith('The film is a different cut.');
-  });
-
-  it('sends nothing when the optional reason stayed empty', () => {
-    typeReason('   ');
-    actions()[1].click();
-
-    expect(dialogRef.close).toHaveBeenCalledWith('');
+    expect(dialogRef.close).toHaveBeenCalledWith(expected);
   });
 
   it('closes without an answer when the decline was not meant after all', () => {

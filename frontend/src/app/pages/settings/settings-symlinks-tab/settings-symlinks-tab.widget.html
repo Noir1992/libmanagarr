@@ -23,7 +23,7 @@
         </div>
         <p class="structure-hint">{{ t('settings.symlinks.enabledHint') }}</p>
         @if (enableHint(); as hint) {
-          <p class="structure-hint enable-hint" id="symlinks-enable-hint" role="status">{{ hint }}</p>
+          <output class="structure-hint enable-hint" id="symlinks-enable-hint">{{ hint }}</output>
         }
       </div>
     </section>

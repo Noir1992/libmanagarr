@@ -65,7 +65,7 @@ public static class BackupUploadReader
                 $"The upload carries the unsupported form fields {string.Join(", ", unexpectedFields)}.");
         }
 
-        string backupPassword = passwordFields.ToString()!;
+        string backupPassword = passwordFields.ToString();
         if (backupPassword.Length > BackupArchiveFormat.MaxBackupPasswordLength)
         {
             throw new BackupException(BackupErrorCodes.WeakPassword,

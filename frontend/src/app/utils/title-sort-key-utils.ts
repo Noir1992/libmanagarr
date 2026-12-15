@@ -4,7 +4,7 @@ import { foldTitleWord } from './unicode-simple-case-fold';
 export { foldTitleWord } from './unicode-simple-case-fold';
 
 export function isTitleWhitespace(value: string): boolean {
-  const code = value.charCodeAt(0);
+  const code = value.codePointAt(0) ?? -1;
   return (
     (code >= 0x0009 && code <= 0x000d) ||
     code === 0x0020 ||

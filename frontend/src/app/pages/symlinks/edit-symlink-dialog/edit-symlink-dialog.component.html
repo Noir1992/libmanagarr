@@ -110,7 +110,7 @@
     <p class="field-error" role="alert">{{ error() }}</p>
   }
   @if (previewLoading()) {
-    <p role="status">{{ t('common.loading') }}</p>
+    <output>{{ t('common.loading') }}</output>
   }
   @if (plan(); as preview) {
     @if (preview.adoptsExisting) {

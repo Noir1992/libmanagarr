@@ -69,15 +69,8 @@ export function syncSavedAuthProtectionField(
   field: AuthProtectionField,
   authProtection: AuthProtectionSettings,
 ): void {
-  switch (field) {
-    case 'requestsPerMinute':
-      controls.requestsPerMinute.setValue(authProtection.requestsPerMinute, { emitEvent: false });
-      controls.requestsPerMinute.markAsPristine();
-      return;
-    default:
-      controls.maxFailedAttempts.setValue(authProtection.maxFailedAttempts, { emitEvent: false });
-      controls.maxFailedAttempts.markAsPristine();
-  }
+  controls[field].setValue(authProtection[field], { emitEvent: false });
+  controls[field].markAsPristine();
 }
 
 export function buildAuthProtectionPayload(
@@ -85,18 +78,7 @@ export function buildAuthProtectionPayload(
   currentAuthProtection: AuthProtectionSettings,
   field: AuthProtectionField,
 ): AuthProtectionSettings {
-  switch (field) {
-    case 'requestsPerMinute':
-      return {
-        ...savedAuthProtection,
-        requestsPerMinute: currentAuthProtection.requestsPerMinute,
-      };
-    default:
-      return {
-        ...savedAuthProtection,
-        maxFailedAttempts: currentAuthProtection.maxFailedAttempts,
-      };
-  }
+  return { ...savedAuthProtection, [field]: currentAuthProtection[field] };
 }
 
 export function hasAuthProtectionFieldChanges(
@@ -104,10 +86,5 @@ export function hasAuthProtectionFieldChanges(
   currentAuthProtection: AuthProtectionSettings,
   field: AuthProtectionField,
 ): boolean {
-  switch (field) {
-    case 'requestsPerMinute':
-      return savedAuthProtection.requestsPerMinute !== currentAuthProtection.requestsPerMinute;
-    default:
-      return savedAuthProtection.maxFailedAttempts !== currentAuthProtection.maxFailedAttempts;
-  }
+  return savedAuthProtection[field] !== currentAuthProtection[field];
 }

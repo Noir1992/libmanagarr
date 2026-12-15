@@ -17,7 +17,8 @@ WORKDIR /build
 # the release version, the CI workflow an "edge-sha-<short>" identifier for edge installs.
 ARG LIBMANAGARR_VERSION=0.0.0-dev
 COPY backend/ ./
-RUN dotnet publish LibManagarr.Api/LibManagarr.Api.csproj -c Release -o /publish --nologo -p:InformationalVersion=${LIBMANAGARR_VERSION}
+RUN dotnet publish LibManagarr.Api/LibManagarr.Api.csproj -c Release -o /publish \
+    --nologo -p:InformationalVersion=${LIBMANAGARR_VERSION}
 COPY --from=frontend-build /build/dist/libmanagarr/browser /publish/wwwroot
 
 # ---- Stage 3: minimal runtime -------------------------------------------------------

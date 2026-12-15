@@ -122,13 +122,14 @@ public static class SpecialMovieMatchingRules
             if (seriesAliasMatch) strength = SpecialMovieMatchStrength.SeriesQualifiedTitle;
             if (strength is null) continue;
 
-            SymlinkSuggestionReason titleReason = source == MovieTitleSource.Filename
-                ? new SymlinkSuggestionReason(FilenameTitleCode,
-                    $"The special matches the title '{reportedTitle}' from Radarr's movie folder and filename. No existing file or link was adopted or modified.")
-                : seriesAliasMatch
-                    ? new SymlinkSuggestionReason(SeriesAliasTitleCode,
-                        $"The special title matches '{reportedTitle}' with a shortened series prefix; another title of the same Radarr movie identifies the full series '{series.Title}'.")
-                    : TitleFinding(strength.Value, source == MovieTitleSource.Alternative, movie.Title, title, specialPart);
+            SymlinkSuggestionReason titleReason = source switch
+            {
+                MovieTitleSource.Filename => new SymlinkSuggestionReason(FilenameTitleCode,
+                    $"The special matches the title '{reportedTitle}' from Radarr's movie folder and filename. No existing file or link was adopted or modified."),
+                _ when seriesAliasMatch => new SymlinkSuggestionReason(SeriesAliasTitleCode,
+                        $"The special title matches '{reportedTitle}' with a shortened series prefix; another title of the same Radarr movie identifies the full series '{series.Title}'."),
+                _ => TitleFinding(strength.Value, source == MovieTitleSource.Alternative, movie.Title, title, specialPart)
+            };
             List<SymlinkSuggestionReason> reasons = [titleReason];
             AppendDateFindings(reasons, episode.AirDateUtc, movie.AirDateUtc);
             AppendRuntimeFindings(reasons, episode.File.Duration, movie.File.Duration);

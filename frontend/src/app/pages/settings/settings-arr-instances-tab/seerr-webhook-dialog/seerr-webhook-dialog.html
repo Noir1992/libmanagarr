@@ -12,7 +12,7 @@
   <input id="seerr-callback" matInput type="url" [formField]="fields.callbackBaseUrl" [readOnly]="busy()" />
   <p class="interval-hint">{{ i18n.t('seerr.webhook.interval') }}</p>
   @if (status?.reachable === false || !status) {
-    <p role="status">{{ i18n.t('settings.push.unreachable') }}</p>
+    <output>{{ i18n.t('settings.push.unreachable') }}</output>
   }
   @if (failure()) {
     <p role="alert" class="error">{{ failure() }}</p>

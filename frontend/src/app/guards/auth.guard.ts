@@ -3,7 +3,7 @@ import { CanActivateFn, Router } from '@angular/router';
 import { AuthService } from '../services/auth.service';
 
 /** Absolute or protocol-relative URLs are rejected; only local application routes may be targets. */
-const LOCAL_RETURN_URL_PATTERN: RegExp = /^\/(?!\/|\\)[^\s]*$/;
+const LOCAL_RETURN_URL_PATTERN: RegExp = /^\/(?![/\\])[^\s]*$/;
 
 export const authGuard: CanActivateFn = (_route, state) => {
   const authService: AuthService = inject(AuthService);

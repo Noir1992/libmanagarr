@@ -17,13 +17,13 @@ export function formatAppDate(
   const timeOnly = format.endsWith('Time');
   const dateOnly = format.endsWith('Date');
   const date = dateFormat === 'Auto' ? null : datePatterns[dateFormat];
-  const seconds = !format.startsWith('short');
-  const time =
-    timeFormat === 'Auto'
-      ? null
-      : (timeFormat === 'Hour12' ? 'h:mm' : 'HH:mm') + (seconds ? ':ss' : '') + (timeFormat === 'Hour12' ? ' a' : '');
+  const seconds = format.startsWith('short') ? '' : ':ss';
+  const timePatterns = { Hour12: `h:mm${seconds} a`, Hour24: `HH:mm${seconds}` };
+  const time = timeFormat === 'Auto' ? null : timePatterns[timeFormat];
   if (dateTime && (date || time)) {
-    return `${formatDate(value, date ?? `${format}Date`, locale)}, ${formatDate(value, time ?? `${format}Time`, locale)}`;
+    const datePart = formatDate(value, date ?? `${format}Date`, locale);
+    const timePart = formatDate(value, time ?? `${format}Time`, locale);
+    return `${datePart}, ${timePart}`;
   }
   let displayFormat = format;
   if (timeOnly && time) displayFormat = time;

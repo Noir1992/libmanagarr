@@ -187,7 +187,7 @@ describe('App', () => {
       expect(toggle.getAttribute('aria-label')?.includes(i18n.t('releases.updateAvailable'))).toBe(update);
       expect(root.querySelector('.logo-info')?.hasAttribute('title') ?? false).toBe(false);
       // One mark for both counts: it appears for either of them and never twice.
-      expect(logo.querySelectorAll('.logo-info').length).toBe(pending > 0 || queue > 0 ? 1 : 0);
+      expect(logo.querySelectorAll('.logo-info')).toHaveLength(pending > 0 || queue > 0 ? 1 : 0);
     },
   );
 

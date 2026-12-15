@@ -71,28 +71,16 @@ describe('MediaCardWidget', () => {
   });
 
   describe('initials', () => {
-    it('shows first two words initials for short titles', () => {
-      host.item.title = 'The Matrix';
+    it.each([
+      ['The Matrix', 'TM'],
+      ['The Lord of the Rings', 'TR'],
+      ['Avatar', 'A'],
+    ])('shows initials for %s', (title, expected) => {
+      host.item.title = title;
       host.item.posterUrl = null;
       fixture.detectChanges();
       const initials = fixture.nativeElement.querySelector('.media-card-initials');
-      expect(initials.textContent).toBe('TM');
-    });
-
-    it('shows first and last word initials for long titles', () => {
-      host.item.title = 'The Lord of the Rings';
-      host.item.posterUrl = null;
-      fixture.detectChanges();
-      const initials = fixture.nativeElement.querySelector('.media-card-initials');
-      expect(initials.textContent).toBe('TR');
-    });
-
-    it('shows single letter for one-word titles', () => {
-      host.item.title = 'Avatar';
-      host.item.posterUrl = null;
-      fixture.detectChanges();
-      const initials = fixture.nativeElement.querySelector('.media-card-initials');
-      expect(initials.textContent).toBe('A');
+      expect(initials.textContent).toBe(expected);
     });
   });
 

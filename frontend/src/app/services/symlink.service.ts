@@ -348,27 +348,33 @@ export class SymlinkService {
         return;
       } catch (error) {
         if (!(error instanceof HttpErrorResponse) || error.status !== 409 || !target || attempt === 2) throw error;
-        const rows = await firstValueFrom(this.http.get<SymlinkLink[]>(`${this.url}/links`));
-        const current = rows.find((link) => link.id === id);
-        // A deletion completed by another pass already fulfils the request.
-        if (!current) return;
-        // Setup may advance the revision and rename the link; changing its pairing or source needs a new decision.
-        if (
-          current.radarrInstanceId !== target.radarrInstanceId ||
-          current.radarrMovieId !== target.radarrMovieId ||
-          current.sonarrInstanceId !== target.sonarrInstanceId ||
-          current.sonarrSeriesId !== target.sonarrSeriesId ||
-          current.sonarrEpisodeId !== target.sonarrEpisodeId ||
-          current.radarrFileId !== target.radarrFileId ||
-          current.sourcePath !== target.sourcePath ||
-          current.sourceVersion !== target.sourceVersion
-        )
-          throw error;
-        if (['DeletePending', 'CleanupPending'].includes(current.operationStatus)) return;
-        if (!['Pending', 'Active'].includes(current.operationStatus) || current.revision <= revision) throw error;
-        revision = current.revision;
+        const next = await this.retryRevision(id, revision, target, error);
+        if (next === null) return;
+        revision = next;
       }
     }
+  }
+
+  private async retryRevision(id: string, revision: number, target: SymlinkLink, error: HttpErrorResponse): Promise<number | null> {
+    const rows = await firstValueFrom(this.http.get<SymlinkLink[]>(`${this.url}/links`));
+    const current = rows.find((link) => link.id === id);
+    // A deletion completed by another pass already fulfils the request.
+    if (!current) return null;
+    // Setup may advance the revision and rename the link; changing its pairing or source needs a new decision.
+    if (
+      current.radarrInstanceId !== target.radarrInstanceId ||
+      current.radarrMovieId !== target.radarrMovieId ||
+      current.sonarrInstanceId !== target.sonarrInstanceId ||
+      current.sonarrSeriesId !== target.sonarrSeriesId ||
+      current.sonarrEpisodeId !== target.sonarrEpisodeId ||
+      current.radarrFileId !== target.radarrFileId ||
+      current.sourcePath !== target.sourcePath ||
+      current.sourceVersion !== target.sourceVersion
+    )
+      throw error;
+    if (['DeletePending', 'CleanupPending'].includes(current.operationStatus)) return null;
+    if (!['Pending', 'Active'].includes(current.operationStatus) || current.revision <= revision) throw error;
+    return current.revision;
   }
 
   loadChoices(): Promise<SymlinkChoices> {

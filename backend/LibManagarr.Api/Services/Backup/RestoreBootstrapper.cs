@@ -151,7 +151,7 @@ public sealed class RestoreBootstrapper(
         }
 
         foreach (RestoreComponent component in journal.Components.Where((component) =>
-            !string.IsNullOrEmpty(component.RollbackPath) && Exists(component.RollbackPath!, component.IsDirectory)))
+            !string.IsNullOrEmpty(component.RollbackPath) && Exists(component.RollbackPath, component.IsDirectory)))
         {
             if (component.IsDirectory)
             {

@@ -16,6 +16,8 @@ public sealed partial class SqliteAccountStore : IAccountStore
 {
     private const string DatabaseFileName = "auth.db";
     private const int SchemaVersion = 2;
+    // SQLite PRAGMAs require a literal. Only the application's schema constant is used.
+    private static readonly string SetSchemaVersion = string.Create(CultureInfo.InvariantCulture, $"PRAGMA user_version = {SchemaVersion}");
 
     private static readonly string[] SchemaStatements =
     [
@@ -769,7 +771,7 @@ public sealed partial class SqliteAccountStore : IAccountStore
         }
         await using SqliteCommand versionUpdate = connection.CreateCommand();
         versionUpdate.Transaction = transaction;
-        versionUpdate.CommandText = $"PRAGMA user_version = {SchemaVersion}";
+        versionUpdate.CommandText = SetSchemaVersion;
         await versionUpdate.ExecuteNonQueryAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
     }

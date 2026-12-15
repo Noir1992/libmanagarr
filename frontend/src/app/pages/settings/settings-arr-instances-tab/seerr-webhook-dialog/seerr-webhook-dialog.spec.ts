@@ -192,7 +192,7 @@ describe('SeerrWebhookDialog', () => {
     status.reachable = false;
     fixture = TestBed.createComponent(SeerrWebhookDialog);
     await fixture.whenStable();
-    expect(fixture.nativeElement.querySelector('[role="status"]')?.textContent).toContain('could not be reached');
+    expect(fixture.nativeElement.querySelector('output')?.textContent).toContain('could not be reached');
     expect(button('Save').disabled).toBe(false);
   });
 

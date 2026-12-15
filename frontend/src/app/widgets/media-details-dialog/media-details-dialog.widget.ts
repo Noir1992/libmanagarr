@@ -41,29 +41,24 @@ export class MediaDetailsDialogWidget {
     const value = (v: string | number | null | undefined) => (v == null || v === '' ? na : String(v));
     const list = (v: string[] | undefined) => (v?.length ? v.join(', ') : na);
     const date = (v: string | null | undefined) => (v ? this.settings.formatDate(v, 'medium') : na);
-    const flag = (v: boolean | undefined, yes: TranslationKey, no: TranslationKey) => (v === undefined ? na : this.i18n.t(v ? yes : no));
+    const flag = (v: boolean | undefined, yes: TranslationKey, no: TranslationKey) => {
+      if (v === undefined) return na;
+      return this.i18n.t(v ? yes : no);
+    };
     const row = (key: TranslationKey, v: string, tone?: MediaGridDetailTone) => ({ key, label: this.i18n.t(key), value: v, tone });
     const score = d.hasFile === false ? null : d.customFormatScore;
     const target = d.upgradeUntilCustomFormatScore;
-    const upgrade =
-      score == null || target == null ? na : this.i18n.t(score < target ? 'filter.upgradeTargetBelow' : 'filter.upgradeTargetReached');
+    let upgrade = na;
     let upgradeTone: MediaGridDetailTone | undefined;
     if (score != null && target != null) {
+      upgrade = this.i18n.t(score < target ? 'filter.upgradeTargetBelow' : 'filter.upgradeTargetReached');
       upgradeTone = score < target ? 'danger' : 'success';
     }
-    const duration = row(
-      'library.details.duration',
-      file?.durationSeconds == null
-        ? na
-        : `${Math.floor(file.durationSeconds / 3600)}:${String(Math.floor(file.durationSeconds / 60) % 60).padStart(2, '0')}:${String(Math.floor(file.durationSeconds) % 60).padStart(2, '0')}`,
-    );
+    const duration = row('library.details.duration', this.formatDuration(file?.durationSeconds, na));
     const libraryStatus = row('filter.fileStatus', flag(d.hasFile, 'filter.filePresent', 'filter.fileMissing'), fileStatusTone(d.hasFile));
     const rows = [];
     if (d.episodeNumber != null) {
-      let airedTone: MediaGridDetailTone | undefined;
-      if (d.hasAired !== undefined) {
-        airedTone = d.hasAired ? 'success' : 'warning';
-      }
+      const airedTone = this.airedTone(d.hasAired);
       rows.push(
         row('common.column.episode', value(d.episodeNumber)),
         row('common.column.season', value(d.seasonNumber)),
@@ -113,6 +108,19 @@ export class MediaDetailsDialogWidget {
     }
     return rows;
   });
+
+  private formatDuration(seconds: number | null | undefined, fallback: string): string {
+    if (seconds == null) return fallback;
+    const hours = Math.floor(seconds / 3600);
+    const minutes = String(Math.floor(seconds / 60) % 60).padStart(2, '0');
+    const remainder = String(Math.floor(seconds) % 60).padStart(2, '0');
+    return `${hours}:${minutes}:${remainder}`;
+  }
+
+  private airedTone(hasAired?: boolean): MediaGridDetailTone | undefined {
+    if (hasAired === undefined) return undefined;
+    return hasAired ? 'success' : 'warning';
+  }
 
   protected instanceLinkLabel(name: string): string {
     return this.i18n.t('library.details.open', { name });

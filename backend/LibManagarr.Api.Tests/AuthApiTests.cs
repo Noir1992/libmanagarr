@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using LibManagarr.Api.Models;
 using LibManagarr.Api.Services;
@@ -21,6 +23,29 @@ public sealed class AuthApiTests
     private const string ValidPassword = "correct-horse-battery-staple";
     private const string OtherPassword = "another-correct-horse";
     private const string AuthCookieName = "LibManagarr.Auth";
+
+    [Theory]
+    [InlineData("http", false, false)]
+    [InlineData("http", true, true)]
+    [InlineData("https", false, true)]
+    public async Task CsrfCookie_ShouldAllowAngularToReadTokenAndRespectTransportPolicy(
+        string scheme, bool requireSecure, bool expectedSecure)
+    {
+        using AuthTestAppFactory factory = new();
+        using var app = factory.WithWebHostBuilder(builder => builder.ConfigureAppConfiguration((_, configuration) =>
+            configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Auth:RequireSecureCookies"] = requireSecure.ToString() })));
+        using HttpClient client = app.CreateClient();
+        using HttpResponseMessage response = await client.GetAsync($"{scheme}://localhost/api/auth/csrf");
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        string header = Assert.Single(response.Headers.GetValues("Set-Cookie"),
+            value => value.StartsWith("XSRF-TOKEN=", StringComparison.Ordinal));
+        var cookie = Microsoft.Net.Http.Headers.SetCookieHeaderValue.Parse(header);
+        Assert.Equal(expectedSecure, cookie.Secure);
+        Assert.False(cookie.HttpOnly);
+        Assert.Equal("/", cookie.Path.Value);
+        Assert.Equal(Microsoft.Net.Http.Headers.SameSiteMode.Lax, cookie.SameSite);
+    }
 
     [Fact]
     public async Task GetState_ShouldReportSetupRequired_WhenNoAccountExists()

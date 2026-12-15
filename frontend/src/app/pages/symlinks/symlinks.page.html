@@ -8,12 +8,12 @@
 
   <section class="page-content">
     @if (!featureEnabled()) {
-      <section class="configuration-hint" role="status">
+      <output class="configuration-hint">
         <span>{{ t('symlinks.disabled') }}</span>
         <a mat-stroked-button class="secondary-button" routerLink="/settings" [queryParams]="{ tab: 'symlinks' }">{{
           t('settings.title')
         }}</a>
-      </section>
+      </output>
     } @else {
       <div class="list-controls">
         <button
@@ -128,7 +128,7 @@
                             <span class="reason-label">{{ reasonLabel(reason) }}</span>
                           }
                           <ng-template #reasonsTable>
-                            <div class="reason-table-wrap" tabindex="0" role="region" [attr.aria-label]="t('symlinks.suggestions.why')">
+                            <section class="reason-table-wrap" [attr.aria-label]="t('symlinks.suggestions.why')">
                               <table class="reason-details-table">
                                 <caption>
                                   {{
@@ -150,7 +150,7 @@
                                   }
                                 </tbody>
                               </table>
-                            </div>
+                            </section>
                           </ng-template>
                           <app-info-icon [messageText]="reasonDetails(reasons)" [contentTemplate]="reasonsTable" [wide]="true" />
                         </div>
@@ -229,7 +229,7 @@
           <span class="managed-links-summary">
             <span class="card-subtitle">({{ links().length }})</span>
             @if (settingUpCount() > 0) {
-              <span class="status-pill" role="status">{{ t('symlinks.progress.count', { count: '' + settingUpCount() }) }}</span>
+              <output class="status-pill">{{ t('symlinks.progress.count', { count: '' + settingUpCount() }) }}</output>
             }
             @if (managedLinkWarningText(); as warningText) {
               <app-info-icon
@@ -342,10 +342,10 @@
                     </div>
 
                     @if (setupProgress(link); as progress) {
-                      <p class="setup-progress" role="status" aria-live="polite">
+                      <output class="setup-progress" aria-live="polite">
                         <app-feedback-icon [state]="needsRepair(link) && !isRepairing(link) ? 'error' : 'loading'" variant="inline" />
                         <span>{{ progress }}</span>
-                      </p>
+                      </output>
                     }
 
                     @if (expandedLinks().has(link.id)) {

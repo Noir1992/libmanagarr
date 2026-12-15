@@ -43,6 +43,12 @@
 }
 
 .request-seasons {
+  caption {
+    text-align: start;
+    font-weight: 600;
+    padding-bottom: var(--theme-default-gap-small);
+  }
+
   width: 100%;
   border-collapse: collapse;
   font-size: 0.9em;

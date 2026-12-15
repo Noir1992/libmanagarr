@@ -3,7 +3,7 @@ import type { Sort } from '@angular/material/sort';
 export type SortValue = string | number | null;
 
 /** Reads a persisted header sort of the shape `column:asc|desc`, ignoring stale columns. */
-export function restoreMatSort(storageKey: string, columns: readonly string[], fallback: Sort = { active: '', direction: '' }): Sort {
+export function restoreMatSort(storageKey: string, columns: readonly string[], fallback?: Sort): Sort {
   try {
     const [active, direction, extra] = (globalThis.localStorage.getItem(storageKey) ?? '').split(':');
     if (active !== undefined && columns.includes(active) && (direction === 'asc' || direction === 'desc') && extra === undefined) {
@@ -12,7 +12,7 @@ export function restoreMatSort(storageKey: string, columns: readonly string[], f
   } catch {
     // Storage may be disabled in this browser.
   }
-  return fallback;
+  return fallback ?? { active: '', direction: '' };
 }
 
 export function persistMatSort(storageKey: string, sort: Sort): void {

@@ -10,7 +10,9 @@ public sealed class SymlinkInspectionBackgroundService(IServiceScopeFactory scop
     {
         using SymlinkChangeHub.Subscription subscription = changes.Subscribe();
         using PeriodicTimer timer = new(TimeSpan.FromMinutes(5));
-        Task<bool> tick = timer.WaitForNextTickAsync(stoppingToken).AsTask();
+        Task<bool> NextTickAsync() => timer.WaitForNextTickAsync(stoppingToken).AsTask();
+
+        Task<bool> tick = NextTickAsync();
         Task<SymlinkChange> next = subscription.Reader.ReadAsync(stoppingToken).AsTask();
         while (!stoppingToken.IsCancellationRequested)
         {
@@ -18,7 +20,7 @@ public sealed class SymlinkInspectionBackgroundService(IServiceScopeFactory scop
             {
                 Task completed = await Task.WhenAny(next, tick);
                 bool inspect = completed == tick;
-                if (completed == tick) { await tick; tick = timer.WaitForNextTickAsync(stoppingToken).AsTask(); }
+                if (completed == tick) { await tick; tick = NextTickAsync(); }
                 else { inspect = (await next).Areas.Contains("inspect"); next = subscription.Reader.ReadAsync(stoppingToken).AsTask(); }
                 if (!inspect) continue;
                 await using AsyncServiceScope scope = scopes.CreateAsyncScope();

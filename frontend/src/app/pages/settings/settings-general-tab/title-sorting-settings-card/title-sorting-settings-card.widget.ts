@@ -60,6 +60,14 @@ export class TitleSortingSettingsCardWidget implements OnDestroy {
     this.feedbackState.set(null);
   }
 
+  private showWordError(error: unknown): void {
+    if (error instanceof ValidationProblemError) {
+      for (const [field, messages] of Object.entries(error.fieldErrors)) {
+        if (field.toLowerCase().includes('ignoredleadingwords')) this.wordError.set(messages[0]);
+      }
+    }
+  }
+
   protected async save(): Promise<void> {
     if (this.saving()) return;
     const words = this.form.controls.ignoredLeadingWords.value
@@ -98,11 +106,7 @@ export class TitleSortingSettingsCardWidget implements OnDestroy {
       this.feedbackState.set('success');
       this.feedbackTimeout = setTimeout(() => this.feedbackState.set(null), 2200);
     } catch (error) {
-      if (error instanceof ValidationProblemError) {
-        for (const [field, messages] of Object.entries(error.fieldErrors)) {
-          if (field.toLowerCase().includes('ignoredleadingwords')) this.wordError.set(messages[0]);
-        }
-      }
+      this.showWordError(error);
       this.feedback.set(error instanceof Error ? error.message : this.t('settings.saveError'));
       this.feedbackState.set('error');
     } finally {

@@ -1,6 +1,5 @@
 using LibManagarr.Api.Models;
 using System.Globalization;
-using System.Text.RegularExpressions;
 
 namespace LibManagarr.Api.Clients;
 
@@ -160,16 +159,16 @@ public static class MediaFileLanguageHelper
             && (directValue.Equals("Unknown", StringComparison.OrdinalIgnoreCase)
                 || !HasLanguageSeparator(normalized)))
         {
-            yield return directValue!;
+            yield return directValue;
             yield break;
         }
 
-        foreach (string part in Regex.Split(normalized, @"\s*[/,;|+]\s*"))
+        foreach (string part in normalized.Split(['/', ',', ';', '|', '+'], StringSplitOptions.TrimEntries))
         {
             string? value = NormalizeLanguageLabel(part);
             if (!string.IsNullOrWhiteSpace(value))
             {
-                yield return value!;
+                yield return value;
             }
         }
     }

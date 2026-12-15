@@ -59,7 +59,7 @@ export class App implements OnInit, OnDestroy {
     this.i18n.t(this.queueLive.stale() ? 'queue.count.stale' : 'queue.count', { count: String(this.queueLive.count()) }),
   );
   protected readonly menuLabel = computed(() => {
-    const hint = this.navigationTooltip()?.replace(/\n/g, ', ');
+    const hint = this.navigationTooltip()?.replaceAll('\n', ', ');
     return this.navigationToggleLabel() + (hint ? ', ' + hint : '');
   });
   protected readonly navigationTooltip = computed(() => {

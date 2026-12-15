@@ -27,7 +27,7 @@ type CodeFormGroup = FormGroup<{
   code: FormControl<string>;
 }>;
 
-const LOCAL_RETURN_URL_PATTERN: RegExp = /^\/(?!\/|\\)[^\s]*$/;
+const LOCAL_RETURN_URL_PATTERN: RegExp = /^\/(?![/\\])[^\s]*$/;
 
 /**
  * Public sign-in page with its own minimal layout. It walks the credentials step, optionally
@@ -98,8 +98,8 @@ export class LoginPage implements OnInit {
   });
 
   /* Lifecycle */
-  async ngOnInit(): Promise<void> {
-    await this.resumePendingChallengeAsync();
+  ngOnInit(): void {
+    void this.resumePendingChallengeAsync();
   }
 
   /* Handlers */

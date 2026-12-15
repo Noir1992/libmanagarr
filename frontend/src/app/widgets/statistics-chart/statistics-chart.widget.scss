@@ -61,10 +61,12 @@
       .pie-segment {
         fill: none;
         stroke-width: 20;
-        transition:
-          stroke-dasharray 260ms ease,
-          stroke-dashoffset 260ms ease,
-          transform 140ms ease;
+        @media (prefers-reduced-motion: no-preference) {
+          transition:
+            stroke-dasharray 260ms ease,
+            stroke-dashoffset 260ms ease,
+            transform 140ms ease;
+        }
         pointer-events: stroke;
         cursor: pointer;
         transform-origin: 60px 60px;

@@ -4,6 +4,8 @@ import { FormControl, ValidationErrors } from '@angular/forms';
 import { AppLanguage } from '../../../interfaces/general/app-language';
 import { AppTheme } from '../../../interfaces/general/app-theme';
 
+type GeneralFieldValue = AppLanguage | AppTheme | SizeUnitSystem | DateDisplayFormat | TimeDisplayFormat;
+
 export type GeneralField = 'language' | 'theme' | 'sizeUnitSystem' | 'dateFormat' | 'timeFormat';
 
 export function resolveGeneralFieldFromPath(fieldPath: string): GeneralField | null {
@@ -25,10 +27,7 @@ export function resolveGeneralFieldFromPath(fieldPath: string): GeneralField | n
   return null;
 }
 
-export function setGeneralFieldValidationError(
-  control: FormControl<AppLanguage | AppTheme | SizeUnitSystem | DateDisplayFormat | TimeDisplayFormat>,
-  message: string,
-): void {
+export function setGeneralFieldValidationError(control: FormControl<GeneralFieldValue>, message: string): void {
   const currentErrors: ValidationErrors = control.errors ?? {};
   control.setErrors({
     ...currentErrors,
@@ -36,9 +35,7 @@ export function setGeneralFieldValidationError(
   });
 }
 
-export function clearGeneralFieldValidationError(
-  control: FormControl<AppLanguage | AppTheme | SizeUnitSystem | DateDisplayFormat | TimeDisplayFormat>,
-): void {
+export function clearGeneralFieldValidationError(control: FormControl<GeneralFieldValue>): void {
   const errors: ValidationErrors | null = control.errors;
   if (!errors?.['server']) {
     return;
@@ -49,9 +46,7 @@ export function clearGeneralFieldValidationError(
   control.setErrors(Object.keys(nextErrors).length > 0 ? nextErrors : null);
 }
 
-export function clearGeneralFieldValidationErrors(
-  controls: Record<GeneralField, FormControl<AppLanguage | AppTheme | SizeUnitSystem | DateDisplayFormat | TimeDisplayFormat>>,
-): void {
+export function clearGeneralFieldValidationErrors(controls: Record<GeneralField, FormControl<GeneralFieldValue>>): void {
   clearGeneralFieldValidationError(controls.dateFormat);
   clearGeneralFieldValidationError(controls.timeFormat);
   clearGeneralFieldValidationError(controls.language);
@@ -60,7 +55,7 @@ export function clearGeneralFieldValidationErrors(
 }
 
 export function applyGeneralValidationProblemErrors(
-  controls: Record<GeneralField, FormControl<AppLanguage | AppTheme | SizeUnitSystem | DateDisplayFormat | TimeDisplayFormat>>,
+  controls: Record<GeneralField, FormControl<GeneralFieldValue>>,
   fieldErrors: Record<string, string[]>,
 ): Array<{ field: GeneralField; message: string }> {
   const appliedErrors: Array<{ field: GeneralField; message: string }> = [];

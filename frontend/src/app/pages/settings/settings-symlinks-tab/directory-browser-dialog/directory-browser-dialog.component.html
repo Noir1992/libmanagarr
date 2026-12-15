@@ -30,7 +30,7 @@
     <p role="alert">{{ message }}</p>
   }
   @if (loading()) {
-    <p role="status">{{ t('settings.symlinks.browser.loading') }}</p>
+    <output>{{ t('settings.symlinks.browser.loading') }}</output>
   }
   <div class="directories">
     @for (directory of listing()?.directories ?? []; track directory.path) {

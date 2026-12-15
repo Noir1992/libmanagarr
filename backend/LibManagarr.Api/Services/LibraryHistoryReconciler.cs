@@ -33,14 +33,14 @@ public static class LibraryHistoryReconciler
                     && entry.OccurredAt <= p.Value.OccurredAt))
                     events.Remove(candidate.Key);
             }
-            if (entry.ChangeType == LibraryChangeType.Deleted && !entry.IsInferred)
+            if (entry.ChangeType == LibraryChangeType.Deleted && !entry.IsInferred
+                && inferredByMedia.TryGetValue((entry.Kind, entry.InstanceId, entry.MediaKey), out var inferred))
             {
-                if (inferredByMedia.TryGetValue((entry.Kind, entry.InstanceId, entry.MediaKey), out var inferred))
-                    foreach (var candidate in inferred.Where(p => p.Value.ChangeType == LibraryChangeType.Deleted && p.Value.ObservedSince.HasValue
-                        && entry.OccurredAt >= p.Value.ObservedSince.Value && entry.OccurredAt <= p.Value.OccurredAt
-                        && (entry.FileId is null || p.Value.FileId is null || entry.FileId == p.Value.FileId)
-                        && (!entry.SizeBytes.HasValue || !p.Value.SizeBytes.HasValue || entry.SizeBytes == p.Value.SizeBytes)))
-                        events.Remove(candidate.Key);
+                foreach (var candidate in inferred.Where(p => p.Value.ChangeType == LibraryChangeType.Deleted && p.Value.ObservedSince.HasValue
+                    && entry.OccurredAt >= p.Value.ObservedSince.Value && entry.OccurredAt <= p.Value.OccurredAt
+                    && (entry.FileId is null || p.Value.FileId is null || entry.FileId == p.Value.FileId)
+                    && (!entry.SizeBytes.HasValue || !p.Value.SizeBytes.HasValue || entry.SizeBytes == p.Value.SizeBytes)))
+                    events.Remove(candidate.Key);
             }
         }
         // Replace a seeded initial import only when its real import is recovered, never when a
@@ -129,39 +129,41 @@ public static class LibraryHistoryReconciler
                 g => g.OrderBy(e => e.OccurredAt).ThenBy(e => e.HistoryId ?? NumericId(e.SourceKey)).Last());
         List<LibraryChangeHistoryEntry> additions = [];
         foreach (var series in current.Series.Where(s => !seriesId.HasValue || s.SeriesId == seriesId))
-        foreach (var episode in series.Seasons.SelectMany(s => s.Episodes).Where(e => e.HasFile && e.EpisodeId > 0))
         {
-            string key = LibraryChangeHistoryBuilder.BuildSonarrMediaKey(instance.Id, episode.EpisodeId);
-            latest.TryGetValue(key, out var last);
-            DateTimeOffset since = observedSince.GetValueOrDefault(episode.EpisodeId,
-                previous?.LastFullSyncAt ?? previous?.SyncedAt ?? current.SyncedAt);
-            bool newlyPresent = previousEpisodes.Contains(episode.EpisodeId) && !previousFiles.ContainsKey(episode.EpisodeId);
-            bool missingImport = last?.ChangeType == LibraryChangeType.Deleted;
-            if (!newlyPresent && !missingImport) continue;
-            if (last?.ChangeType == LibraryChangeType.Added && last.OccurredAt >= since
-                && (last.FileId is null || last.FileId == episode.File.Id?.ToString(System.Globalization.CultureInfo.InvariantCulture))) continue;
-            // With no previous observation, initial inventory is handled by the seed builder.
-            if (missingImport && last!.OccurredAt > since) since = last.OccurredAt;
-            additions.Add(new LibraryChangeHistoryEntry
+            foreach (var episode in series.Seasons.SelectMany(s => s.Episodes).Where(e => e.HasFile && e.EpisodeId > 0))
             {
-                SourceKey = $"snapshot-add:{key}:{current.SyncedAt:O}",
-                Kind = ArrApplicationKind.Sonarr,
-                InstanceId = instance.Id,
-                InstanceName = instance.Name,
-                MediaKey = key,
-                OccurredAt = current.SyncedAt,
-                ObservedSince = since,
-                ChangeType = LibraryChangeType.Added,
-                IsInferred = true,
-                EventType = "libraryFileObserved",
-                EntityTitle = episode.Title,
-                SeriesTitle = series.Title,
-                FilePath = episode.File.Path ?? episode.File.RelativePath,
-                FileId = episode.File.Id?.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                SizeBytes = episode.File.Size,
-                DeltaSizeBytes = episode.File.Size ?? 0,
-                IsSizeDeltaKnown = episode.File.Size.HasValue
-            });
+                string key = LibraryChangeHistoryBuilder.BuildSonarrMediaKey(instance.Id, episode.EpisodeId);
+                latest.TryGetValue(key, out var last);
+                DateTimeOffset since = observedSince.GetValueOrDefault(episode.EpisodeId,
+                    previous?.LastFullSyncAt ?? previous?.SyncedAt ?? current.SyncedAt);
+                bool newlyPresent = previousEpisodes.Contains(episode.EpisodeId) && !previousFiles.ContainsKey(episode.EpisodeId);
+                bool missingImport = last?.ChangeType == LibraryChangeType.Deleted;
+                if (!newlyPresent && !missingImport) continue;
+                if (last?.ChangeType == LibraryChangeType.Added && last.OccurredAt >= since
+                    && (last.FileId is null || last.FileId == episode.File.Id?.ToString(System.Globalization.CultureInfo.InvariantCulture))) continue;
+                // With no previous observation, initial inventory is handled by the seed builder.
+                if (missingImport && last!.OccurredAt > since) since = last.OccurredAt;
+                additions.Add(new LibraryChangeHistoryEntry
+                {
+                    SourceKey = $"snapshot-add:{key}:{current.SyncedAt:O}",
+                    Kind = ArrApplicationKind.Sonarr,
+                    InstanceId = instance.Id,
+                    InstanceName = instance.Name,
+                    MediaKey = key,
+                    OccurredAt = current.SyncedAt,
+                    ObservedSince = since,
+                    ChangeType = LibraryChangeType.Added,
+                    IsInferred = true,
+                    EventType = "libraryFileObserved",
+                    EntityTitle = episode.Title,
+                    SeriesTitle = series.Title,
+                    FilePath = episode.File.Path ?? episode.File.RelativePath,
+                    FileId = episode.File.Id?.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    SizeBytes = episode.File.Size,
+                    DeltaSizeBytes = episode.File.Size ?? 0,
+                    IsSizeDeltaKnown = episode.File.Size.HasValue
+                });
+            }
         }
         return additions;
     }

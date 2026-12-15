@@ -52,7 +52,7 @@ await writeFile(
           working_dir: '/app',
           environment: {
             LIBMANAGARR_CONFIG_DIR: '/config',
-            ASPNETCORE_URLS: 'http://+:8080',
+            ASPNETCORE_HTTP_PORTS: '8080',
             Logging__EventLog__LogLevel__Default: 'None',
           },
           volumes: [{ type: 'bind', source: publish, target: '/app', read_only: true }],
@@ -88,8 +88,8 @@ await writeFile(
 );
 let active = false;
 try {
-  for (const image of [env.E2E_APP_IMAGE, env.E2E_RUNNER_IMAGE, env.E2E_SONARR_IMAGE, env.E2E_RADARR_IMAGE])
-    await execute('docker', ['image', 'inspect', image, '--format', '{{.Id}}'], { cwd: repo, env });
+  const images = [env.E2E_APP_IMAGE, env.E2E_RUNNER_IMAGE, env.E2E_SONARR_IMAGE, env.E2E_RADARR_IMAGE];
+  await execute('docker', ['image', 'inspect', ...images, '--format', '{{.Id}}'], { cwd: repo, env });
   console.log('Publishing current backend for the isolated Linux host.');
   await execute(
     'dotnet',

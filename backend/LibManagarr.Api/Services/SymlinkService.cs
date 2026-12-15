@@ -535,9 +535,9 @@ public sealed class SymlinkService(
             SymlinkLink? link = await store.GetLinkAsync(id, cancellationToken);
             if (link is not null) await FinishDeletionAsync(link, cancellationToken);
         }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested)
         {
-            logger.LogDebug("Sonarr cleanup for deleted link {LinkId} was interrupted by the HTTP transport and remains queued for retry.", id);
+            logger.LogDebug(exception, "Sonarr cleanup for deleted link {LinkId} was interrupted by the HTTP transport and remains queued for retry.", id);
         }
         catch (HttpRequestException exception)
         {
@@ -615,7 +615,7 @@ public sealed class SymlinkService(
             {
                 if (exception.StatusCode == StatusCodes.Status503ServiceUnavailable)
                 {
-                    Note(link, LinkNotCreatedCode, exception.Detail!);
+                    Note(link, LinkNotCreatedCode, exception.Detail);
                     await store.UpdateLinkAsync(link, link.Revision, cancellationToken);
                     return SymlinkSetupOutcome.Waiting;
                 }
@@ -834,7 +834,7 @@ public sealed class SymlinkService(
         {
             if (exception.StatusCode == StatusCodes.Status503ServiceUnavailable)
             {
-                Note(link, UpdateNotAppliedCode, exception.Detail!);
+                Note(link, UpdateNotAppliedCode, exception.Detail);
                 await store.UpdateLinkAsync(link, link.Revision, cancellationToken);
                 return SymlinkSetupOutcome.Waiting;
             }
@@ -848,7 +848,7 @@ public sealed class SymlinkService(
             return SymlinkSetupOutcome.Waiting;
         }
 
-        SymlinkSourceUpdate applied = link.PendingUpdate!;
+        SymlinkSourceUpdate applied = link.PendingUpdate;
         if (applied.PreviousPair is { } previous && applied.Pair is { } destination && previous != destination)
         {
             string? cleanup = await FinishCleanupAsync(previous, applied.CleanupCommandId?.ToString(CultureInfo.InvariantCulture), cancellationToken);
@@ -1217,7 +1217,7 @@ public sealed class SymlinkService(
         {
             // Sonarr skips MediaInfo for existing same-size files. A distinct provisional path forces
             // the replacement through its normal import/MediaInfo reader, even if the source ID survived.
-            string version = draft.SourceVersion![^12..];
+            string version = draft.SourceVersion[^12..];
             draft.LinkPath = Path.Combine(linkFolder, Path.GetFileNameWithoutExtension(draft.LinkPath) + " - LM" + version + extension);
         }
         // Relative, because that is the form the media tree keeps working in when the same shelf is

@@ -157,7 +157,7 @@ describe('SettingsSymlinksTabWidget', () => {
     expect(hint).toContain('Sonarr, Radarr, LibManagarr');
     expect(hint).toContain('media player');
     expect(hint).toContain('root folders');
-    expect(element.querySelectorAll('input').length).toBe(1);
+    expect(element.querySelectorAll('input')).toHaveLength(1);
     expect(element.textContent).not.toContain('Add storage area');
     expect(element.textContent).not.toContain('Add path mapping');
   });
@@ -273,7 +273,7 @@ describe('SettingsSymlinksTabWidget', () => {
 
   it('checks automatically and shows no separate test section', () => {
     expect(symlinkStub.checkCapabilities).toHaveBeenCalledTimes(1);
-    expect(element.querySelectorAll('form > .card').length).toBe(2);
+    expect(element.querySelectorAll('form > .card')).toHaveLength(2);
     expect(element.textContent).not.toContain('Symlink test');
     expect(element.querySelector('.capability-row')).toBeNull();
   });

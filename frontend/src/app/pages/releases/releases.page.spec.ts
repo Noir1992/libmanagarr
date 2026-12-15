@@ -70,6 +70,23 @@ describe('ReleasesPage', () => {
     expect(entries[1].querySelector('.release-entry-notes li')?.textContent).toContain('Fixed the calendar');
   });
 
+  it('keeps safe external links and removes event handlers from rendered release notes', async () => {
+    await fixture.whenStable();
+    const response = overview('Ok', { versions: ['1.4.0'] });
+    const notes = '[Changes](https://example.org/changes) <strong onclick="alert(1)">Important</strong>';
+    httpTestingController.expectOne('/api/releases/').flush({ ...response, versions: [{ ...response.versions[0], notes }] });
+    const page = fixture.nativeElement as HTMLElement;
+    await expect.poll(() => page.querySelector('.release-entry-notes')).not.toBeNull();
+
+    const rendered = page.querySelector('.release-entry-notes')!;
+    const link = rendered.querySelector('a')!;
+    expect(link.href).toBe('https://example.org/changes');
+    expect(link.target).toBe('_blank');
+    expect(link.relList.contains('noopener')).toBe(true);
+    expect(rendered.querySelector('strong')?.textContent).toBe('Important');
+    expect(rendered.querySelector('[onclick]')).toBeNull();
+  });
+
   it('marks only the newest stable release and leaves intermediate versions without badges', async () => {
     fixture.detectChanges();
     const response = overview('Ok', { versions: ['1.5.0-rc.1', '1.4.0', '1.3.5', '1.3.0'] });

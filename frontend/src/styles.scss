@@ -103,7 +103,9 @@ button:disabled {
     position: sticky;
     top: 12px;
     z-index: 40;
-    animation: toast-slide-in 180ms ease;
+    @media (prefers-reduced-motion: no-preference) {
+      animation: toast-slide-in 180ms ease;
+    }
   }
 }
 
@@ -185,9 +187,11 @@ a,
 [role='button'],
 input[type='checkbox'],
 .click-animation {
-  transition:
-    transform 90ms ease,
-    background-color 140ms ease;
+  @media (prefers-reduced-motion: no-preference) {
+    transition:
+      transform 90ms ease,
+      background-color 140ms ease;
+  }
 }
 
 button:not([role='switch']):active,
@@ -198,7 +202,9 @@ a:active,
 }
 
 .collapse-icon {
-  transition: transform 180ms ease;
+  @media (prefers-reduced-motion: no-preference) {
+    transition: transform 180ms ease;
+  }
 
   &.is-collapsed {
     transform: rotate(-90deg);
@@ -278,16 +284,29 @@ button.cancel-button {
   }
 }
 
+fieldset:where(.calendar-view-switch, .calendar-filter-group, .requests-filter-bar, .filter-mode) {
+  min-inline-size: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+
 .spinning {
-  animation: spin 0.8s linear infinite;
+  @media (prefers-reduced-motion: no-preference) {
+    animation: spin 0.8s linear infinite;
+  }
 }
 
 .expand-in {
-  animation: expand-in 180ms ease;
+  @media (prefers-reduced-motion: no-preference) {
+    animation: expand-in 180ms ease;
+  }
 }
 
 .expand-out {
-  animation: expand-out 180ms ease;
+  @media (prefers-reduced-motion: no-preference) {
+    animation: expand-out 180ms ease;
+  }
 }
 
 @keyframes toast-slide-in {

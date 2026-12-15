@@ -354,8 +354,10 @@ export class SettingsGeneralTabWidget extends SettingsUnsavedChangesBase impleme
       changedFields.push(this.i18n.t('settings.sizeUnits'));
     }
 
-    changedFields.push(...(this.loggingSettingsCardWidget?.collectUnsavedChangeDescriptions() ?? []));
-    changedFields.push(...(this.titleSortingSettingsCardWidget?.collectUnsavedChangeDescriptions() ?? []));
+    changedFields.push(
+      ...(this.loggingSettingsCardWidget?.collectUnsavedChangeDescriptions() ?? []),
+      ...(this.titleSortingSettingsCardWidget?.collectUnsavedChangeDescriptions() ?? []),
+    );
 
     return changedFields;
   }

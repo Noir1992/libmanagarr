@@ -7,6 +7,7 @@ import { AppI18nService } from '../../../../services/app-i18n.service';
 import { SeerrWebhookApiService, SeerrWebhookStatus } from '../../../../services/seerr-webhook-api.service';
 import { FeedbackIconWidget } from '../../../../widgets/feedback-icon/feedback-icon.widget';
 import { InfoIconWidget } from '../../../../widgets/info-icon/info-icon.widget';
+import { normalizeBaseUrl } from '../../../../utils/base-utils';
 
 @Component({
   imports: [FormField, MatDialogModule, MatButtonModule, MatInputModule, FeedbackIconWidget, InfoIconWidget],
@@ -37,8 +38,8 @@ export class SeerrWebhookDialog {
     try {
       const callback = new URL(this.model().callbackBaseUrl.trim());
       if (!['http:', 'https:'].includes(callback.protocol) || callback.search || callback.hash || callback.username || callback.password)
-        throw new Error();
-      callback.pathname = `${callback.pathname.replace(/\/+$/, '')}/api/seerr/events`;
+        throw new Error('Invalid callback base URL');
+      callback.pathname = `${normalizeBaseUrl(callback.pathname)}/api/seerr/events`;
       return callback.toString();
     } catch {
       throw new Error(this.i18n.t('seerr.webhook.invalidCallback'));

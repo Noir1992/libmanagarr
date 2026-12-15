@@ -79,6 +79,7 @@ export class TrendChartWidget {
         );
       }
     }
+    const areaSegments = points.map((point) => `L ${point.x} ${point.y}`).join(' ');
     return {
       ...chart,
       points,
@@ -86,7 +87,7 @@ export class TrendChartWidget {
       areaPath:
         points.length < 2
           ? null
-          : `M ${points[0].x} ${CHART_HEIGHT - CHART_PADDING.bottom} ${points.map((point) => `L ${point.x} ${point.y}`).join(' ')} L ${points.at(-1)!.x} ${CHART_HEIGHT - CHART_PADDING.bottom} Z`,
+          : `M ${points[0].x} ${CHART_HEIGHT - CHART_PADDING.bottom} ${areaSegments} L ${points.at(-1)!.x} ${CHART_HEIGHT - CHART_PADDING.bottom} Z`,
       xLabels,
     };
   });
@@ -134,7 +135,7 @@ export class TrendChartWidget {
   }
 
   protected onPointerMove(event: PointerEvent): void {
-    if (!this.drag || this.drag.pointerId !== event.pointerId) return;
+    if (this.drag?.pointerId !== event.pointerId) return;
     if (Math.abs(event.clientX - this.drag.clientX) > 3) {
       this.dragMoved = true;
     }

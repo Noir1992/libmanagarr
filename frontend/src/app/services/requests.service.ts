@@ -14,13 +14,13 @@ const DEFAULT_SORT_FIELD: string = 'createdAt';
 const DEFAULT_SORT_ORDER: string = 'desc';
 const NOT_CONFIGURED_PROBLEM_CODE: string = 'seerr-not-configured';
 const STATUS_STORAGE_KEY = 'requests:status';
-const FILTERS = ['pending', 'approved', 'processing', 'available', 'failed'];
+const FILTERS = new Set(['pending', 'approved', 'processing', 'available', 'failed']);
 
 function readStatusFilter(): string | null {
   try {
     const stored = globalThis.localStorage.getItem(STATUS_STORAGE_KEY);
     if (stored === 'all') return null;
-    return stored !== null && FILTERS.includes(stored) ? stored : 'pending';
+    return stored !== null && FILTERS.has(stored) ? stored : 'pending';
   } catch {
     return 'pending';
   }

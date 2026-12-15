@@ -576,7 +576,7 @@ export class LibraryPage implements OnInit, OnDestroy {
         options: this.arrInstanceFilters().subtitleLanguages.map((l) => ({ value: l, label: l })),
         selectedValues: [],
         onChanged: () => {
-          this.loadData();
+          void this.loadData();
         },
       },
       {
@@ -685,7 +685,7 @@ export class LibraryPage implements OnInit, OnDestroy {
         excludeAllRestricts: true,
         onChanged: () =>
           this.loadFilterValues().then((updated) => {
-            if (updated) this.loadData();
+            if (updated) void this.loadData();
           }),
       });
     }
@@ -705,7 +705,7 @@ export class LibraryPage implements OnInit, OnDestroy {
         excludeAllRestricts: true,
         onChanged: () =>
           this.loadFilterValues().then((updated) => {
-            if (updated) this.loadData();
+            if (updated) void this.loadData();
           }),
       });
     }
@@ -777,7 +777,7 @@ export class LibraryPage implements OnInit, OnDestroy {
       // Reload through the same cancellation/sequence path used by filter and sort changes.
       // Before the first load, initialization will already request the current persisted rules.
       untracked(() => {
-        if (!this.destroyed && this.loadSequence > 0) this.loadData(true);
+        if (!this.destroyed && this.loadSequence > 0) void this.loadData(true);
       });
     });
   }
@@ -829,8 +829,8 @@ export class LibraryPage implements OnInit, OnDestroy {
       return;
     }
 
-    this.loadFilterValues().then((updated) => {
-      if (updated) this.loadData();
+    void this.loadFilterValues().then((updated) => {
+      if (updated) void this.loadData();
     });
   }
 
@@ -1129,7 +1129,7 @@ export class LibraryPage implements OnInit, OnDestroy {
           },
           error: (error: HttpErrorResponse) => {
             if (sequence === this.loadSequence) {
-              if (background) reject(error);
+              if (background) reject(new Error(error.message, { cause: error }));
               else this.handelLoadError(error);
             }
           },
@@ -1280,7 +1280,8 @@ export class LibraryPage implements OnInit, OnDestroy {
   }
 
   protected fileStatusLabel(hasFile: boolean | undefined): string {
-    return hasFile === undefined ? this.naLabel() : this.i18n.t(hasFile ? 'filter.filePresent' : 'filter.fileMissing');
+    if (hasFile === undefined) return this.naLabel();
+    return this.i18n.t(hasFile ? 'filter.filePresent' : 'filter.fileMissing');
   }
 
   protected airStatusLabel(status: string | undefined): string {
@@ -1288,7 +1289,8 @@ export class LibraryPage implements OnInit, OnDestroy {
   }
 
   protected monitoredLabel(monitored: boolean | undefined): string {
-    return monitored === undefined ? this.naLabel() : this.i18n.t(monitored ? 'library.details.yes' : 'library.details.no');
+    if (monitored === undefined) return this.naLabel();
+    return this.i18n.t(monitored ? 'library.details.yes' : 'library.details.no');
   }
 
   private optionalSelectValue(id: string): string | undefined {
