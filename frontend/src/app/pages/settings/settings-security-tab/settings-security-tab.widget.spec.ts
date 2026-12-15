@@ -2,13 +2,13 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import type { MockInstance } from 'vitest';
 import { ReactiveFormsModule } from '@angular/forms';
 import { signal, WritableSignal } from '@angular/core';
-import { AuthProtectionSettings } from '../../../../interfaces/settings/auth-protection-settings';
-import { AppI18nService } from '../../../../services/app-i18n.service';
-import { AppSettingsService, ValidationProblemError } from '../../../../services/app-settings.service';
-import { AuthProtectionSettingsCardWidget } from './auth-protection-settings-card.widget';
+import { AuthProtectionSettings } from '../../../interfaces/settings/auth-protection-settings';
+import { AppI18nService } from '../../../services/app-i18n.service';
+import { AppSettingsService, ValidationProblemError } from '../../../services/app-settings.service';
+import { SettingsSecurityTabWidget } from './settings-security-tab.widget';
 
-describe('AuthProtectionSettingsCardWidget', () => {
-  let fixture: ComponentFixture<AuthProtectionSettingsCardWidget>;
+describe('SettingsSecurityTabWidget', () => {
+  let fixture: ComponentFixture<SettingsSecurityTabWidget>;
   let saveAuthProtectionSpy: MockInstance;
   let authProtectionSignal: WritableSignal<AuthProtectionSettings>;
 
@@ -22,14 +22,14 @@ describe('AuthProtectionSettingsCardWidget', () => {
     });
 
     await TestBed.configureTestingModule({
-      imports: [ReactiveFormsModule, AuthProtectionSettingsCardWidget],
+      imports: [ReactiveFormsModule, SettingsSecurityTabWidget],
       providers: [
         {
           provide: AppI18nService,
           useValue: {
             t: (key: string): string =>
               ({
-                'settings.authProtection.title': 'Sign-in protection',
+                'settings.authProtection.title': 'Login protection',
                 'settings.authProtection.requestsPerMinute': 'Protected requests per minute',
                 'settings.authProtection.requestsPerMinute.info': 'Protected requests per minute info',
                 'settings.authProtection.maxFailedAttempts': 'Failed attempts before the account lock',
@@ -53,14 +53,14 @@ describe('AuthProtectionSettingsCardWidget', () => {
       ],
     }).compileComponents();
 
-    fixture = TestBed.createComponent(AuthProtectionSettingsCardWidget);
+    fixture = TestBed.createComponent(SettingsSecurityTabWidget);
     fixture.detectChanges();
   });
 
   it('renders both limits with their stored values', () => {
     const compiled: HTMLElement = fixture.nativeElement as HTMLElement;
 
-    expect(compiled.textContent).toContain('Sign-in protection');
+    expect(compiled.textContent).toContain('Login protection');
     expect(compiled.textContent).toContain('Protected requests per minute');
     expect(compiled.textContent).toContain('Failed attempts before the account lock');
     expect((compiled.querySelector('#auth-protection-requests') as HTMLInputElement).value).toBe('10');

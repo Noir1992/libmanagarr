@@ -32,7 +32,7 @@ test('E06: invalid edits preserve saved settings and deleting an instance preser
   await section.getByLabel('Name*', { exact: true }).press('Tab');
   expect((await renamed).ok()).toBe(true);
   await page.reload();
-  await page.getByRole('tab', { name: 'Arr instances', exact: true }).click();
+  await page.getByRole('tab', { name: 'Connections', exact: true }).click();
   await expect(section.getByLabel('Name*', { exact: true })).toHaveValue('Renamed E2E Sonarr');
   const removed = page.waitForResponse((response) => /\/sonarr\/0$/i.test(response.url()) && response.request().method() === 'DELETE');
   await section.getByRole('button', { name: 'Remove', exact: true }).click();

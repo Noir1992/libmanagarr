@@ -8,7 +8,6 @@ import { MatDialog } from '@angular/material/dialog';
 import { of } from 'rxjs';
 import { AppLanguage } from '../../../interfaces/general/app-language';
 import { AppTheme } from '../../../interfaces/general/app-theme';
-import { AuthProtectionSettings } from '../../../interfaces/settings/auth-protection-settings';
 import { LoggingSettings } from '../../../interfaces/settings/logging-settings';
 import { AppI18nService } from '../../../services/app-i18n.service';
 import { AppSettingsService, ValidationProblemError } from '../../../services/app-settings.service';
@@ -20,7 +19,9 @@ describe('SettingsGeneralTabWidget', () => {
   const i18nStub: Pick<AppI18nService, 't' | 'tForLanguage'> = {
     t: (key: string): string =>
       ({
-        'settings.general': 'General',
+        'settings.general.appearance': 'Appearance',
+        'settings.general.localeUnits': 'Locale & units',
+        'settings.titleSorting.title': 'Title sorting',
         'settings.general.description': 'General settings',
         'settings.language': 'Language',
         'settings.general.language.info': 'Language info',
@@ -31,15 +32,6 @@ describe('SettingsGeneralTabWidget', () => {
         'theme.dark': 'Dark',
         'theme.system': 'System',
         'settings.saveError': 'Save error',
-        'settings.authProtection.title': 'Sign-in protection',
-        'settings.authProtection.requestsPerMinute': 'Protected requests per minute',
-        'settings.authProtection.requestsPerMinute.info': 'Protected requests per minute info',
-        'settings.authProtection.maxFailedAttempts': 'Failed attempts before the account lock',
-        'settings.authProtection.maxFailedAttempts.info': 'Failed attempts info',
-        'settings.authProtection.saving': 'Saving',
-        'settings.authProtection.validation.required': 'This value is required.',
-        'settings.authProtection.validation.range': 'Enter a value within the allowed range.',
-        'settings.authProtection.validation.invalid': 'Enter a valid value.',
         'settings.logs.title': 'Logs',
         'settings.logs.path': 'Log path',
         'settings.logs.path.info': 'Log path info',
@@ -71,18 +63,12 @@ describe('SettingsGeneralTabWidget', () => {
       retentionDays: 30,
       minimumLevel: 'Information',
     });
-    const authProtectionSignal: WritableSignal<AuthProtectionSettings> = signal<AuthProtectionSettings>({
-      requestsPerMinute: 10,
-      maxFailedAttempts: 5,
-    });
     const settingsServiceStub: Pick<
       AppSettingsService,
       | 'loadLoggingSettings'
       | 'saveGeneral'
       | 'saveLoggingSettings'
-      | 'saveAuthProtection'
       | 'logging'
-      | 'authProtection'
       | 'language'
       | 'theme'
       | 'dateFormat'
@@ -112,11 +98,7 @@ describe('SettingsGeneralTabWidget', () => {
           },
         ),
       saveLoggingSettings: vi.fn().mockResolvedValue(undefined),
-      saveAuthProtection: vi.fn().mockImplementation(async (value: AuthProtectionSettings) => {
-        authProtectionSignal.set(value);
-      }),
       logging: loggingSignal,
-      authProtection: authProtectionSignal,
       language: languageSignal,
       theme: themeSignal,
       titleSorting: signal({ enabled: false, ignoredLeadingWords: [] }),
@@ -143,7 +125,16 @@ describe('SettingsGeneralTabWidget', () => {
   it('renders the general tab labels', () => {
     const compiled: HTMLElement = fixture.nativeElement as HTMLElement;
 
-    expect(compiled.textContent).toContain('General');
+    const cards = compiled.querySelectorAll('.card');
+    expect(Array.from(cards, (card) => card.querySelector('.card-header')?.textContent?.trim())).toEqual([
+      'Appearance',
+      'Locale & units',
+      'Title sorting',
+      'Logs',
+    ]);
+    expect(cards[0].querySelector('#theme-select')).toBeTruthy();
+    expect(cards[1].querySelector('#language-select')).toBeTruthy();
+    expect(cards[1].querySelectorAll('mat-select')).toHaveLength(4);
     expect(compiled.textContent).toContain('General settings');
     expect(compiled.textContent).toContain('Language');
     expect(compiled.textContent).toContain('Theme');
@@ -240,7 +231,7 @@ describe('SettingsGeneralTabWidget', () => {
     card['form'].controls.ignoredLeadingWords.markAsDirty();
     const confirm = vi.spyOn(globalThis, 'confirm').mockReturnValue(false);
     expect(fixture.componentInstance.canDeactivate()).toBe(false);
-    expect(confirm.mock.lastCall![0]).toContain('settings.titleSorting.title');
+    expect(confirm.mock.lastCall![0]).toContain('Title sorting');
     expect(card['form'].controls.ignoredLeadingWords.value).toBe('A');
     confirm.mockReturnValue(true);
     expect(fixture.componentInstance.canDeactivate()).toBe(true);
