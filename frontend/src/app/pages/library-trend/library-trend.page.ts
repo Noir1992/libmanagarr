@@ -1,6 +1,4 @@
-import { LibrarySortDirection } from '../../enums/library-sort-direction';
-import { SortControlWidget, SortFieldOption } from '../../widgets/sort-control/sort-control.widget';
-import { restoreTableSort, sortTableEntries } from '../../utils/table-sort-utils';
+import { persistMatSort, restoreMatSort, sortByColumn, SortValue } from '../../utils/table-sort-utils';
 import { CdkVirtualScrollViewport, ScrollingModule } from '@angular/cdk/scrolling';
 import { AppDatePipe } from '../../pipes/app-date.pipe';
 import {
@@ -15,6 +13,7 @@ import {
   viewChild,
   WritableSignal,
 } from '@angular/core';
+import { MatSortModule, Sort } from '@angular/material/sort';
 import { MatTableModule } from '@angular/material/table';
 import { DEFAULT_FILTER_ALL, FilterMultiSelectOption, FilterOption } from '../../interfaces/filter-option';
 import { FilterOptionType } from '../../enums/filter-option-type';
@@ -38,6 +37,7 @@ import { TrendChartWidget } from '../../widgets/trend-chart/trend-chart.widget';
 
 type HistorySortField = 'occurredAt' | 'instanceName' | 'changeType' | 'entityTitle' | 'deltaSizeBytes';
 const SORT_FIELDS: readonly HistorySortField[] = ['occurredAt', 'instanceName', 'changeType', 'entityTitle', 'deltaSizeBytes'];
+const SORT_KEY: string = 'sort:library-trend-history';
 
 const CHART_WIDTH: number = 960;
 const CHART_HEIGHT: number = 360;
@@ -52,12 +52,12 @@ const CHART_PADDING: Readonly<{ top: number; right: number; bottom: number; left
 @Component({
   selector: 'app-library-trend-page',
   imports: [
-    SortControlWidget,
     AppDatePipe,
     LoadingErrorSectionWidget,
     LoadingSectionWidget,
     NoArrInstancesConfiguredSectionWidget,
     NoDataSectionWidget,
+    MatSortModule,
     MatTableModule,
     TrendChartWidget,
     PageFilterWidget,
@@ -193,25 +193,7 @@ export class LibraryTrendPage implements OnInit {
     this.buildChartModel(this.stats()?.points ?? [], 'storage'),
   );
   protected readonly historyEntries: Signal<readonly LibraryChangeHistoryEntry[]> = computed(() =>
-    sortTableEntries(
-      this.stats()?.history ?? [],
-      (entry) => {
-        switch (this.sortField()) {
-          case 'occurredAt':
-            return new Date(entry.occurredAt).getTime();
-          case 'instanceName':
-            return entry.instanceName;
-          case 'changeType':
-            return this.historyChangeLabel(entry);
-          case 'entityTitle':
-            return entry.eventType === 'libraryInventoryReconciled' ? this.inventoryDetailsLabel() : entry.entityTitle;
-          case 'deltaSizeBytes':
-            return entry.isSizeDeltaKnown === false ? null : entry.deltaSizeBytes;
-        }
-      },
-      this.sortDirection(),
-      this.localeId(),
-    ),
+    sortByColumn(this.stats()?.history ?? [], this.sort(), this.localeId(), (entry, column) => this.historySortValue(entry, column)),
   );
   protected readonly historyViewport = viewChild(CdkVirtualScrollViewport);
   protected readonly historyItemSize: number = HISTORY_ITEM_SIZE;
@@ -235,29 +217,29 @@ export class LibraryTrendPage implements OnInit {
     },
   );
 
-  private readonly restoredSort = restoreTableSort('sort:library-trend-history', SORT_FIELDS, 'occurredAt');
-  protected readonly sortField = signal<HistorySortField>(this.restoredSort.field);
-  protected readonly sortDirection = signal(this.restoredSort.direction);
-  protected readonly sortOptions = computed<readonly SortFieldOption<HistorySortField>[]>(() => [
-    { value: 'occurredAt', label: this.timeLabel() },
-    { value: 'instanceName', label: this.instanceLabel() },
-    { value: 'changeType', label: this.changeLabel() },
-    { value: 'entityTitle', label: this.mediaFilesLabel() },
-    { value: 'deltaSizeBytes', label: this.storageLabel() },
-  ]);
+  protected readonly sort = signal<Sort>(restoreMatSort(SORT_KEY, SORT_FIELDS, { active: 'occurredAt', direction: 'desc' }));
 
-  protected onSortFieldChanged(field: HistorySortField): void {
-    this.sortField.set(field);
-    this.persistSort();
+  protected onSortChanged(sort: Sort): void {
+    this.sort.set(sort);
+    persistMatSort(SORT_KEY, sort);
   }
 
-  protected onSortDirectionChanged(direction: LibrarySortDirection): void {
-    this.sortDirection.set(direction);
-    this.persistSort();
-  }
-
-  private persistSort(): void {
-    globalThis.localStorage.setItem('sort:library-trend-history', `${this.sortField()}:${this.sortDirection()}`);
+  // The header sorts by the rendered text, so the reconciled rows keep their placeholder value.
+  private historySortValue(entry: LibraryChangeHistoryEntry, column: string): SortValue {
+    switch (column) {
+      case 'occurredAt':
+        return new Date(entry.occurredAt).getTime();
+      case 'instanceName':
+        return entry.instanceName;
+      case 'changeType':
+        return this.historyChangeLabel(entry);
+      case 'entityTitle':
+        return entry.eventType === 'libraryInventoryReconciled' ? this.inventoryDetailsLabel() : entry.entityTitle;
+      case 'deltaSizeBytes':
+        return entry.isSizeDeltaKnown === false ? null : entry.deltaSizeBytes;
+      default:
+        return null;
+    }
   }
 
   /* Runtime state */

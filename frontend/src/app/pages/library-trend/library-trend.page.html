@@ -65,31 +65,32 @@
           <section class="card trend-history-card">
             <div class="card-header">
               <h2 class="card-title">{{ historyLabel() }}</h2>
-              <app-sort-control
-                [sortField]="sortField()"
-                [sortDirection]="sortDirection()"
-                [fieldOptions]="sortOptions()"
-                (sortFieldChange)="onSortFieldChanged($event)"
-                (sortDirectionChange)="onSortDirectionChanged($event)"
-              />
             </div>
 
             <div class="card-content">
               @if (historyEntries().length > 0) {
                 <cdk-virtual-scroll-viewport class="history-viewport" [itemSize]="historyItemSize">
-                  <table mat-table fixedLayout [dataSource]="historyEntries()">
+                  <table
+                    mat-table
+                    matSort
+                    [matSortActive]="sort().active"
+                    [matSortDirection]="sort().direction"
+                    (matSortChange)="onSortChanged($event)"
+                    fixedLayout
+                    [dataSource]="historyEntries()"
+                  >
                     <ng-container matColumnDef="occurredAt">
-                      <th mat-header-cell *matHeaderCellDef>{{ timeLabel() }}</th>
+                      <th mat-header-cell *matHeaderCellDef mat-sort-header>{{ timeLabel() }}</th>
                       <td mat-cell *matCellDef="let entry">{{ entry.occurredAt | appDate: 'medium' }}</td>
                     </ng-container>
 
                     <ng-container matColumnDef="instanceName">
-                      <th mat-header-cell *matHeaderCellDef>{{ instanceLabel() }}</th>
+                      <th mat-header-cell *matHeaderCellDef mat-sort-header>{{ instanceLabel() }}</th>
                       <td mat-cell *matCellDef="let entry">{{ entry.instanceName }}</td>
                     </ng-container>
 
                     <ng-container matColumnDef="changeType">
-                      <th mat-header-cell *matHeaderCellDef>{{ changeLabel() }}</th>
+                      <th mat-header-cell *matHeaderCellDef mat-sort-header>{{ changeLabel() }}</th>
                       <td mat-cell *matCellDef="let entry">
                         @if (entry.eventType === 'libraryInventoryReconciled') {
                           {{ inventoryReconciliationLabel() }}
@@ -116,7 +117,7 @@
                     </ng-container>
 
                     <ng-container matColumnDef="entityTitle">
-                      <th mat-header-cell *matHeaderCellDef>{{ mediaFilesLabel() }}</th>
+                      <th mat-header-cell *matHeaderCellDef mat-sort-header>{{ mediaFilesLabel() }}</th>
                       <td mat-cell *matCellDef="let entry">
                         {{ entry.eventType === 'libraryInventoryReconciled' ? inventoryDetailsLabel() : entry.entityTitle }}
                         @if (entry.seriesTitle) {
@@ -126,7 +127,7 @@
                     </ng-container>
 
                     <ng-container matColumnDef="deltaSizeBytes">
-                      <th mat-header-cell *matHeaderCellDef>{{ storageLabel() }}</th>
+                      <th mat-header-cell *matHeaderCellDef mat-sort-header>{{ storageLabel() }}</th>
                       <td
                         mat-cell
                         *matCellDef="let entry"

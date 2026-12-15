@@ -196,9 +196,18 @@
           }
           @case ('agenda') {
             <div class="calendar-agenda-scroll">
-              <table mat-table fixedLayout [dataSource]="agendaRows()" class="calendar-agenda-table">
+              <table
+                mat-table
+                matSort
+                [matSortActive]="agendaSort().active"
+                [matSortDirection]="agendaSort().direction"
+                (matSortChange)="onAgendaSortChanged($event)"
+                fixedLayout
+                [dataSource]="agendaRows()"
+                class="calendar-agenda-table"
+              >
                 <ng-container matColumnDef="date">
-                  <th mat-header-cell *matHeaderCellDef>{{ dateColumnLabel() }}</th>
+                  <th mat-header-cell *matHeaderCellDef mat-sort-header>{{ dateColumnLabel() }}</th>
                   <td mat-cell *matCellDef="let row">
                     @if (row.showDate) {
                       <span class="calendar-agenda-date">{{ row.dayLabel }}</span>
@@ -208,12 +217,12 @@
                 </ng-container>
 
                 <ng-container matColumnDef="time">
-                  <th mat-header-cell *matHeaderCellDef>{{ timeColumnLabel() }}</th>
+                  <th mat-header-cell *matHeaderCellDef mat-sort-header>{{ timeColumnLabel() }}</th>
                   <td mat-cell *matCellDef="let row">{{ row.timeText }}</td>
                 </ng-container>
 
                 <ng-container matColumnDef="media">
-                  <th mat-header-cell *matHeaderCellDef>{{ mediaColumnLabel() }}</th>
+                  <th mat-header-cell *matHeaderCellDef mat-sort-header>{{ mediaColumnLabel() }}</th>
                   <td mat-cell *matCellDef="let row">
                     <div class="calendar-agenda-media">
                       <div class="calendar-agenda-title-row">
@@ -242,7 +251,7 @@
                 </ng-container>
 
                 <ng-container matColumnDef="episode">
-                  <th mat-header-cell *matHeaderCellDef>{{ seasonEpisodeColumnLabel() }}</th>
+                  <th mat-header-cell *matHeaderCellDef mat-sort-header>{{ seasonEpisodeColumnLabel() }}</th>
                   <td mat-cell *matCellDef="let row">{{ row.episodeText }}</td>
                 </ng-container>
 

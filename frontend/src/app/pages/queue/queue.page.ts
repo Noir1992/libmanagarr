@@ -9,11 +9,12 @@ import { AppSettingsService } from '../../services/app-settings.service';
 import { FileSizeService } from '../../services/file-size.service';
 import { QueueApiService } from '../../services/queue-api.service';
 import { QueueRefreshService } from '../../services/queue-refresh.service';
+import { persistMatSort, restoreMatSort } from '../../utils/table-sort-utils';
 import { InfoIconWidget } from '../../widgets/info-icon/info-icon.widget';
 import { LoadingErrorSectionWidget } from '../../widgets/sections/loading-error-section/loading-error-section.widget';
 import { LoadingSectionWidget } from '../../widgets/sections/loading-section/loading-section.widget';
 import { NoArrInstancesConfiguredSectionWidget } from '../../widgets/sections/no-arr-instances-configured-section/no-arr-instances-configured-section.widget';
-import { queueComparator, readQueueSort, saveQueueSort } from './queue-sort';
+import { queueComparator } from './queue-sort';
 import {
   episodeCode,
   isDelayed,
@@ -96,8 +97,8 @@ export class QueuePage implements OnInit, OnDestroy {
   protected readonly statusDetailsLabel = computed((): string => this.i18n.t('queue.status.details'));
 
   private readonly sorts = {
-    Radarr: signal(readQueueSort(SORT_KEYS.Radarr, QUEUE_MOVIE_COLUMNS)),
-    Sonarr: signal(readQueueSort(SORT_KEYS.Sonarr, QUEUE_SERIES_COLUMNS)),
+    Radarr: signal(restoreMatSort(SORT_KEYS.Radarr, QUEUE_MOVIE_COLUMNS)),
+    Sonarr: signal(restoreMatSort(SORT_KEYS.Sonarr, QUEUE_SERIES_COLUMNS)),
   };
   protected readonly movieTable = computed(() => this.buildTable('Radarr', this.i18n.t('queue.movies'), QUEUE_MOVIE_COLUMNS));
   protected readonly seriesTable = computed(() => this.buildTable('Sonarr', this.i18n.t('queue.series'), QUEUE_SERIES_COLUMNS));
@@ -124,7 +125,7 @@ export class QueuePage implements OnInit, OnDestroy {
 
   protected sortChanged(application: QueueApplication, sort: Sort): void {
     this.sorts[application].set(sort);
-    saveQueueSort(SORT_KEYS[application], sort);
+    persistMatSort(SORT_KEYS[application], sort);
   }
 
   private buildTable(application: QueueApplication, heading: string, columns: readonly string[]): QueueTable {
