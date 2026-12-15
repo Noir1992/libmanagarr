@@ -116,6 +116,31 @@ describe('LibraryPage instance filters', () => {
     page = TestBed.runInInjectionContext(() => new LibraryPage());
   });
 
+  it('labels both Sonarr air status options and shows the running status on series cards', async () => {
+    sonarr.fetchFilterValues.mockReturnValue(of({ statuses: ['running', 'continuing'] }));
+    sonarr.fetchLibrary.mockReturnValue(
+      of({
+        instances: [
+          {
+            instanceId: 'sonarr-1',
+            instanceName: 'Sonarr',
+            rows: [{ seriesId: 1, seriesTitle: 'Series', seriesTitleSlug: 'series', status: 'running', seasons: [] }],
+          },
+        ],
+      }),
+    );
+
+    await page['loadFilterValues']();
+    page['loadData']();
+
+    const filter = page['filterOptions']().find((option) => option.id === 'status-filter') as MultiSelectFilterOption;
+    expect(filter.options).toContainEqual(expect.objectContaining({ value: 'running', label: 'airStatus.running' }));
+    expect(filter.options).toContainEqual(expect.objectContaining({ value: 'continuing', label: 'airStatus.continuing' }));
+    const card = page['gridItems']().find((item) => item.kind === 'series');
+    expect(card?.detailRows).toContainEqual({ label: 'filter.airStatus', value: 'airStatus.running', tone: 'info' });
+    expect(card?.seriesData?.status).toBe('running');
+  });
+
   function instanceFilter(kind: 'sonarr' | 'radarr'): MultiSelectFilterOption {
     const filter = page['filterOptions']().find((option) => option.id === `${kind}-instance-filter`);
     if (filter?.type !== FilterOptionType.MULTISELECT) {

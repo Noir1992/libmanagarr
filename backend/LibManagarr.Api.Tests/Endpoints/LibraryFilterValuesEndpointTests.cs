@@ -75,6 +75,36 @@ public sealed class LibraryFilterValuesEndpointTests
         Assert.Empty(actual.SubtitleLanguages);
     }
 
+    [Theory]
+    [InlineData(7)]
+    [InlineData(8)]
+    public async Task Sonarr_ShouldRebuildOldOptionsAndRefreshCachedStatusCounts(int version)
+    {
+        AppSettings settings = CreateSettings();
+        settings.SonarrSnapshots[0].Series = [new()
+        {
+            Status = "continuing",
+            Seasons = [new() { SeasonNumber = 1, Episodes = [
+                new() { EpisodeNumber = 1, AirDateUtc = DateTimeOffset.UnixEpoch },
+                new() { EpisodeNumber = 2 }
+            ] }]
+        }];
+        LibraryFilterValues cached = new()
+        {
+            InstanceId = "first", Version = version,
+            Statuses = version == 7 ? ["continuing"] : ["continuing", "running"],
+            Counts = new() { ["status-filter"] = new() { ["continuing"] = 1 } }
+        };
+        settings.LibraryFilterValues.Add(cached);
+
+        LibraryFilterValues actual = await Query(true, settings, ["first"]);
+
+        Assert.Equal(new[] { "continuing", "running" }, actual.Statuses.Order());
+        Assert.Equal(1, actual.Counts["status-filter"]["running"]);
+        Assert.DoesNotContain("continuing", actual.Counts["status-filter"].Keys);
+        Assert.Equal(1, cached.Counts["status-filter"]["continuing"]);
+    }
+
     private static AppSettings CreateSettings()
     {
         MediaFileSnapshot file = new()
@@ -114,7 +144,7 @@ public sealed class LibraryFilterValuesEndpointTests
         {
             var response = await (Task<Results<Ok<SonarrLibraryFilterValuesResponse>, NotFound<ProblemDetails>>>)task;
             SonarrLibraryFilterValuesResponse values = Assert.IsType<Ok<SonarrLibraryFilterValuesResponse>>(response.Result).Value!;
-            return new() { Genres = [.. values.Genres], Tags = [.. values.Tags], Statuses = [.. values.Statuses],
+            return new() { Counts = values.Counts, Genres = [.. values.Genres], Tags = [.. values.Tags], Statuses = [.. values.Statuses],
                 QualityProfiles = [.. values.QualityProfiles], AudioLanguages = [.. values.AudioLanguages], SubtitleLanguages = [.. values.SubtitleLanguages] };
         }
         var radarrResponse = await (Task<Results<Ok<RadarrLibraryFilterValuesResponse>, NotFound<ProblemDetails>>>)task;

@@ -91,7 +91,7 @@ public sealed class LibraryFilterMatcher
 
     public bool MatchesSeries(SonarrSeriesSnapshot series, DateTimeOffset now) =>
         MatchesAdded(series.AddedAt)
-        && MatchesMetadata(series.Status, series.Genres, series.Tags, series.Profile.Name)
+        && MatchesMetadata(SeriesAirStatus.Resolve(series, now), series.Genres, series.Tags, series.Profile.Name)
         && MatchBoolean("monitored-filter", filter.MonitoredFilter, "monitored", "notMonitored", series.Monitored)
         && MatchesFileStatus(LibraryAvailability.GetStatus(series).ToWireValue());
 

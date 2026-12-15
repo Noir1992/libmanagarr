@@ -8,8 +8,9 @@ describe('media status tones', () => {
     expect(airStatusTone('ENDED')).toBe('success');
   });
 
-  it('maps continuing to info', () => {
-    expect(airStatusTone('continuing')).toBe('info');
+  it('distinguishes a running season from a continuing series', () => {
+    expect(airStatusTone('running')).toBe('info');
+    expect(airStatusTone('continuing')).toBe('warning');
   });
 
   it('maps pending air statuses to warning regardless of casing', () => {

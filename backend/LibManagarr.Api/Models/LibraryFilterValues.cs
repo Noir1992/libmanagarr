@@ -5,7 +5,7 @@ namespace LibManagarr.Api.Models;
 /// </summary>
 public sealed class LibraryFilterValues
 {
-    public const int CurrentVersion = 7;
+    public const int CurrentVersion = 8;
 
     public int Version { get; init; }
 

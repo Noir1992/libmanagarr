@@ -108,6 +108,17 @@ describe('Library table appearance', () => {
     element = fixture.nativeElement;
   });
 
+  it('distinguishes running and continuing series in the status column', async () => {
+    const component = fixture.componentInstance;
+    component['sonarrInstanceTables'].update((tables) => [
+      { ...tables[0], series: [series, { ...series, id: 2, title: 'Second series', status: 'running' }] },
+    ]);
+    await fixture.whenStable();
+
+    expect(page.getByText('Running', { exact: true }).element()).toHaveAttribute('data-tone', 'info');
+    expect(page.getByText('Continuing', { exact: true }).element()).toHaveAttribute('data-tone', 'warning');
+  });
+
   function cell(selector: string): HTMLElement {
     const result = element.querySelector<HTMLElement>(selector);
     if (!result) throw new Error(`Missing ${selector}`);
@@ -124,7 +135,7 @@ describe('Library table appearance', () => {
     expect(headers).toContain('Seasons');
     expect(headers).toContain('Episodes');
     expect(headers.at(-1)).toBe('Library status');
-    expect(cell('app-sonarr-table .mat-column-status span').dataset['tone']).toBe('info');
+    expect(cell('app-sonarr-table .mat-column-status span').dataset['tone']).toBe('warning');
     expect(cell('app-sonarr-table .mat-column-libraryStatus span').dataset['tone']).toBe('warning');
     expect(cell('app-radarr-table .mat-column-status span').dataset['tone']).toBe('success');
     expect(cell('app-radarr-table .mat-column-hasFile span').dataset['tone']).toBe('success');

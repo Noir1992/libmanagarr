@@ -230,7 +230,7 @@ describe('SonarrSeriesDialogWidget episode table', () => {
       url: '',
       posterUrl: null,
       detailRows: [],
-      seriesData: { seasons: [], status: 'continuing', libraryStatus: 'partial' },
+      seriesData: { seasons: [], status: 'running', libraryStatus: 'partial' },
     };
     await TestBed.configureTestingModule({
       imports: [SonarrSeriesDialogWidget],
@@ -246,6 +246,7 @@ describe('SonarrSeriesDialogWidget episode table', () => {
       Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('.series-dialog-info-row'))
         .find((row) => row.querySelector('dt')?.textContent?.trim() === label)!
         .querySelector('dd')!;
+    expect(ddFor('Aired status').textContent?.trim()).toBe('Running');
     expect(ddFor('Aired status').classList).toContain('tone-info');
     expect(ddFor('Library status').textContent?.trim()).toBe('Partially available');
     expect(ddFor('Library status').classList).toContain('tone-warning');

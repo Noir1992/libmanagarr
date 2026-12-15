@@ -23,16 +23,17 @@ public static class LibraryFilterCountBuilder
         return counts;
     }
 
-    public static Dictionary<string, Dictionary<string, int>> Build(SonarrInstanceSnapshot snapshot)
+    public static Dictionary<string, Dictionary<string, int>> Build(SonarrInstanceSnapshot snapshot) =>
+        Build(snapshot, DateTimeOffset.UtcNow);
+
+    public static Dictionary<string, Dictionary<string, int>> Build(SonarrInstanceSnapshot snapshot, DateTimeOffset now)
     {
-        DateTimeOffset now = DateTimeOffset.UtcNow;
-        List<SonarrSeriesSnapshot> series = snapshot.Series
-            .Where(item => item.Seasons.Any(season => season.Episodes.Count > 0)).ToList();
+        List<SonarrSeriesSnapshot> series = SeriesWithEpisodes(snapshot).ToList();
         List<SonarrEpisodeSnapshot> episodes = series.SelectMany(item => item.Seasons)
             .SelectMany(season => season.Episodes).ToList();
         Dictionary<string, Dictionary<string, int>> counts = Metadata(
             series.Select(item => item.Genres), series.Select(item => item.Tags),
-            series.Select(item => item.Status), series.Select(item => item.Profile.Name),
+            series.Select(item => SeriesAirStatus.Resolve(item, now)), series.Select(item => item.Profile.Name),
             series.Select(item => item.Monitored));
         AddMedia(counts, episodes.Where(episode => episode.HasFile).Select(episode => LibraryMediaDetailsResponse.From(episode.File, true)!));
         counts["upgrade-target-filter"] = Count(series.SelectMany(item => item.Seasons
@@ -46,6 +47,12 @@ public static class LibraryFilterCountBuilder
         }));
         return counts;
     }
+
+    private static IEnumerable<SonarrSeriesSnapshot> SeriesWithEpisodes(SonarrInstanceSnapshot snapshot) =>
+        snapshot.Series.Where(item => item.Seasons.Any(season => season.Episodes.Count > 0));
+
+    public static Dictionary<string, int> BuildSeriesStatuses(SonarrInstanceSnapshot snapshot, DateTimeOffset now) =>
+        Count(SeriesWithEpisodes(snapshot).Select(item => new[] { SeriesAirStatus.Resolve(item, now) }));
 
     public static Dictionary<string, Dictionary<string, int>> BuildRadarrResults(
         IReadOnlyList<RadarrLibraryInstanceResult> instances, IEnumerable<string> instanceIds)

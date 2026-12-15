@@ -374,13 +374,43 @@ public sealed class LibraryEndpointFilterTests
         Assert.Equal(Enumerable.Range(1, 15).Except([9, 10, 13, 14]), actual);
     }
 
+    [Theory]
+    [InlineData("running", 1)]
+    [InlineData("continuing", 2)]
+    public async Task Sonarr_ShouldFilterAndMapFullSeasonStatusBeforeFilteringEpisodes(string status, int expectedId)
+    {
+        AppSettings settings = CreateSettings();
+        settings.SonarrSnapshots[0].Series = [
+            new() { SeriesId = 1, Status = "continuing", Seasons = [new() { SeasonNumber = 1,
+                Episodes = [CreateEpisode(1, 100), new() { EpisodeNumber = 2, AirDateUtc = DateTimeOffset.MaxValue }] }] },
+            new() { SeriesId = 2, Status = "continuing", Seasons = [new() { SeasonNumber = 1,
+                Episodes = [CreateEpisode(1, 100)] }] }
+        ];
+        LibraryRequestFilter filter = CreateFilter();
+        filter.Statuses = [status];
+        filter.AiredFilter = "aired";
+
+        var batch = Assert.IsType<Ok<SonarrLibraryBatchResponse>>(await InvokeAsync(true, filter, settings)).Value!;
+        var single = Assert.IsType<Ok<SonarrLibraryResponse>>(await InvokeGetAsync(true, filter, settings)).Value!;
+
+        foreach (SonarrLibraryEntryResponse row in new[] { Assert.Single(Assert.Single(batch.Instances).Rows), Assert.Single(single.Rows) })
+        {
+            Assert.Equal(expectedId, row.SeriesId);
+            Assert.Equal(status, row.Status);
+            Assert.Equal(1, row.TotalEpisodes);
+        }
+        Assert.Equal(1, batch.Counts["status-filter"][status]);
+        Assert.Equal(1, batch.Counts["status-filter"]["__all__"]);
+    }
+
     private static async Task<object> InvokeGetAsync(bool sonarr, LibraryRequestFilter filter, AppSettings settings)
     {
         Type endpointType = sonarr ? typeof(SonarrEndpoints) : typeof(RadarrEndpoints);
         MethodInfo handler = endpointType.GetMethod("GetLibraryAsync", BindingFlags.NonPublic | BindingFlags.Static)!;
         object?[] arguments =
         [
-            "first", filter.AiredFilter, filter.MonitoredFilter, null, null, null, null, null, null,
+            "first", filter.AiredFilter, filter.MonitoredFilter, filter.Statuses is null ? null : string.Join(",", filter.Statuses),
+            null, null, null, null, null,
             filter.ScoreMin, filter.ScoreMax, filter.AiredFrom, filter.AiredTo,
             new StubSettingsService(settings), CancellationToken.None
         ];

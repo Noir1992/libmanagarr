@@ -37,6 +37,7 @@ public sealed class LibraryFileStatusTests
         Assert.Equal("released", missing.Status);
         Assert.Equal(2020, missing.AirDateUtc!.Value.Year);
         Assert.False(settings.RadarrSnapshots[0].Movies[2].HasAired);
+        Assert.Equal("continuing", settings.SonarrSnapshots[0].Series[0].Status);
         Assert.Equal(4, settings.SonarrSnapshots[0].Series[0].Seasons.Sum(season => season.Episodes.Count));
         Assert.Equal(3, settings.SonarrSnapshots[0].Series[0].Seasons.SelectMany(season => season.Episodes).Count(episode => !episode.HasFile));
     }
@@ -76,6 +77,7 @@ public sealed class LibraryFileStatusTests
         Assert.Equal(new[] { "Missing" }, episodes.Select(episode => episode.GetProperty("Title").GetString()));
         Assert.All(episodes, episode => Assert.True(episode.GetProperty("Monitored").GetBoolean()));
         JsonElement series = Assert.Single(response.GetProperty("Instances")[0].GetProperty("Rows").EnumerateArray());
+        Assert.Equal("running", series.GetProperty("Status").GetString());
         Assert.Equal("Drama", series.GetProperty("Genres")[0].GetString());
         Assert.Equal(4, series.GetProperty("LibraryEpisodeCount").GetInt32());
         Assert.Equal(1, series.GetProperty("FileCount").GetInt32());
@@ -394,7 +396,7 @@ public sealed class LibraryFileStatusTests
                 "/api/v3/qualityprofile" => """[{"id":1,"name":"HD","cutoffFormatScore":10}]""",
                 "/api/v3/tag" => """[{"id":1,"label":"favorite"}]""",
                 "/api/v3/movie" => """[{"id":1,"title":"Present","qualityProfileId":1,"hasFile":true,"movieFileId":10},{"id":2,"title":"Missing","qualityProfileId":1,"hasFile":false,"status":"released","genres":["Drama"],"tags":[1],"monitored":true,"inCinemas":"2019-01-01T00:00:00Z","digitalRelease":"2020-01-01T00:00:00Z"},{"id":3,"title":"Future","hasFile":false,"digitalRelease":"9999-01-01T00:00:00Z"}]""",
-                "/api/v3/series" => """[{"id":1,"title":"Series","qualityProfileId":1,"genres":["Drama"],"monitored":true}]""",
+                "/api/v3/series" => """[{"id":1,"title":"Series","status":"continuing","qualityProfileId":1,"genres":["Drama"],"monitored":true}]""",
                 "/api/v3/episode" => """[{"id":1,"title":"Present","seasonNumber":1,"episodeNumber":1,"hasFile":true,"episodeFileId":10,"monitored":true,"airDateUtc":"2020-01-01T00:00:00Z"},{"id":2,"title":"Missing","seasonNumber":1,"episodeNumber":2,"hasFile":false,"monitored":true,"airDateUtc":"2020-01-01T00:00:00Z"},{"id":3,"title":"Future","seasonNumber":1,"episodeNumber":3,"hasFile":false,"monitored":false,"airDateUtc":"9999-01-01T00:00:00Z"},{"id":4,"title":"Special","seasonNumber":0,"episodeNumber":1,"hasFile":false,"monitored":true,"airDateUtc":"2020-01-01T00:00:00Z"}]""",
                 "/api/v3/episodefile" => File,
                 "/api/v3/moviefile" when request.RequestUri.Query == "?movieId=1" => File,
