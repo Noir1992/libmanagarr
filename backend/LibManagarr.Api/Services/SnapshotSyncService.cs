@@ -312,27 +312,14 @@ public sealed class SnapshotSyncService(
 
     private static DateTimeOffset GetSonarrBootstrapDate(SonarrInstanceSnapshot snapshot)
     {
-        DateTimeOffset? earliestCreatedAt = snapshot.Series
-            .SelectMany((series) => series.Seasons)
-            .SelectMany((season) => season.Episodes)
-            .Select((episode) => episode.File.CreatedAt)
-            .Where((createdAt) => createdAt.HasValue)
-            .Select((createdAt) => createdAt!.Value)
-            .OrderBy((createdAt) => createdAt)
-            .FirstOrDefault();
-
-        return earliestCreatedAt ?? snapshot.SyncedAt;
+        return snapshot.Series
+            .SelectMany(series => series.Seasons)
+            .SelectMany(season => season.Episodes)
+            .Min(episode => episode.File.CreatedAt) ?? snapshot.SyncedAt;
     }
 
     private static DateTimeOffset GetRadarrBootstrapDate(RadarrInstanceSnapshot snapshot)
     {
-        DateTimeOffset? earliestCreatedAt = snapshot.Movies
-            .Select((movie) => movie.File.CreatedAt)
-            .Where((createdAt) => createdAt.HasValue)
-            .Select((createdAt) => createdAt!.Value)
-            .OrderBy((createdAt) => createdAt)
-            .FirstOrDefault();
-
-        return earliestCreatedAt ?? snapshot.SyncedAt;
+        return snapshot.Movies.Min(movie => movie.File.CreatedAt) ?? snapshot.SyncedAt;
     }
 }

@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { prepareAccount, login, instanceSettings, instanceSection } from '../fixtures/app.js';
+import { prepareAccount, login, instanceSettings, selectConnectionsTab, instanceSection } from '../fixtures/app.js';
 import { configureLibrary, expected, arrRequest, type Instances } from '../fixtures/library.js';
 
 test('E06: invalid edits preserve saved settings and deleting an instance preserves its source', async ({ request, page }) => {
@@ -32,7 +32,7 @@ test('E06: invalid edits preserve saved settings and deleting an instance preser
   await section.getByLabel('Name*', { exact: true }).press('Tab');
   expect((await renamed).ok()).toBe(true);
   await page.reload();
-  await page.getByRole('tab', { name: 'Connections', exact: true }).click();
+  await selectConnectionsTab(page);
   await expect(section.getByLabel('Name*', { exact: true })).toHaveValue('Renamed E2E Sonarr');
   const removed = page.waitForResponse((response) => /\/sonarr\/0$/i.test(response.url()) && response.request().method() === 'DELETE');
   await section.getByRole('button', { name: 'Remove', exact: true }).click();

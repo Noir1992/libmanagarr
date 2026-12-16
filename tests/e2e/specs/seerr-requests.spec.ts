@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { prepareAccount, login, instanceSettings, seerrKey } from '../fixtures/app.js';
+import { prepareAccount, login, instanceSettings, readSeerrKey } from '../fixtures/app.js';
 
 test('decline a pending real Seerr request through the UI', async ({ request, page }) => {
   await prepareAccount(request);
@@ -7,7 +7,7 @@ test('decline a pending real Seerr request through the UI', async ({ request, pa
   await instanceSettings(page);
   const section = page.getByRole('heading', { name: 'Seerr', exact: true }).locator('..').locator('..');
   await section.getByLabel('Base URL*', { exact: true }).fill('http://seerr:5055');
-  await section.getByLabel('API key*', { exact: true }).fill(seerrKey);
+  await section.getByLabel('API key*', { exact: true }).fill(readSeerrKey());
   const saved = page.waitForResponse((response) => response.url().endsWith('/api/settings/seerr') && response.request().method() === 'PUT');
   await section.getByRole('button', { name: 'Test connection', exact: true }).click();
   expect((await saved).ok()).toBeTruthy();
@@ -21,7 +21,7 @@ test('decline a pending real Seerr request through the UI', async ({ request, pa
   // Pending is the default now; switch to All to inspect the declined row and persist the choice.
   await page.getByRole('button', { name: 'All', exact: true }).click();
   await expect(page.getByText('Declined', { exact: true })).toBeVisible();
-  const upstream = await request.get('http://seerr:5055/api/v1/request?take=10', { headers: { 'X-Api-Key': seerrKey } });
+  const upstream = await request.get('http://seerr:5055/api/v1/request?take=10', { headers: { 'X-Api-Key': readSeerrKey() } });
   expect(upstream.ok()).toBeTruthy();
   expect((await upstream.json()).results[0].status).toBe(3);
   await page.reload();

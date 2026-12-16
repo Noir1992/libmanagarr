@@ -3,7 +3,7 @@
 import { createServer } from 'node:http';
 import { once } from 'node:events';
 
-export async function downloadClientHarness(port = 8098) {
+export async function downloadClientHarness(port = 8098, host = '0.0.0.0') {
   const jobs = new Map();
   const requests = [];
   const sockets = new Set();
@@ -64,15 +64,16 @@ export async function downloadClientHarness(port = 8098) {
       });
     if (path === '/api/v2/torrents/files') return json([]);
     if (request.method === 'POST') return response.end('Ok.');
-    response.writeHead(404).end(`Unexpected harness request: ${path}`);
+    response.writeHead(404, { 'Content-Type': 'text/plain' }).end('Unexpected harness request');
   });
   server.on('connection', (socket) => {
     sockets.add(socket);
     socket.on('close', () => sockets.delete(socket));
   });
-  server.listen(port, '0.0.0.0');
+  server.listen(port, host);
   await once(server, 'listening');
   return {
+    port: server.address().port,
     jobs,
     requests,
     close() {

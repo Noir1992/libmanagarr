@@ -1,13 +1,13 @@
 import { expect, test } from '@playwright/test';
 import { createServer, request as upstreamRequest } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { instanceSettings, login, mutation, prepareAccount, seerrKey } from '../fixtures/app.js';
+import { instanceSettings, login, mutation, prepareAccount, readSeerrKey } from '../fixtures/app.js';
 
 const parsePayload = (payload: string | Record<string, unknown>): unknown => (typeof payload === 'string' ? JSON.parse(payload) : payload);
 
 test('E21: central polling, webhook setup, live pending list and fallback after disabling', async ({ request, page }) => {
   test.setTimeout(300_000);
-  const headers = { 'X-Api-Key': seerrKey };
+  const headers = { 'X-Api-Key': readSeerrKey() };
   let countReads = 0;
   let lastCountAt = 0;
   // Observe the real backend-to-Seerr boundary, including the absence of polling in webhook mode.
@@ -45,7 +45,7 @@ test('E21: central polling, webhook setup, live pending list and fallback after 
       expect((await request.delete(`http://seerr:5055/api/v1/request/${row.id}`, { headers })).ok()).toBeTruthy();
     }
     await prepareAccount(request);
-    await mutation(request, 'put', '/api/settings/seerr', { baseUrl: `http://runner:${port}`, apiKey: seerrKey });
+    await mutation(request, 'put', '/api/settings/seerr', { baseUrl: `http://runner:${port}`, apiKey: readSeerrKey() });
     await login(page);
     await page.goto('/requests');
     await expect(page.locator('.logo-info')).toHaveCount(0);
@@ -72,10 +72,14 @@ test('E21: central polling, webhook setup, live pending list and fallback after 
     await expect(page.locator('a[href="/requests"] .navigation-count')).toHaveText('1');
     await expect(page.getByText('Inception', { exact: true })).toBeVisible();
     await instanceSettings(page);
+    const dialog = page.getByRole('dialog');
     await page.getByRole('button', { name: 'Set up webhook', exact: true }).click();
-    await page.getByLabel('Callback base address', { exact: true }).fill('http://app:8080');
-    await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(page.getByRole('dialog')).toBeHidden();
+    await expect(dialog).toBeVisible();
+    const callback = dialog.getByLabel('Callback base address', { exact: true });
+    await expect(callback).toBeEditable();
+    await callback.fill('http://app:8080');
+    await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(dialog).toBeHidden();
     await page.goto('/requests');
     await expect(page.getByText('Inception', { exact: true })).toBeVisible();
     await expect.poll(() => Date.now() - lastCountAt).toBeGreaterThan(500);
@@ -107,8 +111,9 @@ test('E21: central polling, webhook setup, live pending list and fallback after 
 
     await instanceSettings(page);
     await page.getByRole('button', { name: 'Edit webhook', exact: true }).click();
-    await page.getByRole('dialog').getByRole('button', { name: 'Remove', exact: true }).click();
-    await expect(page.getByRole('dialog')).toBeHidden();
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('button', { name: 'Remove', exact: true }).click();
+    await expect(dialog).toBeHidden();
     await expect(page.getByRole('button', { name: 'Set up webhook', exact: true })).toBeVisible();
     const removedWebhook = await request.get('http://seerr:5055/api/v1/settings/notifications/webhook', { headers });
     expect(removedWebhook.ok()).toBeTruthy();

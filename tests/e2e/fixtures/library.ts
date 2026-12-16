@@ -1,6 +1,6 @@
 import { expect, type Page, type APIRequestContext } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { apiKey, mutation, seerrKey } from './app.js';
+import { apiKey, mutation, readSeerrKey } from './app.js';
 
 export interface ExpectedLibrary {
   titles: string[];
@@ -39,7 +39,7 @@ export async function configureLibrary(request: APIRequestContext, sync = true) 
   return instances;
 }
 export async function configureSeerr(request: APIRequestContext) {
-  await mutation(request, 'put', '/api/settings/seerr', { baseUrl: 'http://seerr:5055', apiKey: seerrKey });
+  await mutation(request, 'put', '/api/settings/seerr', { baseUrl: 'http://seerr:5055', apiKey: readSeerrKey() });
 }
 export async function assertTitles(page: Page, titles: string[]) {
   const links = page.getByRole('article').getByRole('link').filter({ hasText: /\S/ });

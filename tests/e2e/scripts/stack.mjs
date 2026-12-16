@@ -43,6 +43,9 @@ export class StackSession {
     await phase('state-reset', () => this.helper('node', 'bootstrap/reset.mjs', 'app', ...this.dirty));
     this.dirty.clear();
     const needed = requiredServices(scenario);
+    if (needed.includes('seerr') && !this.started.has('seerr')) {
+      await this.helper('node', 'bootstrap/rotate-seerr-key.mjs');
+    }
     await phase('stack-start', () => this.compose('up', '-d', ...needed, 'app'));
     for (const service of needed) this.started.add(service);
     this.appRunning = true;

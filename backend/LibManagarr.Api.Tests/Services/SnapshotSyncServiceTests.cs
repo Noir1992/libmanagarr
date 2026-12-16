@@ -11,6 +11,37 @@ public sealed class SnapshotSyncServiceTests
 {
     private readonly InMemoryHistoryStore historyStore = new();
 
+    [Theory]
+    [InlineData(ArrApplicationKind.Sonarr)]
+    [InlineData(ArrApplicationKind.Radarr)]
+    public async Task InitialSyncWithoutFilesStartsHistoryAtSnapshotTime(ArrApplicationKind kind)
+    {
+        ArrInstanceSettings instance = new() { Id = "empty", Name = "Empty", BaseUrl = "http://arr.test", ApiKey = "secret" };
+        InMemorySettingsService settings = new(new AppSettings
+        {
+            SonarrInstances = [instance],
+            RadarrInstances = [instance]
+        });
+        StubHttpMessageHandler handler = new(new Dictionary<string, object?>
+        {
+            ["/api/v3/qualityprofile"] = Array.Empty<object>(),
+            ["/api/v3/tag"] = Array.Empty<object>(),
+            ["/api/v3/series"] = Array.Empty<object>(),
+            ["/api/v3/movie"] = Array.Empty<object>(),
+            ["/api/v3/history/since"] = Array.Empty<object>()
+        });
+        using HttpClient client = new(handler);
+        SnapshotSyncService service = new(settings, historyStore, new SonarrClient(client), new RadarrClient(client),
+            new SymlinkMatchingRequests(), NullLogger<SnapshotSyncService>.Instance);
+
+        SyncInstanceResult result = await service.SyncAsync(
+            new SyncInstanceRequest { Kind = kind, InstanceId = instance.Id }, CancellationToken.None);
+
+        Uri historyRequest = Assert.Single(handler.Requests, uri => uri.AbsolutePath == "/api/v3/history/since");
+        Assert.NotNull(result.SyncedAt);
+        Assert.Contains($"date={Uri.EscapeDataString(result.SyncedAt.Value.ToString("O"))}", historyRequest.Query);
+    }
+
     [Fact]
     public async Task SyncAsync_ShouldPersistSonarrSnapshot_ForExistingInstance()
     {

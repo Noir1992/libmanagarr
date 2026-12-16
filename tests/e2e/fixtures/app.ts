@@ -12,7 +12,9 @@ export const apiKey = '0123456789abcdef0123456789abcdef';
 export const baseline: { seriesTitle: string; movieTitle: string; specialEpisode: number; seriesId: number; movieId: number } = JSON.parse(
   readFileSync(new URL('../seeds/baseline.json', import.meta.url), 'utf8'),
 );
-export const seerrKey: string = JSON.parse(readFileSync(new URL('../seeds/seerr-key.json', import.meta.url), 'utf8')).apiKey;
+export function readSeerrKey(): string {
+  return JSON.parse(readFileSync('/state/seerr/settings.json', 'utf8')).main.apiKey;
+}
 
 export async function mutation(request: APIRequestContext, method: 'post' | 'put', path: string, data: unknown) {
   expect((await request.get('/api/auth/csrf')).ok()).toBeTruthy();
@@ -38,7 +40,14 @@ export async function login(page: Page) {
 
 export async function instanceSettings(page: Page) {
   await page.goto('/settings');
+  await selectConnectionsTab(page);
+}
+
+export async function selectConnectionsTab(page: Page) {
   await page.getByRole('tab', { name: 'Connections', exact: true }).click();
+  // Material enables the controls while their tab content is still sliding into place.
+  const panel = page.getByRole('tabpanel', { name: 'Connections', exact: true });
+  await expect(panel.locator('.mat-mdc-tab-body-content')).toHaveCSS('transform', 'none');
 }
 
 export function instanceSection(page: Page, kind: 'Sonarr' | 'Radarr') {

@@ -38,10 +38,10 @@ const movie = {
 https
   .createServer({ key: readFileSync('/certs/metadata.key'), cert: readFileSync('/certs/metadata.crt') }, (req, res) => {
     const path = new URL(req.url, 'https://api.themoviedb.org').pathname;
-    console.log(`${req.method} ${path}`); // Never log TMDB query credentials.
     res.setHeader('Content-Type', 'application/json');
     if (req.method === 'GET' && path === '/3/movie/27205') return res.end(JSON.stringify(movie));
+    console.warn('No matching E2E metadata fixture');
     res.statusCode = 404;
-    res.end(JSON.stringify({ status_message: `No E2E fixture for ${path}` }));
+    res.end(JSON.stringify({ status_message: 'No matching E2E metadata fixture' }));
   })
   .listen(443, '0.0.0.0');

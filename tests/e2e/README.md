@@ -268,8 +268,8 @@ After a successful bootstrap the services are stopped and their files are saved
 together with the shared media volume. `seeds/manifest.json` binds the archive to
 the full image and seed versioning with SHA-256. Both are validated before the
 test stack is built. The manifest additionally contains the test account contract
-from `fixtures/accounts.json` and SHA-256 checksums for `baseline.json`,
-`seerr-key.json` and `expected-library.json`. The last document holds versioned
+from `fixtures/accounts.json` and SHA-256 checksums for `baseline.json`
+and `expected-library.json`. The last document holds versioned
 expectations for titles, external ids, monitoring, file status, filter counts,
 imported technical properties and calendar dates. Bootstrap and the browser tests
 read the same synthetic credentials. Different accounts or changed seed companion
@@ -277,7 +277,9 @@ files fail the run before the services start. The app account is created only in
 the respective test; the local Seerr accounts come from the baseline. Never
 copy a running database or use productive backups as a seed. Image changes require
 a new baseline and two independent offline verification runs. Version the archive,
-the manifest, the media description and the test key together. If the archives keep
+the manifest and the media description together. Before starting a restored Seerr
+instance, the runner replaces the archived test key with a random one. Verification
+and browser tests read it directly from the shared Seerr configuration. If the archives keep
 growing, add a versioned artifact store and keep the same checksum contract.
 
 References: [Sonarr OpenAPI](https://github.com/Sonarr/Sonarr/blob/develop/src/Sonarr.Api.V3/openapi.json),

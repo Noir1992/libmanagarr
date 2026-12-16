@@ -5,7 +5,6 @@ import { arr, json, until, accounts } from './http.mjs';
 
 const baseline = JSON.parse(await readFile('seeds/baseline.json'));
 const expected = JSON.parse(await readFile('seeds/expected-library.json'));
-const { apiKey } = JSON.parse(await readFile('seeds/seerr-key.json'));
 const serviceOption = process.argv.slice(2).find((argument) => argument.startsWith('--services='));
 const services =
   serviceOption === undefined ? ['sonarr', 'radarr', 'seerr'] : serviceOption.slice('--services='.length).split(',').filter(Boolean);
@@ -87,6 +86,9 @@ async function verifyRadarr() {
 }
 
 async function verifySeerr() {
+  const {
+    main: { apiKey },
+  } = JSON.parse(await readFile('/state/seerr/settings.json'));
   status.seerr = await until('Seerr authenticated readiness', () =>
     json('http://seerr:5055', '/api/v1/auth/me', { headers: { 'X-Api-Key': apiKey } }),
   );
@@ -120,7 +122,10 @@ try {
   ]);
   // The network stays the same throughout this session, so prove isolation once per invocation.
   if (checkOffline) {
-    await assert.rejects(fetch('http://1.1.1.1', { signal: AbortSignal.timeout(2000) }), 'Core stack must have no external network access');
+    await assert.rejects(
+      fetch('https://1.1.1.1', { signal: AbortSignal.timeout(2000) }),
+      'Core stack must have no external network access',
+    );
     status.offline = true;
   }
 } finally {

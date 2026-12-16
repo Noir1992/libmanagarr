@@ -1,16 +1,14 @@
 // Preserve actual synthetic ARR payloads, never request headers, cookies or application settings.
 import assert from 'node:assert/strict';
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
-import { resolve, relative, join, basename } from 'node:path';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { format, resolveConfig } from 'prettier';
+import { readProbeReport } from './run-artifacts.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 assert.equal(process.argv.length, 3, 'Pass the completed isolated probe report.json path');
-const reportPath = resolve(process.argv[2]);
-const reportRelative = relative(join(root, 'artifacts'), reportPath);
-assert.ok(!reportRelative.startsWith('..') && !reportRelative.includes(':') && basename(reportPath) === 'report.json');
-const report = JSON.parse(await readFile(reportPath));
+const { report, sourceReport } = await readProbeReport(process.argv[2]);
 assert.ok(report.checks.some((value) => value.name === 'notification and event contract' && value.detail.status === 'passed'));
 assert.ok(report.checks.some((value) => value.name === 'library SSE invalidation' && value.detail.observed));
 assert.ok(report.checks.some((value) => value.name === 'tracked download-client contract' && value.detail.status === 'passed'));
@@ -51,7 +49,7 @@ await writeFile(
   JSON.stringify(
     {
       recordedAt: report.finishedAt,
-      sourceReport: reportRelative.replaceAll('\\', '/'),
+      sourceReport,
       applications: Object.fromEntries(
         ['sonarr', 'radarr'].map((service) => [service, { ...report.services[service], image: versions.images[service] }]),
       ),

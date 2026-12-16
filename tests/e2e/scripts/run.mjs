@@ -172,7 +172,6 @@ try {
         await helper('tar', '-czf', `${containerArtifacts}/baseline.tar.gz`, '-C', '/', 'state', 'media', 'certs');
         await copyFile(join(currentArtifacts, 'baseline.tar.gz'), join(root, 'seeds/baseline.tar.gz'));
         await copyFile(join(currentArtifacts, 'baseline.json'), join(root, 'seeds/baseline.json'));
-        await copyFile(join(currentArtifacts, 'seerr-key.json'), join(root, 'seeds/seerr-key.json'));
         await copyFile(join(currentArtifacts, 'expected-library.json'), join(root, 'seeds/expected-library.json'));
         const archive = await readFile(join(root, 'seeds/baseline.tar.gz'));
         await writeFile(

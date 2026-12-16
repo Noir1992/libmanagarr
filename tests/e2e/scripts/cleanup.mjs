@@ -1,11 +1,9 @@
-import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { join } from 'node:path';
 import { execute } from './process.mjs';
+import { readInvocation } from './run-artifacts.mjs';
 
 if (!process.argv[2]) throw new Error('Usage: node scripts/cleanup.mjs <artifact-directory>');
-const invocation = JSON.parse(await readFile(join(process.argv[2], 'invocation.json')));
-if (!/^lme2e-[a-f0-9]{8}-[a-f0-9]{3}$/.test(invocation.project)) throw new Error('Not an E2E project name');
+const invocation = await readInvocation(process.argv[2]);
 const env = { ...process.env };
 for (const [key, value] of Object.entries(invocation.env)) {
   if (!key.startsWith('E2E_') || typeof value !== 'string') throw new Error('Invalid invocation environment');
