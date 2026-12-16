@@ -1,3 +1,4 @@
+import { accentColorFr } from './_i18n-accent-color';
 import { TranslationKey } from './_i18n-key';
 import { requestLiveFr } from './_i18n-request-live';
 import { webhooksFr } from './_i18n-webhooks';
@@ -9,6 +10,7 @@ export const i18nFr: Record<TranslationKey, string> = {
   ...webhooksFr,
   ...downloadsFr,
   ...queueFr,
+  ...accentColorFr,
   'settings.backup.errorSizeLimit': 'La sauvegarde dépasse la taille autorisée. Limite : {size}.',
   'settings.backup.errorRequiredSpace': 'Espace disque insuffisant. Espace requis : {size}.',
   'settings.sizeUnits': 'Unités de taille des fichiers',

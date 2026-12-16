@@ -10,6 +10,8 @@ public sealed class GeneralSettingsUpdateRequest
 
     public SizeUnitSystem? SizeUnitSystem { get; set; }
 
+    public string? AccentColor { get; set; }
+
     public ThemeMode Theme { get; set; }
 
     public AuthProtectionSettings? AuthProtection { get; set; }
