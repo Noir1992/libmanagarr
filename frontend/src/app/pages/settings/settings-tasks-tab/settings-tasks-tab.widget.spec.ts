@@ -115,7 +115,7 @@ describe('SettingsTasksTabWidget', () => {
     expect(activeDialog.open).toHaveBeenCalledWith(expect.any(Function), expect.objectContaining({ data: third }));
   });
 
-  it('replaces play with progress and disables editing only for the running task', async () => {
+  it('keeps play hidden through progress and success, but only disables editing while running', async () => {
     const rows = (fixture.nativeElement as HTMLElement).querySelectorAll('tr.mat-mdc-row');
     const actions = rows[1].querySelector('.task-actions')!;
     const edit = actions.querySelector<HTMLButtonElement>('.task-edit')!;
@@ -135,8 +135,14 @@ describe('SettingsTasksTabWidget', () => {
     states.set({ arrDataSync: { success: true } });
     await fixture.whenStable();
     expect(actions.querySelector('[role="progressbar"]')).toBeNull();
-    expect(actions.textContent).toContain('play_arrow');
+    expect(actions.querySelector('.success')).not.toBeNull();
+    expect(actions.textContent).not.toContain('play_arrow');
     expect(edit.disabled).toBe(false);
+
+    states.set({ arrDataSync: { success: false } });
+    fixture.detectChanges();
+    expect(actions.querySelector('.success')).toBeNull();
+    expect(actions.textContent).toContain('play_arrow');
   });
 
   it('restores task actions alongside an error after a failed run', async () => {

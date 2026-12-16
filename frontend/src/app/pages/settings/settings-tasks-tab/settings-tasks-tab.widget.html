@@ -84,9 +84,9 @@
               edit
             </button>
           }
-          @if (busy) {
-            <span class="task-progress" role="progressbar" [attr.aria-label]="row.name">
-              <app-feedback-icon state="loading" variant="inline" />
+          @if (busy || feedback === 'success') {
+            <span class="task-progress" [attr.role]="busy ? 'progressbar' : 'status'" [attr.aria-label]="row.name">
+              <app-feedback-icon [state]="feedback" variant="inline" />
             </span>
           } @else if (row.canRunManually) {
             <button
@@ -99,7 +99,7 @@
               play_arrow
             </button>
           }
-          @if (!busy && hasActions) {
+          @if (feedback === 'error') {
             <app-feedback-icon [state]="feedback" variant="inline" [tooltipText]="taskService.states()[row.taskKey]?.error ?? null" />
           }
           @if (taskService.states()[row.taskKey]?.error; as error) {
