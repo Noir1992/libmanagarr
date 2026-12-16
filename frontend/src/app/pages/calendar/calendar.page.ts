@@ -178,6 +178,7 @@ export class CalendarPage implements OnInit, OnDestroy {
   private nowTimer: ReturnType<typeof setInterval> | null = null;
   private documentVisible: boolean = true;
 
+  protected readonly trackAgendaRow = (_index: number, row: CalendarAgendaRow): string => row.entry.id;
   protected readonly agendaColumns: readonly string[] = AGENDA_COLUMNS;
   protected readonly agendaSort: WritableSignal<Sort> = signal<Sort>(restoreMatSort(AGENDA_SORT_KEY, AGENDA_COLUMNS));
 
@@ -344,7 +345,7 @@ export class CalendarPage implements OnInit, OnDestroy {
       return;
     }
 
-    this.load(false);
+    this.load();
     this.startTimers();
   }
 
@@ -372,7 +373,14 @@ export class CalendarPage implements OnInit, OnDestroy {
       // Storage can be unavailable (private mode); the view still switches for this session.
     }
 
-    this.load(false);
+    this.load();
+  }
+
+  protected moveAgendaFocus(event: Event, direction: -1 | 1): void {
+    event.preventDefault();
+    const row = event.currentTarget as HTMLTableRowElement;
+    const target = direction === 1 ? row.nextElementSibling : row.previousElementSibling;
+    if (target instanceof HTMLTableRowElement) target.focus();
   }
 
   protected onAgendaSortChanged(sort: Sort): void {
@@ -382,21 +390,21 @@ export class CalendarPage implements OnInit, OnDestroy {
 
   protected previous(): void {
     this.anchorDate.set(this.shiftAnchor(-1));
-    this.load(false);
+    this.load();
   }
 
   protected next(): void {
     this.anchorDate.set(this.shiftAnchor(1));
-    this.load(false);
+    this.load();
   }
 
   protected today(): void {
     this.anchorDate.set(new Date());
-    this.load(false);
+    this.load();
   }
 
   protected refresh(): void {
-    this.load(true);
+    this.load('refresh');
   }
 
   protected isReleaseTypeShown(type: CalendarReleaseType): boolean {
@@ -503,13 +511,14 @@ export class CalendarPage implements OnInit, OnDestroy {
     return new Date(anchor.getFullYear(), anchor.getMonth() + direction, 1);
   }
 
-  private load(refresh: boolean): void {
+  private load(mode: 'load' | 'refresh' | 'poll' = 'load'): void {
     const sequence = ++this.requestSequence;
     const range = this.currentRange();
-    this.loading.set(true);
+    // Keep focused agenda rows mounted during background updates.
+    if (mode !== 'poll' || this.viewMode() !== 'agenda') this.loading.set(true);
     this.loadError.set(null);
 
-    this.calendarApi.fetchCalendar(dayKeyFromDate(range.start), dayKeyFromDate(range.end), this.timeZoneId, refresh).subscribe({
+    this.calendarApi.fetchCalendar(dayKeyFromDate(range.start), dayKeyFromDate(range.end), this.timeZoneId, mode === 'refresh').subscribe({
       next: (response) => {
         if (sequence !== this.requestSequence) {
           return;
@@ -536,7 +545,7 @@ export class CalendarPage implements OnInit, OnDestroy {
     document.addEventListener('visibilitychange', this.onVisibilityChange);
     this.pollTimer = setInterval((): void => {
       if (this.documentVisible) {
-        this.load(false);
+        this.load('poll');
       }
     }, POLL_INTERVAL_MS);
     this.nowTimer = setInterval((): void => this.now.set(new Date()), NOW_TICK_MS);
@@ -546,7 +555,7 @@ export class CalendarPage implements OnInit, OnDestroy {
     const wasHidden = !this.documentVisible;
     this.documentVisible = document.visibilityState === 'visible';
     if (this.documentVisible && wasHidden && !this.notConfigured()) {
-      this.load(false);
+      this.load('poll');
     }
   };
 
