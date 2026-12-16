@@ -76,8 +76,7 @@
     font-size: 1.05rem;
   }
 
-  &:hover,
-  &:focus-visible {
+  &:hover:not(:focus-visible) {
     opacity: 0.75;
   }
 }
