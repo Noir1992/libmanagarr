@@ -112,13 +112,13 @@
 .navigation-count {
   margin-left: auto;
   min-width: 19px;
-  padding: 0 5px;
+  padding: 2px 5px 0;
   box-sizing: border-box;
   border-radius: 999px;
   background: #fde68a;
   color: #713f12;
   font-size: 0.75rem;
-  line-height: 19px;
+  line-height: 17px;
   text-align: center;
 }
 
@@ -183,9 +183,22 @@
     height: 72px;
   }
 
-  .navigation-label,
-  .navigation-count {
+  .navigation-item {
+    position: relative;
+  }
+
+  .navigation-label {
     display: none;
+  }
+
+  .navigation-count {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    min-width: 14px;
+    padding-inline: 3px;
+    font-size: 0.625rem;
+    line-height: 12px;
   }
 }
 

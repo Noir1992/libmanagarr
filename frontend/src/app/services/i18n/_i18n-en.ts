@@ -773,6 +773,8 @@ export const i18nEn: Record<TranslationKey, string> = {
     'Reload the suggestions to inspect the existing file. No file or link is automatically adopted or overwritten.',
   'symlinks.suggestions.alternatives': 'Other sources that fit:',
   'symlinks.suggestions.confirm': 'Create link',
+  'symlinks.suggestions.count': '{count} pending symlink suggestions',
+  'symlinks.suggestions.countOne': '{count} pending symlink suggestion',
   'symlinks.suggestions.empty': 'No open suggestions. Matching again reads the current state of the applications.',
   'symlinks.suggestions.reject': 'Decline',
   'symlinks.suggestions.stale': 'What this suggestion rests on has changed; matching again produces the current reason.',

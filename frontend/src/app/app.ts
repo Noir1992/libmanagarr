@@ -52,12 +52,25 @@ export class App implements OnInit, OnDestroy {
   private readonly symlinkLive = inject(SymlinkLiveService);
   private readonly requestLive = inject(RequestLiveService);
   private readonly queueLive = inject(QueueLiveService);
-  private readonly requestCountLabel = computed(() =>
-    this.i18n.t(this.requestLive.stale() ? 'requests.count.stale' : 'requests.count', { count: String(this.requestLive.pending() ?? 0) }),
-  );
-  private readonly queueCountLabel = computed(() =>
-    this.i18n.t(this.queueLive.stale() ? 'queue.count.stale' : 'queue.count', { count: String(this.queueLive.count()) }),
-  );
+  private readonly requestCountLabel = computed(() => {
+    const count = this.requestLive.pending() ?? 0;
+    const stale = this.requestLive.stale();
+    return this.i18n.tCount(
+      count,
+      stale ? 'requests.countOne.stale' : 'requests.countOne',
+      stale ? 'requests.count.stale' : 'requests.count',
+      {
+        count: String(count),
+      },
+    );
+  });
+  private readonly queueCountLabel = computed(() => {
+    const count = this.queueLive.count();
+    const stale = this.queueLive.stale();
+    return this.i18n.tCount(count, stale ? 'queue.countOne.stale' : 'queue.countOne', stale ? 'queue.count.stale' : 'queue.count', {
+      count: String(count),
+    });
+  });
   protected readonly menuLabel = computed(() => {
     const hint = this.navigationTooltip()?.replaceAll('\n', ', ');
     return this.navigationToggleLabel() + (hint ? ', ' + hint : '');
@@ -65,13 +78,14 @@ export class App implements OnInit, OnDestroy {
   protected readonly navigationTooltip = computed(() => {
     const hints: string[] = [];
     if (this.updateAvailable()) hints.push(this.updateAvailableHint());
-    if ((this.requestLive.pending() ?? 0) > 0) hints.push(this.requestCountLabel());
-    if (this.queueLive.count() > 0) hints.push(this.queueCountLabel());
+    for (const item of this.navigationCounts()) {
+      if (item.countLabel) hints.push(item.countLabel);
+    }
     return hints.length ? hints.join('\n') : null;
   });
-  // The logo shares one indicator for both counts, with the details in its tooltip.
-  protected readonly navigationBadge = computed(() => (this.requestLive.pending() ?? 0) > 0 || this.queueLive.count() > 0);
-  protected readonly navigationBadgeStale = computed(() => this.requestLive.stale() || this.queueLive.stale());
+  private readonly navigationCounts = computed(() => this.navigationItems().filter((item) => item.badge));
+  protected readonly navigationBadge = computed(() => this.navigationCounts().length > 0);
+  protected readonly navigationBadgeStale = computed(() => this.navigationCounts().some((item) => item.stale));
   protected readonly navigationItems = computed(() => [
     { path: '/library', icon: 'movie', label: this.i18n.t('navigation.library') },
     { path: '/codec-statistics', icon: 'av1', label: this.i18n.t('navigation.codecStats') },
@@ -97,7 +111,10 @@ export class App implements OnInit, OnDestroy {
       path: '/symlinks',
       icon: 'link',
       label: this.i18n.t('navigation.symlinks'),
-      badge: this.symlinks.pendingCount() > 0 ? String(this.symlinks.pendingCount()) : null,
+      badge: this.symlinks.pendingCount() >= 1000 ? '999+' : this.symlinks.pendingCount() || null,
+      countLabel: this.i18n.tCount(this.symlinks.pendingCount(), 'symlinks.suggestions.countOne', 'symlinks.suggestions.count', {
+        count: String(this.symlinks.pendingCount()),
+      }),
     },
     { path: '/logs', icon: 'text_snippet', label: this.i18n.t('navigation.logs') },
   ]);

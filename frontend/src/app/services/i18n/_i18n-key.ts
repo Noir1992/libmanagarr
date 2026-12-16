@@ -744,6 +744,8 @@ export type TranslationKey =
   | 'symlinks.suggestions.existingFileInfo'
   | 'symlinks.suggestions.alternatives'
   | 'symlinks.suggestions.confirm'
+  | 'symlinks.suggestions.count'
+  | 'symlinks.suggestions.countOne'
   | 'symlinks.suggestions.empty'
   | 'symlinks.suggestions.reject'
   | 'symlinks.suggestions.stale'

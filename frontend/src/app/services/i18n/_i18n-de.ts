@@ -778,6 +778,8 @@ export const i18nDe: Record<TranslationKey, string> = {
     'Lade die Vorschläge neu, um die vorhandene Datei zu prüfen. Dateien und Links werden weder automatisch übernommen noch überschrieben.',
   'symlinks.suggestions.alternatives': 'Weitere passende Quellen:',
   'symlinks.suggestions.confirm': 'Link anlegen',
+  'symlinks.suggestions.count': '{count} offene Symlink-Vorschläge',
+  'symlinks.suggestions.countOne': '{count} offener Symlink-Vorschlag',
   'symlinks.suggestions.empty': 'Keine offenen Vorschläge. Ein Neuabgleich liest die aktuellen Stände der Anwendungen.',
   'symlinks.suggestions.reject': 'Ablehnen',
   'symlinks.suggestions.stale': 'Der Anlass dieses Vorschlags hat sich geändert; ein Neuabgleich erzeugt die aktuelle Begründung.',
