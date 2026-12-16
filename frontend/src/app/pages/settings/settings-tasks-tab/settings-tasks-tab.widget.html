@@ -73,7 +73,7 @@
             <button
               type="button"
               mat-icon-button
-              class="material-symbols-outlined"
+              class="material-symbols-outlined task-edit"
               [disabled]="taskService.states()[row.taskKey]?.saving"
               [attr.aria-label]="taskEditLabel()"
               (click)="openTaskEditorAsync(row)"
