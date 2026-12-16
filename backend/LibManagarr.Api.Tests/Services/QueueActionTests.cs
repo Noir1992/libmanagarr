@@ -1,0 +1,276 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using LibManagarr.Api.Clients;
+using LibManagarr.Api.Models;
+using LibManagarr.Api.Services;
+using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace LibManagarr.Api.Tests.Services;
+
+[Collection("auth-host")]
+public sealed class QueueActionTests
+{
+    private const ArrApplicationKind Sonarr = ArrApplicationKind.Sonarr;
+    private const ArrApplicationKind Radarr = ArrApplicationKind.Radarr;
+
+    [Fact]
+    public async Task SingleAndBulkShowAllEpisodesAndRemoveOnlyOnce()
+    {
+        using var test = new Scenario();
+        await test.Setup(Sonarr);
+        var one = await test.Preview("cancel", 1);
+        Assert.Equal([1], one.Selected);
+        Assert.Equal([1, 2, 3], one.Rows.Select(r => r.EpisodeNumber));
+        Assert.Empty(test.Arr.Writes);
+        var all = await test.Preview("cancel", 1, 2, 3);
+        var outcome = await test.Actions.ConfirmAsync(all.Token!.Value, new(), default);
+        Assert.Equal([1, 2, 3], outcome.Succeeded);
+        Assert.Equal("/api/v3/queue/1?removeFromClient=true&blocklist=false&skipRedownload=true", Assert.Single(test.Arr.Writes));
+        Assert.Single(test.Signals.Take());
+        await Assert.ThrowsAsync<QueueActionException>(() => test.Actions.ConfirmAsync(all.Token.Value, new(), default));
+        await Assert.ThrowsAsync<QueueActionException>(() => test.Actions.ConfirmAsync(one.Token!.Value, new(), default));
+        Assert.Single(test.Arr.Writes);
+    }
+
+    [Fact]
+    public async Task PendingReleasesStaySeparateAndAmbiguousRowsAreBlocked()
+    {
+        using var test = new Scenario();
+        test.Arr.Pending = true;
+        await test.Setup(Radarr);
+        var preview = await test.Actions.PreviewAsync(new(Radarr, test.Id, [1, 2, 3], "cancel"), default);
+        Assert.Equal(3, preview.Groups.Length);
+        Assert.Equal("ambiguous", preview.Groups.Single(g => g.Selected.Contains(3)).Error);
+        foreach (var group in preview.Groups.Where(g => g.Pending))
+            await test.Actions.ConfirmAsync(group.Token!.Value, new(true, false), default);
+        Assert.Equal(2, test.Arr.Writes.Count);
+        Assert.Contains("/api/v3/queue/1?removeFromClient=false&blocklist=true&skipRedownload=true", test.Arr.Writes);
+        Assert.Contains("/api/v3/queue/2?removeFromClient=false&blocklist=true&skipRedownload=true", test.Arr.Writes);
+        Assert.Equal("missingId", (await test.Preview("import", 1)).Error);
+    }
+
+    [Fact]
+    public async Task NewEpisodeOrReassignmentInvalidatesConfirmation()
+    {
+        using var test = new Scenario();
+        await test.Setup(Sonarr);
+        var preview = await test.Preview("cancel", 1);
+        test.Arr.Count++;
+        var error = await Assert.ThrowsAsync<QueueActionException>(() => test.Actions.ConfirmAsync(preview.Token!.Value, new(), default));
+        Assert.Equal("changed", error.Message);
+        test.Arr.Count--;
+        var import = await test.Preview("import", 1);
+        test.Arr.Reassigned = true;
+        await Assert.ThrowsAsync<QueueActionException>(() => test.Actions.RecheckAsync(import.Token!.Value, [import.Files[0].Edit], default));
+        Assert.Empty(test.Arr.Writes);
+    }
+
+    [Fact]
+    public async Task ClosingPreviewOrSubmittingForeignFileNeverWrites()
+    {
+        using var test = new Scenario();
+        await test.Setup(Sonarr);
+        var preview = await test.Preview("import", 1, 2, 3);
+        Assert.Equal(1, test.Arr.Proposals);
+        var file = Assert.Single(preview.Files);
+        Assert.Equal("part.mkv", file.Name);
+        Assert.DoesNotContain("/private", JsonSerializer.Serialize(preview));
+        Assert.DoesNotContain("secret-key", JsonSerializer.Serialize(preview));
+        Assert.Empty(test.Arr.Writes);
+        await Assert.ThrowsAsync<QueueActionException>(() => test.Actions.RecheckAsync(preview.Token!.Value,
+            [file.Edit with { FileId = Guid.NewGuid() }], default));
+        await Assert.ThrowsAsync<QueueActionException>(() => test.Actions.ConfirmAsync(preview.Token!.Value, new(ImportMode: "copy"), default));
+        Assert.Empty(test.Arr.Writes);
+    }
+
+    [Fact]
+    public async Task MissingAndChangedFileProposalsDoNotStartAnImport()
+    {
+        using var test = new Scenario();
+        await test.Setup(Radarr);
+        test.Arr.FilePath = null;
+        Assert.Equal("emptyFiles", (await test.Preview("import", 1)).Error);
+        test.Arr.FilePath = "/folder/original.mkv";
+        var preview = await test.Preview("import", 1);
+        var edit = preview.Files[0].Edit with { MediaId = 8, QualityId = 4, LanguageIds = [2] };
+        var check = await test.Actions.RecheckAsync(preview.Token!.Value, [edit], default);
+        test.Arr.FilePath = "/folder/changed.mkv";
+        var error = await Assert.ThrowsAsync<QueueActionException>(() =>
+            test.Actions.ConfirmAsync(check.Token!.Value, new(ImportMode: "auto"), default));
+        Assert.Equal("changed", error.Message);
+        Assert.Equal("/api/v3/manualimport", Assert.Single(test.Arr.Writes));
+    }
+
+    [Fact]
+    public async Task LostDeleteResponseChecksTheQueueInsteadOfResubmitting()
+    {
+        using var test = new Scenario();
+        await test.Setup(Sonarr);
+        var preview = await test.Preview("cancel", 1);
+        test.Arr.LoseResponse = true;
+        var outcome = await test.Actions.ConfirmAsync(preview.Token!.Value, new(true, true), default);
+        Assert.Equal("success", outcome.State);
+        Assert.Equal("/api/v3/queue/1?removeFromClient=true&blocklist=true&skipRedownload=false", Assert.Single(test.Arr.Writes));
+        Assert.Equal(4, test.Arr.QueueReads);
+    }
+
+    [Theory]
+    [InlineData(Radarr, "timeout", "success")]
+    [InlineData(Radarr, "completed", "success")]
+    [InlineData(Sonarr, "completed", "success")]
+    [InlineData(Sonarr, "failed", "failed")]
+    [InlineData(Sonarr, "partial", "unconfirmed")]
+    public async Task OnlyCheckedFilesStartAndNewHistoryVerifiesEachEpisode(ArrApplicationKind kind, string result, string expected)
+    {
+        using var test = new Scenario();
+        test.Arr.LoseResponse = result == "timeout";
+        test.Arr.Result = test.Arr.LoseResponse ? "completed" : result;
+        await test.Setup(kind);
+        var preview = await test.Preview("import", kind == Sonarr ? [1, 2] : [1]);
+        var edit = preview.Files[0].Edit with { MediaId = 8, QualityId = 4, LanguageIds = [2], EpisodeIds = kind == Sonarr ? [11, 12] : [] };
+        var checkedPreview = await test.Actions.RecheckAsync(preview.Token!.Value, [edit], default);
+        Assert.Equal("/api/v3/manualimport", Assert.Single(test.Arr.Writes));
+        Assert.Equal(["Updated"], checkedPreview.Files[0].Reasons);
+        var token = checkedPreview.Token!.Value;
+        var started = await test.Actions.ConfirmAsync(token, new(ImportMode: "copy"), default);
+        Assert.Equal("running", started.State);
+        Assert.Equal(test.Arr.LoseResponse ? null : 99, started.CommandId);
+        Assert.Equal("busy", (await test.Preview("cancel", 1)).Error);
+        Assert.Equal("ManualImport", test.Arr.Command!["name"]!.ToString());
+        Assert.Equal("copy", test.Arr.Command["importMode"]!.ToString());
+        var file = Assert.Single(test.Arr.Command["files"]!.AsArray())!;
+        Assert.Equal("/private/part.mkv", file["path"]!.ToString());
+        Assert.Equal(8, file[kind == Sonarr ? "seriesId" : "movieId"]!.GetValue<int>());
+        Assert.Equal(4, file["quality"]!["quality"]!["id"]!.GetValue<int>());
+        Assert.Equal(2, file["languages"]![0]!["id"]!.GetValue<int>());
+        if (kind == Sonarr) Assert.Equal([11, 12], file["episodeIds"]!.Deserialize<int[]>()!);
+        await test.Actions.StartAsync(default);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        while (test.Actions.Status(token).State == "running") await Task.Delay(50, timeout.Token);
+        var outcome = test.Actions.Status(token);
+        Assert.Equal(expected, outcome.State);
+        Assert.Equal(99, outcome.CommandId);
+        Assert.Equal(2, test.Arr.Writes.Count);
+        if (result == "partial") Assert.Equal([1], outcome.Succeeded);
+        Assert.Single(test.Signals.Take());
+        await test.Actions.StopAsync(default);
+    }
+
+    private sealed class Scenario : IDisposable
+    {
+        private readonly AuthTestAppFactory host = new();
+        private readonly MemoryCache memory = new(new MemoryCacheOptions());
+        private readonly QueueSnapshotCache cache = new(TimeProvider.System);
+        private readonly HttpClient http;
+        public readonly FakeArr Arr = new();
+        public readonly QueueUpdateSignals Signals = new();
+        public readonly string Id = UuidV7.Create();
+        public QueueActions Actions { get; private set; } = null!;
+        private ArrApplicationKind kind;
+
+        public Scenario() => http = new(Arr);
+
+        public async Task Setup(ArrApplicationKind application)
+        {
+            kind = application;
+            var settings = host.Services.GetRequiredService<ISettingsService>();
+            ArrInstanceSettings instance = new() { Id = Id, Name = "Test", BaseUrl = "http://arr.invalid", ApiKey = "secret-key" };
+            await settings.UpdateAsync(s => (kind == Sonarr ? s.SonarrInstances : s.RadarrInstances).Add(instance), default);
+            var client = new ArrQueueClient(http);
+            cache.Publish(kind, instance, (await client.GetQueueAsync(kind, instance, default)).Entries);
+            Actions = new(client, settings, cache, Signals, new(TimeProvider.System), memory, TimeProvider.System);
+        }
+
+        public async Task<QueuePreview> Preview(string action, params int[] ids) =>
+            Assert.Single((await Actions.PreviewAsync(new(kind, Id, ids, action), default)).Groups);
+
+        public void Dispose()
+        {
+            Actions?.Dispose();
+            memory.Dispose();
+            http.Dispose();
+            host.Dispose();
+        }
+    }
+
+    private sealed class FakeArr : HttpMessageHandler
+    {
+        public int Count = 3;
+        public bool Pending;
+        public bool LoseResponse;
+        public int QueueReads;
+        public string? FilePath = "/private/part.mkv";
+        public bool Reassigned;
+        public string Result = "completed";
+        public List<string> Writes { get; } = [];
+        public int Proposals;
+        public JsonNode? Command;
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            var uri = request.RequestUri!;
+            if (request.Method != HttpMethod.Get) Writes.Add(uri.PathAndQuery);
+            object response;
+            switch (uri.AbsolutePath["/api/v3/".Length..])
+            {
+                case "queue":
+                    QueueReads++;
+                    response = new { totalRecords = Count, records = Enumerable.Range(1, Count).Select(i => new
+                    {
+                        id = i, seriesId = 7, movieId = 7, episodeId = i + (Reassigned ? 20 : 10), title = "Release",
+                        episode = new { seasonNumber = 1, episodeNumber = i }, downloadId = Pending ? null : "pack",
+                        status = Pending && i != 3 ? "delay" : "completed"
+                    }) };
+                    break;
+                case "manualimport" when request.Method == HttpMethod.Get:
+                    Assert.Equal("?downloadId=pack", uri.Query);
+                    Proposals++;
+                    response = FilePath is null ? Array.Empty<object>() : new[] { new { path = FilePath, downloadId = "pack", movie = new { id = 7 },
+                        series = new { id = 7 }, episodes = new[] { new { id = 11 } }, quality = new { quality = new { id = 3 } },
+                        languages = new[] { new { id = 1 } }, rejections = new[] { new { reason = "secret-key /private/part.mkv" } } } };
+                    break;
+                case "manualimport":
+                    var files = (await request.Content!.ReadFromJsonAsync<JsonArray>(token))!;
+                    var item = Assert.Single(files)!;
+                    item["rejections"] = JsonNode.Parse("""[{"reason":"Updated"}]""");
+                    item["episodes"] = JsonNode.Parse("""[{"id":11},{"id":12}]""");
+                    response = files;
+                    break;
+                case "series" or "movie": response = new[] { new { id = 8, title = "Test", year = 2020 } }; break;
+                case "qualitydefinition": response = new[] { new { quality = new { id = 4, name = "HD" } } }; break;
+                case "language": response = new[] { new { id = 2, name = "English" } }; break;
+                case "episode": response = new[] { 11, 12 }.Select(id => new { id, seasonNumber = 1, episodeNumber = id - 10 }); break;
+                case "command" when request.Method == HttpMethod.Get:
+                    response = new[] { new { id = 99, name = "ManualImport", body = Command } };
+                    break;
+                case "command":
+                    Command = await request.Content!.ReadFromJsonAsync<JsonNode>(token);
+                    if (LoseResponse) throw new TaskCanceledException();
+                    response = new { id = 99 };
+                    break;
+                case "command/99": response = new { status = Result == "partial" ? "completed" : Result }; break;
+                case "history":
+                    int count = Command is null ? 0 : Result == "partial" ? 1 : 2;
+                    response = new { totalRecords = count, records = Enumerable.Range(1, count).Select(i => new
+                    {
+                        id = i, seriesId = 8, movieId = 8, episodeId = 10 + i, eventType = "downloadFolderImported",
+                        downloadId = "pack", data = new { droppedPath = "/private/part.mkv" }
+                    }) };
+                    break;
+                default:
+                    Assert.Equal(HttpMethod.Delete, request.Method);
+                    if (LoseResponse)
+                    {
+                        Count = 0;
+                        throw new TaskCanceledException();
+                    }
+                    response = new { };
+                    break;
+            }
+            return new(HttpStatusCode.OK) { Content = JsonContent.Create(response) };
+        }
+    }
+}

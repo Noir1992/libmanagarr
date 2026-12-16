@@ -16,6 +16,7 @@ import { QueuePage } from './queue.page';
 import { queueComparator } from './queue-sort';
 
 const translations: Record<string, string> = {
+  'queue.actions': 'Actions',
   'queue.title': 'Queue',
   'queue.description': 'Every queue entry.',
   'queue.movies': 'Movies',
@@ -123,7 +124,7 @@ describe('QueuePage', () => {
   }
 
   function cellText(section: 'Radarr' | 'Sonarr', row: number, column: number): string {
-    const cells: NodeListOf<HTMLTableCellElement> = rows(section)[row].querySelectorAll('td');
+    const cells: NodeListOf<HTMLTableCellElement> = rows(section)[row].querySelectorAll('td:not(.mat-column-select)');
     return (cells[column].textContent ?? '').replace(/\s+/g, ' ').trim();
   }
 
@@ -193,7 +194,7 @@ describe('QueuePage', () => {
     expect((fixture.nativeElement as HTMLElement).querySelectorAll('app-no-arr-instances-configured-section')).toHaveLength(2);
   });
 
-  it('shows the seven movie columns in the requested order above the series table', async () => {
+  it('shows selection, media details and actions in the requested order above the series table', async () => {
     await render([instance({ entries: [entry()] }), sonarr([entry({ seasonNumber: 2, episodeNumber: 7 })])]);
 
     const headings: NodeListOf<Element> = (fixture.nativeElement as HTMLElement).querySelectorAll('.queue-section-title');
@@ -206,8 +207,18 @@ describe('QueuePage', () => {
         ),
       ].map((header: HTMLTableCellElement): string => (header.textContent ?? '').trim());
 
-    expect(headers('Radarr')).toEqual(['Status', 'Movie', 'Year', 'Languages', 'Quality', 'Custom Format Score', 'Size']);
-    expect(headers('Sonarr')).toEqual(['Status', 'Series', 'Episode', 'Languages', 'Quality', 'Custom Format Score', 'Size']);
+    expect(headers('Radarr')).toEqual(['', 'Status', 'Movie', 'Year', 'Languages', 'Quality', 'Custom Format Score', 'Size', 'Actions']);
+    expect(headers('Sonarr')).toEqual([
+      '',
+      'Status',
+      'Series',
+      'Episode',
+      'Languages',
+      'Quality',
+      'Custom Format Score',
+      'Size',
+      'Actions',
+    ]);
   });
 
   it('combines season and episode in one cell, specials of season zero included', async () => {
@@ -236,7 +247,7 @@ describe('QueuePage', () => {
     expect(rows('Sonarr')).toHaveLength(3);
     expect(statusLabel('Sonarr', 0)).toBe('Import problem');
     expect(statusLabel('Sonarr', 2)).toBe('Paused');
-    expect(rows('Sonarr').map((row) => row.querySelector('td:first-child .queue-status')?.getAttribute('data-tone'))).toEqual([
+    expect(rows('Sonarr').map((row) => row.querySelector('td.mat-column-status .queue-status')?.getAttribute('data-tone'))).toEqual([
       'problem',
       'active',
       'waiting',

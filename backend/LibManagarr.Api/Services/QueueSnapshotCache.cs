@@ -31,7 +31,8 @@ public sealed class QueueSnapshotCache(TimeProvider clock, SymlinkChangeHub? cha
         && !state.Stale && state.Entries.Count == 0 && clock.GetUtcNow() - state.FetchedAt < TimeSpan.FromMinutes(5);
 
     private static bool SameRow(QueueEntry a, QueueEntry b) =>
-        a.QueueId == b.QueueId && a.ReleaseTitle == b.ReleaseTitle && a.MediaTitle == b.MediaTitle && a.Year == b.Year
+        a.QueueId == b.QueueId && a.DownloadId == b.DownloadId && a.DownloadClient == b.DownloadClient && a.PendingRelease == b.PendingRelease
+        && a.MediaId == b.MediaId && a.EpisodeId == b.EpisodeId && a.ReleaseTitle == b.ReleaseTitle && a.MediaTitle == b.MediaTitle && a.Year == b.Year
         && a.SeasonNumber == b.SeasonNumber && a.EpisodeNumber == b.EpisodeNumber && a.Quality == b.Quality
         && a.Size == b.Size && a.CustomFormatScore == b.CustomFormatScore && a.State == b.State
         && a.Languages.SequenceEqual(b.Languages) && a.CustomFormatNames.SequenceEqual(b.CustomFormatNames)
