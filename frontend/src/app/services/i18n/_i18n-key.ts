@@ -1,3 +1,4 @@
+import { AccentColorTranslationKey } from './_i18n-accent-color';
 import { WebhookTranslationKey } from './_i18n-webhooks';
 import { RequestLiveTranslationKey } from './_i18n-request-live';
 import { DownloadTranslationKey } from './_i18n-downloads';
@@ -14,6 +15,7 @@ export type TranslationKey =
   | WebhookTranslationKey
   | DownloadTranslationKey
   | QueueTranslationKey
+  | AccentColorTranslationKey
   | 'settings.backup.errorSizeLimit'
   | 'settings.backup.errorRequiredSpace'
   | 'settings.sizeUnits'
@@ -604,13 +606,6 @@ export type TranslationKey =
   | 'settings.tasksTab'
   | 'settings.tasksTab.description'
   | 'settings.testConnection'
-  | 'settings.accentColor'
-  | 'settings.general.accentColor.info'
-  | 'settings.accentColor.blue'
-  | 'settings.accentColor.violet'
-  | 'settings.accentColor.teal'
-  | 'settings.accentColor.green'
-  | 'settings.accentColor.pink'
   | 'settings.theme'
   | 'settings.title'
   | 'settings.unsavedChangesFields'

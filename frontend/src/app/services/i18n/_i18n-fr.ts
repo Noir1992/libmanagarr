@@ -1,3 +1,4 @@
+import { accentColorFr } from './_i18n-accent-color';
 import { TranslationKey } from './_i18n-key';
 import { requestLiveFr } from './_i18n-request-live';
 import { webhooksFr } from './_i18n-webhooks';
@@ -9,6 +10,7 @@ export const i18nFr: Record<TranslationKey, string> = {
   ...webhooksFr,
   ...downloadsFr,
   ...queueFr,
+  ...accentColorFr,
   'settings.backup.errorSizeLimit': 'La sauvegarde dépasse la taille autorisée. Limite : {size}.',
   'settings.backup.errorRequiredSpace': 'Espace disque insuffisant. Espace requis : {size}.',
   'settings.sizeUnits': 'Unités de taille des fichiers',
@@ -654,14 +656,6 @@ export const i18nFr: Record<TranslationKey, string> = {
   'settings.tasksTab': 'Tâches',
   'settings.tasksTab.description': 'Consultez et configurez les tâches de fond automatisées.',
   'settings.testConnection': 'Tester la connexion',
-  'settings.accentColor': 'Couleur d’accentuation',
-  'settings.general.accentColor.info':
-    'La couleur d’accentuation met en évidence les éléments sélectionnés et les actions. Sa nuance s’adapte au thème.',
-  'settings.accentColor.blue': 'Bleu (par défaut)',
-  'settings.accentColor.violet': 'Violet',
-  'settings.accentColor.teal': 'Turquoise',
-  'settings.accentColor.green': 'Vert',
-  'settings.accentColor.pink': 'Rose',
   'settings.theme': 'Thème',
   'settings.title': 'Paramètres',
   'settings.unsavedChangesFields': 'Champs concernés :',

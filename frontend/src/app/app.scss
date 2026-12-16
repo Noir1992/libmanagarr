@@ -82,18 +82,11 @@
     &::before {
       content: '';
       position: absolute;
+      left: 0;
       width: 2px;
       height: 16px;
       background: var(--theme-accent);
       pointer-events: none;
-    }
-
-    &::before {
-      left: 0;
-    }
-
-    &::after {
-      right: 0;
     }
 
     mat-icon:not(.download-badge) {
@@ -177,6 +170,7 @@
   }
 
   .navigation-item {
+    padding-left: 10px;
     justify-content: flex-start;
   }
 }

@@ -1,3 +1,4 @@
+import { accentColorDe } from './_i18n-accent-color';
 import { TranslationKey } from './_i18n-key';
 import { requestLiveDe } from './_i18n-request-live';
 import { webhooksDe } from './_i18n-webhooks';
@@ -9,6 +10,7 @@ export const i18nDe: Record<TranslationKey, string> = {
   ...webhooksDe,
   ...downloadsDe,
   ...queueDe,
+  ...accentColorDe,
   'settings.backup.errorSizeLimit': 'Das Backup überschreitet die zulässige Größe. Grenze: {size}.',
   'settings.backup.errorRequiredSpace': 'Es ist zu wenig Speicherplatz vorhanden. Benötigt: {size}.',
   'settings.sizeUnits': 'Einheiten für Dateigrößen',
@@ -650,14 +652,6 @@ export const i18nDe: Record<TranslationKey, string> = {
   'settings.tasksTab': 'Aufgaben',
   'settings.tasksTab.description': 'Überprüfe und konfiguriere automatische Hintergrundaufgaben.',
   'settings.testConnection': 'Verbindung testen',
-  'settings.accentColor': 'Akzentfarbe',
-  'settings.general.accentColor.info':
-    'Die Akzentfarbe hebt ausgewählte Elemente und Aktionen hervor. Ihr Farbton passt sich dem Design an.',
-  'settings.accentColor.blue': 'Blau (Standard)',
-  'settings.accentColor.violet': 'Violett',
-  'settings.accentColor.teal': 'Türkis',
-  'settings.accentColor.green': 'Grün',
-  'settings.accentColor.pink': 'Pink',
   'settings.theme': 'Design',
   'settings.title': 'Einstellungen',
   'settings.unsavedChangesFields': 'Betroffene Felder:',

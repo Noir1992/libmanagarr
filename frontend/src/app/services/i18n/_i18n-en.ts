@@ -1,3 +1,4 @@
+import { accentColorEn } from './_i18n-accent-color';
 import { TranslationKey } from './_i18n-key';
 import { requestLiveEn } from './_i18n-request-live';
 import { webhooksEn } from './_i18n-webhooks';
@@ -9,6 +10,7 @@ export const i18nEn: Record<TranslationKey, string> = {
   ...webhooksEn,
   ...downloadsEn,
   ...queueEn,
+  ...accentColorEn,
   'settings.backup.errorSizeLimit': 'The backup exceeds the allowed size. Limit: {size}.',
   'settings.backup.errorRequiredSpace': 'There is not enough free disk space. Required: {size}.',
   'settings.sizeUnits': 'File size units',
@@ -648,13 +650,6 @@ export const i18nEn: Record<TranslationKey, string> = {
   'settings.tasksTab': 'Tasks',
   'settings.tasksTab.description': 'Review and configure automated background tasks.',
   'settings.testConnection': 'Test connection',
-  'settings.accentColor': 'Accent color',
-  'settings.general.accentColor.info': 'The accent color highlights selected items and actions. Its shade adapts to the theme.',
-  'settings.accentColor.blue': 'Blue (default)',
-  'settings.accentColor.violet': 'Violet',
-  'settings.accentColor.teal': 'Teal',
-  'settings.accentColor.green': 'Green',
-  'settings.accentColor.pink': 'Pink',
   'settings.theme': 'Theme',
   'settings.title': 'Settings',
   'settings.unsavedChangesFields': 'Affected fields:',
