@@ -1,6 +1,4 @@
 export const requestLiveEn = {
-  'requests.count': '{count} pending requests',
-  'requests.count.stale': '{count} pending requests (out of date)',
   'seerr.webhook.intro':
     'LibManagarr adds a Webhook connection to this instance. It reports new requests, approvals, declines, availability and failures.',
   'seerr.webhook.writes': 'LibManagarr configures the webhook in this Seerr instance under Settings → Notifications → Webhook.',
@@ -14,8 +12,6 @@ export const requestLiveEn = {
 export type RequestLiveTranslationKey = keyof typeof requestLiveEn;
 
 export const requestLiveDe: Record<RequestLiveTranslationKey, string> = {
-  'requests.count': '{count} offene Anfragen',
-  'requests.count.stale': '{count} offene Anfragen (veraltet)',
   'seerr.webhook.intro':
     'LibManagarr trägt in dieser Instanz eine Webhook-Verbindung ein. Sie meldet neue Anfragen, Genehmigungen, Ablehnungen, Verfügbarkeit und Fehler.',
   'seerr.webhook.writes':
@@ -29,8 +25,6 @@ export const requestLiveDe: Record<RequestLiveTranslationKey, string> = {
   'seerr.webhook.notConfirmed': 'Seerr hat die Webhook-Konfiguration nicht bestätigt.',
 };
 export const requestLiveFr: Record<RequestLiveTranslationKey, string> = {
-  'requests.count': '{count} demandes en attente',
-  'requests.count.stale': '{count} demandes en attente (données anciennes)',
   'seerr.webhook.intro':
     'LibManagarr ajoute une connexion Webhook à cette instance. Elle signale les nouvelles demandes, approbations, refus, disponibilités et erreurs.',
   'seerr.webhook.writes': 'LibManagarr configure le webhook dans cette instance Seerr sous Paramètres → Notifications → Webhook.',

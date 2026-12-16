@@ -1,11 +1,13 @@
 import { accentColorEn } from './_i18n-accent-color';
 import { TranslationKey } from './_i18n-key';
+import { navigationCountsEn } from './_i18n-navigation-counts';
 import { requestLiveEn } from './_i18n-request-live';
 import { webhooksEn } from './_i18n-webhooks';
 import { downloadsEn } from './_i18n-downloads';
 import { queueEn } from './_i18n-queue';
 
 export const i18nEn: Record<TranslationKey, string> = {
+  ...navigationCountsEn,
   ...requestLiveEn,
   ...webhooksEn,
   ...downloadsEn,

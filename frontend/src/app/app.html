@@ -53,7 +53,7 @@
 
       <nav class="main-navigation">
         @for (item of navigationItems(); track item.path) {
-          @let linkLabel = item.badge ? item.label + ', ' + (item.countLabel ?? item.badge) : item.label;
+          @let linkLabel = item.badge ? item.label + ', ' + item.countLabel : item.label;
           <a
             [routerLink]="item.path"
             routerLinkActive="is-active"
