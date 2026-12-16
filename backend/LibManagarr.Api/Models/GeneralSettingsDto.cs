@@ -10,6 +10,8 @@ public sealed class GeneralSettingsDto
 
     public SizeUnitSystem SizeUnitSystem { get; set; } = SizeUnitSystem.Decimal;
 
+    public string AccentColor { get; set; } = AccentColors.Default;
+
     public ThemeMode Theme { get; set; }
 
     public TitleSortingSettings TitleSorting { get; set; } = new();

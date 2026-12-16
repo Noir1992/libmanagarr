@@ -12,10 +12,12 @@ describe('AppSettingsService', () => {
   let http: HttpTestingController;
   let i18n: Record<'t' | 'setLanguage', MockInstance>;
   let originalLanguage: string;
+  let originalAccent: string | undefined;
   let originalTheme: string | undefined;
 
   beforeEach(() => {
     originalLanguage = document.documentElement.lang;
+    originalAccent = document.documentElement.dataset['accent'];
     originalTheme = document.documentElement.dataset['theme'];
     i18n = {
       t: vi.fn<AppI18nService['t']>(),
@@ -32,6 +34,8 @@ describe('AppSettingsService', () => {
   afterEach(() => {
     http.verify();
     document.documentElement.lang = originalLanguage;
+    if (originalAccent === undefined) delete document.documentElement.dataset['accent'];
+    else document.documentElement.dataset['accent'] = originalAccent;
     if (originalTheme === undefined) delete document.documentElement.dataset['theme'];
     else document.documentElement.dataset['theme'] = originalTheme;
   });
@@ -73,6 +77,8 @@ describe('AppSettingsService', () => {
     expect(service.language()).toBe('en');
     expect(service.theme()).toBe('system');
     expect(service.loadError()).toBe('Settings unavailable');
+    expect(service.accentColor()).toBe('blue');
+    expect(document.documentElement.dataset['accent']).toBe('blue');
     expect(i18n.setLanguage).toHaveBeenCalledWith('en');
   });
 
@@ -85,6 +91,64 @@ describe('AppSettingsService', () => {
     matchMediaSpy.mockReturnValue({ matches: false } as MediaQueryList);
     service.applyDefaultTheme();
     expect(document.documentElement.dataset['theme']).toBe('light');
+  });
+
+  it.each([
+    ['Blue', 'blue'],
+    ['Violet', 'violet'],
+    ['Teal', 'teal'],
+    ['Green', 'green'],
+    ['Pink', 'pink'],
+    ['green', 'blue'],
+    ['unknown', 'blue'],
+    [undefined, 'blue'],
+  ])('maps %s to a safe accent while keeping the other settings', async (accentColor, expected) => {
+    const loading = service.load();
+    http.expectOne('/api/settings/general').flush({ language: 'Fr', theme: 'Dark', accentColor });
+    await loading;
+    expect(service.language()).toBe('fr');
+    expect(service.theme()).toBe('dark');
+    expect(service.accentColor()).toBe(expected);
+    expect(document.documentElement.dataset['accent']).toBe(expected);
+  });
+
+  it.each([true, false])('keeps the accent independent of the system preference (dark: %s)', async (dark) => {
+    vi.spyOn(globalThis, 'matchMedia').mockReturnValue({ matches: dark } as MediaQueryList);
+    const loading = service.load();
+    http.expectOne('/api/settings/general').flush({ language: 'En', theme: 'System', accentColor: 'Teal' });
+    await loading;
+    expect(document.documentElement.dataset['theme']).toBe(dark ? 'dark' : 'light');
+    expect(document.documentElement.dataset['accent']).toBe('teal');
+    service.applyDefaultTheme();
+    expect(service.accentColor()).toBe('blue');
+    expect(document.documentElement.dataset['accent']).toBe('blue');
+  });
+
+  it('applies the accent only on success and preserves it when omitted or rejected', async () => {
+    service.applyDefaultTheme();
+    const saving = service.saveGeneral({ language: 'de', theme: 'light', accentColor: 'violet' });
+    const request = http.expectOne('/api/settings/general');
+    expect(request.request.body.accentColor).toBe('Violet');
+    expect(service.accentColor()).toBe('blue');
+    expect(document.documentElement.dataset['accent']).toBe('blue');
+    request.flush(null);
+    await saving;
+    expect(service.accentColor()).toBe('violet');
+    expect(document.documentElement.dataset['accent']).toBe('violet');
+
+    const switching = service.saveGeneral({ language: 'de', theme: 'dark' });
+    const change = http.expectOne('/api/settings/general');
+    expect(change.request.body).not.toHaveProperty('accentColor');
+    change.flush(null);
+    await switching;
+    expect(document.documentElement.dataset['theme']).toBe('dark');
+    expect(document.documentElement.dataset['accent']).toBe('violet');
+
+    const failed = service.saveGeneral({ language: 'de', theme: 'dark', accentColor: 'pink' });
+    http.expectOne('/api/settings/general').flush({}, { status: 500, statusText: 'Error' });
+    await expect(failed).rejects.toThrow();
+    expect(service.accentColor()).toBe('violet');
+    expect(document.documentElement.dataset['accent']).toBe('violet');
   });
 
   it('defaults older settings to decimal and loads persisted binary units', async () => {

@@ -13,6 +13,9 @@
 /* ------------------------------------------------------------------ */
 
 :root {
+  --mat-sys-primary: var(--theme-accent);
+  --mat-sys-on-primary: var(--theme-on-accent);
+
   /* Buttons */
   --mat-button-text-container-height: 30px;
 
@@ -52,7 +55,7 @@
   --mat-checkbox-label-text-font: var(--app-font-family);
   --mat-checkbox-label-text-color: var(--theme-text);
   --mat-checkbox-disabled-label-color: var(--theme-muted);
-  --mat-checkbox-selected-checkmark-color: #ffffff;
+  --mat-checkbox-selected-checkmark-color: var(--theme-on-accent);
   --mat-checkbox-selected-icon-color: var(--theme-accent);
   --mat-checkbox-selected-hover-icon-color: var(--theme-accent);
   --mat-checkbox-selected-focus-icon-color: var(--theme-accent);
@@ -65,7 +68,7 @@
   --mat-datepicker-calendar-container-text-color: var(--theme-text);
   --mat-datepicker-calendar-date-text-color: var(--theme-text);
   --mat-datepicker-calendar-date-selected-state-background-color: var(--theme-accent);
-  --mat-datepicker-calendar-date-selected-state-text-color: #ffffff;
+  --mat-datepicker-calendar-date-selected-state-text-color: var(--theme-on-accent);
   --mat-datepicker-calendar-date-in-range-state-background-color: var(--theme-accent-soft);
   --mat-datepicker-calendar-date-hover-state-background-color: var(--theme-interactive-hover-bg);
   --mat-datepicker-calendar-date-today-outline-color: var(--theme-text);
@@ -175,6 +178,11 @@ mat-select {
     background-color: var(--theme-input-hover);
   }
 
+  &:focus-visible {
+    outline: 2px solid var(--theme-accent);
+    outline-offset: 2px;
+  }
+
   &.mat-select-open {
     border-radius: var(--theme-border-radius) var(--theme-border-radius) 0 0;
   }
@@ -202,6 +210,11 @@ mat-select {
       text-overflow: ellipsis;
     }
   }
+}
+
+.mat-mdc-select-panel .mat-mdc-option.mdc-list-item.mat-mdc-option-active {
+  outline: 2px solid var(--theme-accent);
+  outline-offset: -2px;
 }
 
 // Keep the symlink picker's sticky search flush with the panel from its first scroll position.
@@ -255,8 +268,9 @@ textarea.mat-mdc-input-element {
     background-color: var(--theme-input-hover);
   }
 
-  &:focus {
-    outline: 0;
+  &:focus-visible {
+    outline: 2px solid var(--theme-accent);
+    outline-offset: 2px;
   }
 
   &:-webkit-autofill,
@@ -416,7 +430,7 @@ a.secondary-button.mat-mdc-outlined-button {
   --mdc-outlined-button-container-shape: var(--theme-default-gap-small);
   --mdc-outlined-button-container-height: 30px;
   border-color: var(--theme-border-color);
-  color: var(--theme-accent);
+  color: var(--theme-link-hover);
   background: var(--theme-accent-soft);
   border-radius: var(--theme-border-radius) !important;
 }

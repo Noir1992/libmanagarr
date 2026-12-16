@@ -7,6 +7,7 @@ import { TitleSortingSettingsCardWidget } from './title-sorting-settings-card/ti
 import { MatDialog } from '@angular/material/dialog';
 import { of } from 'rxjs';
 import { AppLanguage } from '../../../interfaces/general/app-language';
+import { AppAccentColor } from '../../../interfaces/general/app-accent-color';
 import { AppTheme } from '../../../interfaces/general/app-theme';
 import { LoggingSettings } from '../../../interfaces/settings/logging-settings';
 import { AppI18nService } from '../../../services/app-i18n.service';
@@ -15,6 +16,7 @@ import { SettingsGeneralTabWidget } from './settings-general-tab.widget';
 
 describe('SettingsGeneralTabWidget', () => {
   let fixture: ComponentFixture<SettingsGeneralTabWidget>;
+  let storedAccent: WritableSignal<AppAccentColor>;
 
   const i18nStub: Pick<AppI18nService, 't' | 'tForLanguage'> = {
     t: (key: string): string =>
@@ -57,6 +59,7 @@ describe('SettingsGeneralTabWidget', () => {
     const timeFormat = signal<TimeDisplayFormat>('Auto');
     const sizeUnitSystem = signal<SizeUnitSystem>('Decimal');
     const languageSignal: WritableSignal<AppLanguage> = signal<AppLanguage>('en');
+    storedAccent = signal<AppAccentColor>('blue');
     const themeSignal: WritableSignal<AppTheme> = signal<AppTheme>('system');
     const loggingSignal: WritableSignal<LoggingSettings> = signal<LoggingSettings>({
       path: './logs',
@@ -70,12 +73,14 @@ describe('SettingsGeneralTabWidget', () => {
       | 'saveLoggingSettings'
       | 'logging'
       | 'language'
+      | 'accentColor'
       | 'theme'
       | 'dateFormat'
       | 'timeFormat'
       | 'sizeUnitSystem'
       | 'titleSorting'
     > = {
+      accentColor: storedAccent,
       sizeUnitSystem,
       dateFormat,
       timeFormat,
@@ -85,6 +90,7 @@ describe('SettingsGeneralTabWidget', () => {
         .mockImplementation(
           async (value: {
             language: AppLanguage;
+            accentColor: AppAccentColor;
             theme: AppTheme;
             sizeUnitSystem: SizeUnitSystem;
             dateFormat: DateDisplayFormat;
@@ -92,6 +98,7 @@ describe('SettingsGeneralTabWidget', () => {
           }) => {
             languageSignal.set(value.language);
             themeSignal.set(value.theme);
+            storedAccent.set(value.accentColor);
             sizeUnitSystem.set(value.sizeUnitSystem);
             dateFormat.set(value.dateFormat);
             timeFormat.set(value.timeFormat);
@@ -140,6 +147,86 @@ describe('SettingsGeneralTabWidget', () => {
     expect(compiled.textContent).toContain('Theme');
   });
 
+  it('hydrates a stored accent without scheduling a save', async () => {
+    const settings = vi.mocked(TestBed.inject(AppSettingsService));
+    storedAccent.set('green');
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve, 350));
+    expect(fixture.componentInstance['settingsForm'].controls.accentColor.value).toBe('green');
+    expect(settings.saveGeneral).not.toHaveBeenCalled();
+  });
+
+  it('shows the chosen swatch immediately, then saves once after the debounce', async () => {
+    const settings = vi.mocked(TestBed.inject(AppSettingsService));
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const select = fixture.nativeElement.querySelector('#accent-color-select');
+    expect(select.textContent).toContain('settings.accentColor.blue');
+    expect(select.querySelector('.accent-swatch').getAttribute('aria-hidden')).toBe('true');
+    const control = fixture.componentInstance['settingsForm'].controls.accentColor;
+    control.setValue('pink');
+    control.setValue('teal');
+    fixture.detectChanges();
+    expect(select.textContent).toContain('settings.accentColor.teal');
+    expect(settings.saveGeneral).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(settings.accentColor()).toBe('teal'));
+    expect(settings.saveGeneral).toHaveBeenCalledTimes(1);
+    expect(control.pristine).toBe(true);
+  });
+
+  it.each(['accentColor', 'general.accentColor'])('shows %s errors and discards edits without a late PUT', async (path) => {
+    const settings = vi.mocked(TestBed.inject(AppSettingsService));
+    const widget = fixture.componentInstance;
+    const control = widget['settingsForm'].controls.accentColor;
+    settings.saveGeneral.mockRejectedValueOnce(new ValidationProblemError('Invalid', { [path]: ['Invalid color'] }));
+    control.setValue('green');
+    await vi.waitFor(() => expect(widget['fieldFeedbackMessage']('accentColor')).toBe('Invalid color'));
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('#accent-color-select.has-error')).toBeTruthy();
+    expect(control.value).toBe('green');
+    expect(widget['collectUnsavedChangeDescriptions']()).toContain('settings.accentColor');
+    control.setValue('pink');
+    widget['discardUnsavedChanges']();
+    expect(control.value).toBe('blue');
+    expect(control.pristine).toBe(true);
+    expect(widget['fieldFeedbackMessage']('accentColor')).toBeNull();
+    await new Promise((resolve) => setTimeout(resolve, 350));
+    expect(settings.saveGeneral).toHaveBeenCalledTimes(1);
+  });
+
+  it('serializes overlapping saves and protects a more recent edit during debounce', async () => {
+    const settings = vi.mocked(TestBed.inject(AppSettingsService));
+    const widget = fixture.componentInstance;
+    const { accentColor, theme } = widget['settingsForm'].controls;
+    const save = settings.saveGeneral.getMockImplementation()!;
+    let finish!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    settings.saveGeneral.mockImplementationOnce(async (value) => {
+      await pending;
+      await save(value);
+    });
+    accentColor.setValue('teal');
+    await vi.waitFor(() => expect(settings.saveGeneral).toHaveBeenCalledTimes(1));
+    expect(widget.canDeactivate()).toBe(false);
+    accentColor.setValue('pink');
+    await new Promise((resolve) => setTimeout(resolve, 350));
+    expect(settings.saveGeneral).toHaveBeenCalledTimes(1);
+    theme.setValue('dark');
+    finish();
+    await vi.waitFor(() => expect(settings.accentColor()).toBe('teal'));
+    fixture.detectChanges();
+    expect(accentColor.value).toBe('pink');
+    expect(accentColor.dirty).toBe(true);
+    expect(theme.value).toBe('dark');
+    await vi.waitFor(() => expect(settings.accentColor()).toBe('pink'));
+    expect(settings.saveGeneral).toHaveBeenCalledTimes(2);
+    expect(settings.saveGeneral).toHaveBeenLastCalledWith(expect.objectContaining({ accentColor: 'pink', theme: 'dark' }));
+    expect(widget['settingsForm'].pristine).toBe(true);
+    expect(settings.theme()).toBe('dark');
+  });
+
   it('autosaves general changes through the backend service', async () => {
     const settingsService = vi.mocked(TestBed.inject(AppSettingsService));
 
@@ -160,6 +247,7 @@ describe('SettingsGeneralTabWidget', () => {
       expect(settings.saveGeneral).toHaveBeenCalledWith({
         language: 'en',
         theme: 'system',
+        accentColor: 'blue',
         sizeUnitSystem: 'Binary',
         dateFormat: 'Auto',
         timeFormat: 'Auto',

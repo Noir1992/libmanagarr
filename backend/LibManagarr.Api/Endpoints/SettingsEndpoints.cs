@@ -45,6 +45,7 @@ public static class SettingsEndpoints
         return TypedResults.Ok(new GeneralSettingsDto
         {
             Language = settings.Language,
+            AccentColor = settings.AccentColor,
             Theme = settings.Theme,
             SizeUnitSystem = settings.SizeUnitSystem,
             DateFormat = settings.DateFormat,
@@ -119,6 +120,8 @@ public static class SettingsEndpoints
         if (!hasTitleSorting) settings.TitleSorting = currentSettings.TitleSorting;
         if (!HasProperty(request, "dateFormat")) settings.DateFormat = currentSettings.DateFormat;
         if (!HasProperty(request, "timeFormat")) settings.TimeFormat = currentSettings.TimeFormat;
+        if (!HasProperty(request, "accentColor") || settings.AccentColor is null)
+            settings.AccentColor = currentSettings.AccentColor;
         if (!HasProperty(request, "sizeUnitSystem")) settings.SizeUnitSystem = currentSettings.SizeUnitSystem;
         if (!HasProperty(request, "authProtection")) settings.AuthProtection = currentSettings.AuthProtection;
         settings.LibraryFilterValues = currentSettings.LibraryFilterValues;
@@ -190,6 +193,7 @@ public static class SettingsEndpoints
         AppSettings updatedSettings = currentSettings;
         updatedSettings.Language = settings.Language;
         updatedSettings.Theme = settings.Theme;
+        if (settings.AccentColor is { } accentColor) updatedSettings.AccentColor = accentColor;
         if (settings.DateFormat is { } dateFormat) updatedSettings.DateFormat = dateFormat;
         if (settings.TimeFormat is { } timeFormat) updatedSettings.TimeFormat = timeFormat;
         if (settings.SizeUnitSystem is { } sizeUnitSystem)

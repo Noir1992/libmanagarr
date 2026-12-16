@@ -21,6 +21,7 @@ public sealed class JsonSettingsServiceTests : IDisposable
 
         Assert.Equal(created.Language, loaded.Language);
         Assert.Equal(created.Theme, loaded.Theme);
+        Assert.Equal("Blue", loaded.AccentColor);
         Assert.Empty(loaded.SonarrInstances);
         Assert.Empty(loaded.RadarrInstances);
         Assert.True(File.Exists(Path.Combine(environment.ContentRootPath, "data", "settings.json")));
@@ -54,6 +55,26 @@ public sealed class JsonSettingsServiceTests : IDisposable
         Assert.Equal("Japanese", Assert.Single(filterValues.AudioLanguages));
         Assert.True(Directory.Exists(Path.Combine(environment.ContentRootPath, "data", "logs")));
         Assert.False(Directory.Exists(Path.Combine(environment.ContentRootPath, "data", "custom-logs")));
+    }
+
+    [Theory]
+    [InlineData("""{"language":"De"}""")]
+    [InlineData("""{"language":"De","accentColor":"FutureColor"}""")]
+    public async Task AccentColor_DefaultsToBlueAndPersistsAcrossServiceInstances(string json)
+    {
+        string directory = Path.Combine(environment.ContentRootPath, "data");
+        Directory.CreateDirectory(directory);
+        await File.WriteAllTextAsync(Path.Combine(directory, "settings.json"), json);
+        JsonSettingsService service = CreateService();
+        AppSettings settings = await service.GetAsync(CancellationToken.None);
+        Assert.Equal("Blue", settings.AccentColor);
+        Assert.Equal(AppLanguage.De, settings.Language);
+
+        settings.AccentColor = "Teal";
+        await service.SaveAsync(settings, CancellationToken.None);
+        AppSettings reloaded = await CreateService().GetAsync(CancellationToken.None);
+        Assert.Equal("Teal", reloaded.AccentColor);
+        Assert.Equal(AppLanguage.De, reloaded.Language);
     }
 
     [Fact]

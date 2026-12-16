@@ -15,8 +15,9 @@ import {
 } from '@angular/core';
 import { FormControl, FormGroup, NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { MatSelectModule } from '@angular/material/select';
-import { debounceTime, Subscription } from 'rxjs';
+import { concatMap, debounceTime, map, merge, Observable, Subscription } from 'rxjs';
 import { AppLanguage } from '../../../interfaces/general/app-language';
+import { APP_ACCENT_COLORS, AppAccentColor } from '../../../interfaces/general/app-accent-color';
 import { AppTheme } from '../../../interfaces/general/app-theme';
 import { FeedbackState } from '../../../interfaces/general/feedback-state';
 import { AppSettingsService, ValidationProblemError } from '../../../services/app-settings.service';
@@ -29,6 +30,7 @@ import {
   applyGeneralValidationProblemErrors,
   clearGeneralFieldValidationError,
   clearGeneralFieldValidationErrors,
+  GENERAL_FIELDS,
   type GeneralField,
 } from './settings-general-tab.util';
 
@@ -36,9 +38,14 @@ type GeneralSettingsFormGroup = FormGroup<{
   dateFormat: FormControl<DateDisplayFormat>;
   timeFormat: FormControl<TimeDisplayFormat>;
   language: FormControl<AppLanguage>;
+  accentColor: FormControl<AppAccentColor>;
   theme: FormControl<AppTheme>;
   sizeUnitSystem: FormControl<SizeUnitSystem>;
 }>;
+
+function initialFieldState<T>(value: T): Record<GeneralField, T> {
+  return { language: value, theme: value, accentColor: value, sizeUnitSystem: value, dateFormat: value, timeFormat: value };
+}
 
 @Component({
   selector: 'app-settings-general-tab-widget',
@@ -59,13 +66,7 @@ export class SettingsGeneralTabWidget extends SettingsUnsavedChangesBase impleme
   private readonly formBuilder: NonNullableFormBuilder = inject(NonNullableFormBuilder);
   private readonly subscriptions: Subscription = new Subscription();
   private readonly feedbackTimeouts: Partial<Record<GeneralField, ReturnType<typeof setTimeout>>> = {};
-  private readonly generalFieldAutoSaveVersion: Record<GeneralField, number> = {
-    language: 0,
-    theme: 0,
-    sizeUnitSystem: 0,
-    dateFormat: 0,
-    timeFormat: 0,
-  };
+  private editVersion = 0;
   @ViewChild(LoggingSettingsCardWidget)
   private readonly loggingSettingsCardWidget?: LoggingSettingsCardWidget;
   @ViewChild(TitleSortingSettingsCardWidget)
@@ -76,6 +77,12 @@ export class SettingsGeneralTabWidget extends SettingsUnsavedChangesBase impleme
   readonly localeUnitsHeading = computed(() => this.i18n.t('settings.general.localeUnits'));
   readonly languageHeading: Signal<string> = computed((): string => this.i18n.t('settings.language'));
   readonly languageInfoMessage: Signal<string> = computed((): string => this.i18n.t('settings.general.language.info'));
+  readonly accentColorHeading = computed(() => this.i18n.t('settings.accentColor'));
+  readonly accentColorInfoMessage = computed(() => this.i18n.t('settings.general.accentColor.info'));
+  readonly accentColorOptions = APP_ACCENT_COLORS;
+  protected accentColorLabel(color: AppAccentColor): string {
+    return this.i18n.t(`settings.accentColor.${color}`);
+  }
   readonly themeHeading: Signal<string> = computed((): string => this.i18n.t('settings.theme'));
   readonly themeInfoMessage: Signal<string> = computed((): string => this.i18n.t('settings.general.theme.info'));
   protected readonly saveErrorLabel: Signal<string> = computed((): string => this.i18n.t('settings.saveError'));
@@ -109,75 +116,45 @@ export class SettingsGeneralTabWidget extends SettingsUnsavedChangesBase impleme
   }
   readonly themeOptions: readonly AppTheme[] = ['light', 'dark', 'system'];
 
-  protected readonly generalFieldSavingState: WritableSignal<Record<GeneralField, boolean>> = signal({
-    language: false,
-    theme: false,
-    sizeUnitSystem: false,
-    dateFormat: false,
-    timeFormat: false,
-  });
-  protected readonly generalFieldFeedbackState: WritableSignal<Record<GeneralField, FeedbackState>> = signal({
-    language: null,
-    theme: null,
-    sizeUnitSystem: null,
-    dateFormat: null,
-    timeFormat: null,
-  });
-  protected readonly generalFieldErrorState: WritableSignal<Record<GeneralField, string | null>> = signal({
-    language: null,
-    theme: null,
-    sizeUnitSystem: null,
-    dateFormat: null,
-    timeFormat: null,
-  });
+  protected readonly generalFieldSavingState: WritableSignal<Record<GeneralField, boolean>> = signal(initialFieldState(false));
+  protected readonly generalFieldFeedbackState: WritableSignal<Record<GeneralField, FeedbackState>> = signal(initialFieldState(null));
+  protected readonly generalFieldErrorState: WritableSignal<Record<GeneralField, string | null>> = signal(initialFieldState(null));
   protected readonly settingsForm: GeneralSettingsFormGroup = this.formBuilder.group({
     dateFormat: this.formBuilder.control<DateDisplayFormat>('Auto'),
     timeFormat: this.formBuilder.control<TimeDisplayFormat>('Auto'),
     language: this.formBuilder.control<AppLanguage>('en'),
+    accentColor: this.formBuilder.control<AppAccentColor>('blue'),
     theme: this.formBuilder.control<AppTheme>('system'),
     sizeUnitSystem: this.formBuilder.control<SizeUnitSystem>('Decimal'),
   });
   private readonly settingsSyncEffect = effect(() => {
-    const language: AppLanguage = this.appSettingsService.language();
-    const theme: AppTheme = this.appSettingsService.theme();
-    const sizeUnitSystem = this.appSettingsService.sizeUnitSystem();
-    this.appSettingsService.dateFormat();
-    this.appSettingsService.timeFormat();
-    if (this.settingsForm.dirty) {
-      return;
-    }
-
-    this.hydrateForm(language, theme, sizeUnitSystem);
+    const settings = this.confirmedSettings();
+    if (this.settingsForm.pristine) this.hydrateForm(settings);
   });
 
   ngOnInit(): void {
-    this.subscriptions.add(
-      this.settingsForm.controls.dateFormat.valueChanges.pipe(debounceTime(300)).subscribe(() => {
-        void this.autoSaveGeneralField('dateFormat');
-      }),
-    );
-    this.subscriptions.add(
-      this.settingsForm.controls.timeFormat.valueChanges.pipe(debounceTime(300)).subscribe(() => {
-        void this.autoSaveGeneralField('timeFormat');
-      }),
-    );
     void this.initializeLoggingSettingsAsync();
+    // Every PUT contains the whole form. Debounce edits together and skip queued
+    // versions superseded by a newer edit or by discarding pending changes.
+    const edits = GENERAL_FIELDS.map((field) => {
+      const control = this.settingsForm.controls[field];
+      const changes: Observable<unknown> = control.valueChanges;
+      return changes.pipe(
+        map(() => {
+          control.markAsDirty();
+          clearGeneralFieldValidationError(control);
+          this.setGeneralFieldFeedback(field, null, null);
+          return ++this.editVersion;
+        }),
+      );
+    });
     this.subscriptions.add(
-      this.settingsForm.controls.sizeUnitSystem.valueChanges.pipe(debounceTime(300)).subscribe(() => {
-        void this.autoSaveGeneralField('sizeUnitSystem');
-      }),
-    );
-
-    this.subscriptions.add(
-      this.settingsForm.controls.language.valueChanges.pipe(debounceTime(300)).subscribe(() => {
-        void this.autoSaveGeneralField('language');
-      }),
-    );
-
-    this.subscriptions.add(
-      this.settingsForm.controls.theme.valueChanges.pipe(debounceTime(300)).subscribe(() => {
-        void this.autoSaveGeneralField('theme');
-      }),
+      merge(...edits)
+        .pipe(
+          debounceTime(300),
+          concatMap((version) => this.saveGeneralSettingsAsync(version)),
+        )
+        .subscribe(),
     );
   }
 
@@ -213,50 +190,37 @@ export class SettingsGeneralTabWidget extends SettingsUnsavedChangesBase impleme
     return this.generalFieldErrorState()[field] ?? this.settingsForm.controls[field].errors?.['server']?.[0] ?? null;
   }
 
-  private async autoSaveGeneralField(field: GeneralField): Promise<void> {
-    const settingsForm: GeneralSettingsFormGroup = this.settingsForm;
-    clearGeneralFieldValidationError(settingsForm.controls[field]);
-    if (settingsForm.controls[field].invalid) {
-      return;
+  private async saveGeneralSettingsAsync(version: number): Promise<void> {
+    if (version !== this.editVersion || this.settingsForm.pristine || this.settingsForm.invalid) return;
+
+    const { controls } = this.settingsForm;
+    const submitted = this.settingsForm.getRawValue();
+    const fields = GENERAL_FIELDS.filter((field) => controls[field].dirty);
+    for (const field of fields) {
+      this.generalFieldSavingState.update((current) => ({ ...current, [field]: true }));
     }
 
-    this.generalFieldAutoSaveVersion[field] += 1;
-    const currentVersion: number = this.generalFieldAutoSaveVersion[field];
-
-    this.generalFieldSavingState.update((current) => ({ ...current, [field]: true }));
-
     try {
-      await this.saveGeneralSettingsAsync();
-      if (currentVersion !== this.generalFieldAutoSaveVersion[field]) {
-        return;
+      await this.appSettingsService.saveGeneral(submitted);
+      for (const field of fields) {
+        if (controls[field].value !== submitted[field]) continue;
+        controls[field].markAsPristine();
+        this.triggerGeneralFieldSuccessFeedback(field);
       }
-
-      this.triggerGeneralFieldSuccessFeedback(field);
     } catch (error) {
-      if (currentVersion !== this.generalFieldAutoSaveVersion[field]) {
-        return;
-      }
-
       if (error instanceof ValidationProblemError) {
-        for (const appliedError of applyGeneralValidationProblemErrors(
-          {
-            dateFormat: this.settingsForm.controls.dateFormat,
-            timeFormat: this.settingsForm.controls.timeFormat,
-            language: this.settingsForm.controls.language,
-            theme: this.settingsForm.controls.theme,
-            sizeUnitSystem: this.settingsForm.controls.sizeUnitSystem,
-          },
-          error.fieldErrors,
-        )) {
-          this.setGeneralFieldFeedback(appliedError.field, 'error', appliedError.message);
+        for (const { field, message } of applyGeneralValidationProblemErrors(controls, error.fieldErrors, submitted)) {
+          this.setGeneralFieldFeedback(field, 'error', message);
         }
         return;
       }
 
-      const message: string = error instanceof Error && error.message.trim().length > 0 ? error.message.trim() : this.saveErrorLabel();
-      this.setGeneralFieldFeedback(field, 'error', message);
+      const message = error instanceof Error && error.message.trim() ? error.message.trim() : this.saveErrorLabel();
+      for (const field of fields) {
+        if (controls[field].value === submitted[field]) this.setGeneralFieldFeedback(field, 'error', message);
+      }
     } finally {
-      if (currentVersion === this.generalFieldAutoSaveVersion[field]) {
+      for (const field of fields) {
         this.generalFieldSavingState.update((current) => ({ ...current, [field]: false }));
       }
     }
@@ -265,22 +229,6 @@ export class SettingsGeneralTabWidget extends SettingsUnsavedChangesBase impleme
   private triggerGeneralFieldSuccessFeedback(field: GeneralField): void {
     this.setGeneralFieldFeedback(field, 'success', null);
     this.scheduleFieldFeedbackClear(field);
-  }
-
-  private async saveGeneralSettingsAsync(): Promise<void> {
-    await this.appSettingsService.saveGeneral({
-      dateFormat: this.settingsForm.controls.dateFormat.getRawValue(),
-      timeFormat: this.settingsForm.controls.timeFormat.getRawValue(),
-      language: this.settingsForm.controls.language.getRawValue(),
-      theme: this.settingsForm.controls.theme.getRawValue(),
-      sizeUnitSystem: this.settingsForm.controls.sizeUnitSystem.getRawValue(),
-    });
-
-    this.settingsForm.controls.dateFormat.markAsPristine();
-    this.settingsForm.controls.timeFormat.markAsPristine();
-    this.settingsForm.controls.language.markAsPristine();
-    this.settingsForm.controls.theme.markAsPristine();
-    this.settingsForm.controls.sizeUnitSystem.markAsPristine();
   }
 
   private async initializeLoggingSettingsAsync(): Promise<void> {
@@ -310,11 +258,7 @@ export class SettingsGeneralTabWidget extends SettingsUnsavedChangesBase impleme
 
   protected override isBusy(): boolean {
     return (
-      this.generalFieldSavingState().dateFormat ||
-      this.generalFieldSavingState().timeFormat ||
-      this.generalFieldSavingState().language ||
-      this.generalFieldSavingState().theme ||
-      this.generalFieldSavingState().sizeUnitSystem ||
+      Object.values(this.generalFieldSavingState()).some(Boolean) ||
       this.loggingSettingsCardWidget?.isBusy() === true ||
       this.titleSortingSettingsCardWidget?.isBusy() === true
     );
@@ -329,12 +273,13 @@ export class SettingsGeneralTabWidget extends SettingsUnsavedChangesBase impleme
   }
 
   protected override discardUnsavedChanges(): void {
-    this.hydrateForm(this.appSettingsService.language(), this.appSettingsService.theme(), this.appSettingsService.sizeUnitSystem());
+    this.editVersion++;
+    this.hydrateForm(this.confirmedSettings());
     this.loggingSettingsCardWidget?.discardUnsavedChanges();
     this.titleSortingSettingsCardWidget?.discardUnsavedChanges();
-    this.generalFieldSavingState.set({ language: false, theme: false, sizeUnitSystem: false, dateFormat: false, timeFormat: false });
-    this.generalFieldFeedbackState.set({ language: null, theme: null, sizeUnitSystem: null, dateFormat: null, timeFormat: null });
-    this.generalFieldErrorState.set({ language: null, theme: null, sizeUnitSystem: null, dateFormat: null, timeFormat: null });
+    this.generalFieldSavingState.set(initialFieldState(false));
+    this.generalFieldFeedbackState.set(initialFieldState(null));
+    this.generalFieldErrorState.set(initialFieldState(null));
   }
 
   protected override collectUnsavedChangeDescriptions(): string[] {
@@ -350,6 +295,8 @@ export class SettingsGeneralTabWidget extends SettingsUnsavedChangesBase impleme
       changedFields.push(this.i18n.t('settings.theme'));
     }
 
+    if (this.settingsForm.controls.accentColor.dirty) changedFields.push(this.accentColorHeading());
+
     if (this.settingsForm.controls.sizeUnitSystem.dirty) {
       changedFields.push(this.i18n.t('settings.sizeUnits'));
     }
@@ -362,19 +309,20 @@ export class SettingsGeneralTabWidget extends SettingsUnsavedChangesBase impleme
     return changedFields;
   }
 
-  private hydrateForm(language: AppLanguage, theme: AppTheme, sizeUnitSystem: SizeUnitSystem): void {
-    this.settingsForm.controls.dateFormat.setValue(this.appSettingsService.dateFormat(), { emitEvent: false });
-    this.settingsForm.controls.timeFormat.setValue(this.appSettingsService.timeFormat(), { emitEvent: false });
-    this.settingsForm.controls.language.setValue(language, { emitEvent: false });
-    this.settingsForm.controls.theme.setValue(theme, { emitEvent: false });
-    this.settingsForm.controls.sizeUnitSystem.setValue(sizeUnitSystem, { emitEvent: false });
+  private confirmedSettings() {
+    return {
+      dateFormat: this.appSettingsService.dateFormat(),
+      timeFormat: this.appSettingsService.timeFormat(),
+      language: this.appSettingsService.language(),
+      theme: this.appSettingsService.theme(),
+      accentColor: this.appSettingsService.accentColor(),
+      sizeUnitSystem: this.appSettingsService.sizeUnitSystem(),
+    };
+  }
+
+  private hydrateForm(settings: ReturnType<GeneralSettingsFormGroup['getRawValue']>): void {
+    this.settingsForm.setValue(settings, { emitEvent: false });
     this.settingsForm.markAsPristine();
-    clearGeneralFieldValidationErrors({
-      dateFormat: this.settingsForm.controls.dateFormat,
-      timeFormat: this.settingsForm.controls.timeFormat,
-      language: this.settingsForm.controls.language,
-      theme: this.settingsForm.controls.theme,
-      sizeUnitSystem: this.settingsForm.controls.sizeUnitSystem,
-    });
+    clearGeneralFieldValidationErrors(this.settingsForm.controls);
   }
 }

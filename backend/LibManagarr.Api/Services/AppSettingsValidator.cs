@@ -240,6 +240,11 @@ public static class AppSettingsValidator
         if (!Enum.IsDefined(settings.TimeFormat))
             errors["timeFormat"] = ["Invalid time format."];
 
+        if (!AccentColors.IsValid(settings.AccentColor))
+        {
+            errors["accentColor"] = ["Invalid accent color."];
+        }
+
         if (!Enum.IsDefined(settings.SizeUnitSystem))
         {
             errors["sizeUnitSystem"] = ["The size unit system must be Decimal or Binary."];
