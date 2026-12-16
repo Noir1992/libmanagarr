@@ -16,10 +16,14 @@ mat-slide-toggle {
   --mat-slide-toggle-unselected-pressed-handle-horizontal-margin: 0 1px;
 }
 
+th.mat-column-actions {
+  text-align: right;
+}
+
 .task-actions {
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-end;
   gap: 2px;
   flex-wrap: nowrap;
   white-space: nowrap;
