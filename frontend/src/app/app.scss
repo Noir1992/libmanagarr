@@ -58,7 +58,7 @@
   flex: none;
   box-sizing: border-box;
   min-height: 32px;
-  padding: 2px 5px;
+  padding: 2px 10px;
   border: 0;
   border-radius: 5px;
   background: transparent;
@@ -76,8 +76,32 @@
     background: var(--theme-interactive-hover-bg);
   }
 
-  &.is-active mat-icon:not(.download-badge) {
-    color: var(--theme-accent);
+  &.is-active {
+    position: relative;
+
+    &::before,
+    &::after {
+      content: '';
+      position: absolute;
+      width: 4px;
+      height: 14px;
+      background: var(--theme-accent);
+      clip-path: polygon(0 0, 2px 0, 100% 4px, 100% calc(100% - 4px), 2px 100%, 0 100%);
+      pointer-events: none;
+    }
+
+    &::before {
+      left: 0;
+    }
+
+    &::after {
+      right: 0;
+      transform: scaleX(-1);
+    }
+
+    mat-icon:not(.download-badge) {
+      color: var(--theme-accent);
+    }
   }
 }
 
@@ -156,7 +180,6 @@
   }
 
   .navigation-item {
-    padding-left: 10px;
     justify-content: flex-start;
   }
 }
