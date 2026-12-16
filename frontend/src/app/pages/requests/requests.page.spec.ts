@@ -1,5 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import type { MockInstance } from 'vitest';
+import { userEvent } from 'vitest/browser';
 import { signal, WritableSignal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
@@ -153,6 +154,24 @@ describe('RequestsPage', () => {
     fixture.detectChanges();
 
     expect(stub.loadAsync).toHaveBeenCalled();
+  });
+
+  it('moves between requests without activating an action and tabs into the focused request', async () => {
+    stub.requests.set([createRequest({ posterPath: null }), createRequest({ id: '2', status: 'approved', posterPath: null })]);
+    fixture.detectChanges();
+    const root: HTMLElement = fixture.nativeElement;
+    const items = root.querySelectorAll<HTMLElement>('.requests-list-item');
+    const firstAction = (item: HTMLElement) => Array.from(item.querySelectorAll('button')).find((button) => button.checkVisibility())!;
+    firstAction(items[0]).focus();
+    await userEvent.keyboard('{ArrowDown}');
+    expect(document.activeElement).toBe(items[1]);
+    expect(getComputedStyle(items[1]).outlineWidth).toBe('2px');
+    await userEvent.keyboard('{Tab}');
+    expect(document.activeElement).toBe(firstAction(items[1]));
+    await userEvent.keyboard('{ArrowUp}');
+    expect(document.activeElement).toBe(items[0]);
+    expect(stub.approveAsync).not.toHaveBeenCalled();
+    expect(dialog.open).not.toHaveBeenCalled();
   });
 
   it('renders request rows with title, type, status, requester and absolute poster urls', () => {

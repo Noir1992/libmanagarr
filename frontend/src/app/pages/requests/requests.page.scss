@@ -1,3 +1,14 @@
+button:focus-visible,
+.requests-list-item:focus-visible,
+.requests-not-configured-state:focus-visible {
+  outline: 2px solid var(--theme-accent);
+  outline-offset: 2px;
+}
+
+button[mat-menu-item]:focus-visible {
+  outline-offset: -2px;
+}
+
 .requests-not-configured-state {
   display: flex;
   flex-direction: column;
