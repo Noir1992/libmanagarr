@@ -68,37 +68,39 @@
     <ng-container matColumnDef="actions">
       <th mat-header-cell *matHeaderCellDef>{{ taskActionsColumnLabel() }}</th>
       <td mat-cell *matCellDef="let row">
+        @let hasActions = !row.readOnly || row.canRunManually;
+        @let feedback = hasActions ? taskFeedback(row) : null;
+        @let busy = feedback === 'loading';
         <div class="task-actions">
           @if (!row.readOnly) {
             <button
               type="button"
               mat-icon-button
               class="material-symbols-outlined task-edit"
-              [disabled]="taskService.states()[row.taskKey]?.saving"
+              [disabled]="busy"
               [attr.aria-label]="taskEditLabel()"
               (click)="openTaskEditorAsync(row)"
             >
               edit
             </button>
           }
-          @if (row.canRunManually) {
+          @if (busy) {
+            <span class="task-progress" role="progressbar" [attr.aria-label]="row.name">
+              <app-feedback-icon state="loading" variant="inline" />
+            </span>
+          } @else if (row.canRunManually) {
             <button
               type="button"
               mat-icon-button
               class="material-symbols-outlined"
-              [disabled]="taskService.states()[row.taskKey]?.saving || taskService.states()[row.taskKey]?.running"
               [attr.aria-label]="taskRunNowLabel()"
               (click)="runTaskNowAsync(row)"
             >
               play_arrow
             </button>
           }
-          @if (!row.readOnly || row.canRunManually) {
-            <app-feedback-icon
-              [state]="taskFeedback(row)"
-              variant="inline"
-              [tooltipText]="taskService.states()[row.taskKey]?.error ?? null"
-            />
+          @if (!busy && hasActions) {
+            <app-feedback-icon [state]="feedback" variant="inline" [tooltipText]="taskService.states()[row.taskKey]?.error ?? null" />
           }
           @if (taskService.states()[row.taskKey]?.error; as error) {
             <span class="feedback error" role="alert">{{ error }}</span>

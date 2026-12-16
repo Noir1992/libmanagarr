@@ -30,6 +30,13 @@ th.mat-column-actions {
   flex-wrap: nowrap;
   white-space: nowrap;
 
+  .task-progress {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+  }
+
   button {
     --mat-icon-button-state-layer-size: 26px;
     margin: 3px;
