@@ -1,11 +1,13 @@
 import { accentColorFr } from './_i18n-accent-color';
 import { TranslationKey } from './_i18n-key';
+import { navigationCountsFr } from './_i18n-navigation-counts';
 import { requestLiveFr } from './_i18n-request-live';
 import { webhooksFr } from './_i18n-webhooks';
 import { downloadsFr } from './_i18n-downloads';
 import { queueFr } from './_i18n-queue';
 
 export const i18nFr: Record<TranslationKey, string> = {
+  ...navigationCountsFr,
   ...requestLiveFr,
   ...webhooksFr,
   ...downloadsFr,
@@ -781,8 +783,6 @@ export const i18nFr: Record<TranslationKey, string> = {
     'Rechargez les propositions pour vérifier le fichier existant. Aucun fichier ni lien n’est adopté ou remplacé automatiquement.',
   'symlinks.suggestions.alternatives': 'Autres sources compatibles :',
   'symlinks.suggestions.confirm': 'Créer un lien',
-  'symlinks.suggestions.count': '{count} propositions de liens symboliques en attente',
-  'symlinks.suggestions.countOne': '{count} proposition de lien symbolique en attente',
   'symlinks.suggestions.empty': "Aucune proposition en attente. Un nouvel appariement lit l'état actuel des applications.",
   'symlinks.suggestions.reject': 'Refuser',
   'symlinks.suggestions.stale': 'Ce qui fondait cette proposition a changé ; un nouvel appariement redonne le motif actuel.',

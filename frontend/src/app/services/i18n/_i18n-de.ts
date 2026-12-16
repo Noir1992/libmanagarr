@@ -1,11 +1,13 @@
 import { accentColorDe } from './_i18n-accent-color';
 import { TranslationKey } from './_i18n-key';
+import { navigationCountsDe } from './_i18n-navigation-counts';
 import { requestLiveDe } from './_i18n-request-live';
 import { webhooksDe } from './_i18n-webhooks';
 import { downloadsDe } from './_i18n-downloads';
 import { queueDe } from './_i18n-queue';
 
 export const i18nDe: Record<TranslationKey, string> = {
+  ...navigationCountsDe,
   ...requestLiveDe,
   ...webhooksDe,
   ...downloadsDe,
@@ -778,8 +780,6 @@ export const i18nDe: Record<TranslationKey, string> = {
     'Lade die Vorschläge neu, um die vorhandene Datei zu prüfen. Dateien und Links werden weder automatisch übernommen noch überschrieben.',
   'symlinks.suggestions.alternatives': 'Weitere passende Quellen:',
   'symlinks.suggestions.confirm': 'Link anlegen',
-  'symlinks.suggestions.count': '{count} offene Symlink-Vorschläge',
-  'symlinks.suggestions.countOne': '{count} offener Symlink-Vorschlag',
   'symlinks.suggestions.empty': 'Keine offenen Vorschläge. Ein Neuabgleich liest die aktuellen Stände der Anwendungen.',
   'symlinks.suggestions.reject': 'Ablehnen',
   'symlinks.suggestions.stale': 'Der Anlass dieses Vorschlags hat sich geändert; ein Neuabgleich erzeugt die aktuelle Begründung.',

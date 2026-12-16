@@ -1,9 +1,5 @@
 export const queueEn = {
   'navigation.queue': 'Queue',
-  'queue.countOne': '{count} queue item',
-  'queue.count': '{count} queue items',
-  'queue.countOne.stale': '{count} queue item (out of date)',
-  'queue.count.stale': '{count} queue items (out of date)',
   'queue.title': 'Queue',
   'queue.description': 'Every entry of Activity → Queue across the configured instances, read-only.',
   'queue.movies': 'Movies',
@@ -30,10 +26,6 @@ export type QueueTranslationKey = keyof typeof queueEn;
 
 export const queueDe: Record<QueueTranslationKey, string> = {
   'navigation.queue': 'Queue',
-  'queue.countOne': '{count} Eintrag in der Queue',
-  'queue.count': '{count} Einträge in der Queue',
-  'queue.countOne.stale': '{count} Eintrag in der Queue (veraltet)',
-  'queue.count.stale': '{count} Einträge in der Queue (veraltet)',
   'queue.title': 'Queue',
   'queue.description': 'Alle Einträge aus Activity → Queue der eingerichteten Instanzen, unveränderlich.',
   'queue.movies': 'Filme',
@@ -59,10 +51,6 @@ export const queueDe: Record<QueueTranslationKey, string> = {
 
 export const queueFr: Record<QueueTranslationKey, string> = {
   'navigation.queue': 'File',
-  'queue.countOne': '{count} élément dans la file',
-  'queue.count': '{count} éléments dans la file',
-  'queue.countOne.stale': '{count} élément dans la file (données anciennes)',
-  'queue.count.stale': '{count} éléments dans la file (données anciennes)',
   'queue.title': 'File',
   'queue.description': 'Toutes les entrées de Activity → File des instances configurées, en lecture seule.',
   'queue.movies': 'Films',
