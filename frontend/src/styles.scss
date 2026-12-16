@@ -243,7 +243,7 @@ button.danger-button {
 }
 
 button.primary-button {
-  color: var(--theme-text);
+  color: var(--theme-on-accent);
   background: var(--theme-accent);
 }
 
@@ -253,12 +253,12 @@ button.primary-button:hover:not(:disabled) {
 }
 
 button.secondary-button {
-  color: var(--theme-accent);
+  color: var(--theme-link-hover);
   background: var(--theme-accent-soft);
 }
 
 button.secondary-button:hover:not(:disabled) {
-  color: var(--theme-info-color);
+  color: var(--theme-link-hover);
   background: var(--theme-interactive-hover-bg);
 }
 

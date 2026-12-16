@@ -1,3 +1,4 @@
+import { AccentColorTranslationKey } from './_i18n-accent-color';
 import { WebhookTranslationKey } from './_i18n-webhooks';
 import { RequestLiveTranslationKey } from './_i18n-request-live';
 import { DownloadTranslationKey } from './_i18n-downloads';
@@ -14,6 +15,7 @@ export type TranslationKey =
   | WebhookTranslationKey
   | DownloadTranslationKey
   | QueueTranslationKey
+  | AccentColorTranslationKey
   | 'settings.backup.errorSizeLimit'
   | 'settings.backup.errorRequiredSpace'
   | 'settings.sizeUnits'

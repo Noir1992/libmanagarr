@@ -1,3 +1,26 @@
+@use 'sass:map';
+
+$light-accents: (
+  'blue': #1f6feb,
+  'violet': #7041bf,
+  'teal': #006c69,
+  'green': #277032,
+  'pink': #ac2765,
+);
+$dark-accents: (
+  'blue': #7cc4ff,
+  'violet': #c4a7ff,
+  'teal': #63d9cc,
+  'green': #8cdb92,
+  'pink': #ff9fc6,
+);
+
+@mixin accent-swatches($palette) {
+  @each $name, $value in $palette {
+    --accent-#{$name}: #{$value};
+  }
+}
+
 :root {
   --theme-color-scheme: light;
   --theme-download-active: #155e9b;
@@ -11,14 +34,25 @@
   --theme-border-radius: var(--theme-default-gap-small);
   --theme-text: #16202a;
   --theme-muted: #546270;
-  --theme-accent: #1f6feb;
-  --theme-accent-soft: rgb(31 111 235 / 10%);
-  --theme-badge-bg: #4d8fef;
+  @include accent-swatches($light-accents);
+  --theme-accent: var(--accent-blue);
+  @each $name in map.keys($light-accents) {
+    &[data-accent='#{$name}'] {
+      --theme-accent: var(--accent-#{$name});
+    }
+  }
+  --theme-on-accent: #ffffff;
+  --theme-accent-soft: color-mix(in srgb, var(--theme-accent) 10%, transparent);
+  --theme-badge-bg: color-mix(in srgb, var(--theme-accent) 65%, white);
   --theme-input: color-mix(in srgb, var(--theme-panel-bg) 96%, #eef3f8);
   --theme-input-disabled: color-mix(in srgb, var(--theme-panel-bg) 82%, #9aa6b2);
   --theme-input-hover: color-mix(in srgb, var(--theme-accent-soft) 55%, transparent);
   --theme-input-selected: color-mix(in srgb, var(--theme-input-hover) 50%, transparent);
-  --theme-link-hover: #1559c8;
+  --theme-link-hover: color-mix(in srgb, var(--theme-accent) 80%, black);
+  &[data-accent='blue'] {
+    --theme-link-hover: #1559c8;
+    --theme-badge-bg: #4d8fef;
+  }
   --theme-control-icon: #4f5d68;
   --theme-table-head: #dde7ee;
   --theme-table-rule: rgb(22 32 42 / 8%);
@@ -60,10 +94,15 @@ html[data-theme='dark'] {
   --theme-input-disabled: color-mix(in srgb, var(--theme-panel-bg) 75%, #686868);
   --theme-text: #f3f6f8;
   --theme-muted: #a9b5c1;
-  --theme-accent: #7cc4ff;
-  --theme-accent-soft: rgb(124 196 255 / 12%);
-  --theme-badge-bg: #2f6ecb;
-  --theme-link-hover: #a4daff;
+  @include accent-swatches($dark-accents);
+  --theme-on-accent: #0f151c;
+  --theme-accent-soft: color-mix(in srgb, var(--theme-accent) 12%, transparent);
+  --theme-badge-bg: color-mix(in srgb, var(--theme-accent) 50%, var(--theme-panel-bg));
+  --theme-link-hover: color-mix(in srgb, var(--theme-accent) 70%, white);
+  &[data-accent='blue'] {
+    --theme-link-hover: #a4daff;
+    --theme-badge-bg: #2f6ecb;
+  }
   --theme-control-icon: #f8fbff;
   --theme-table-head: #1a222b;
   --theme-table-rule: rgb(220 232 242 / 8%);

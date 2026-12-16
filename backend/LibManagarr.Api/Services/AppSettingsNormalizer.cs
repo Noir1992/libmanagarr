@@ -13,6 +13,7 @@ public static class AppSettingsNormalizer
             DateFormat = settings.DateFormat,
             TimeFormat = settings.TimeFormat,
             TitleSorting = TitleSortingSettingsRules.Normalize(settings.TitleSorting),
+            AccentColor = AccentColors.IsValid(settings.AccentColor) ? settings.AccentColor : AccentColors.Default,
             Theme = settings.Theme,
             SizeUnitSystem = settings.SizeUnitSystem,
             SonarrInstances = NormalizeInstances(settings.SonarrInstances),

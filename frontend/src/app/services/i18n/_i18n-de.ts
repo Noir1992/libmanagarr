@@ -1,3 +1,4 @@
+import { accentColorDe } from './_i18n-accent-color';
 import { TranslationKey } from './_i18n-key';
 import { requestLiveDe } from './_i18n-request-live';
 import { webhooksDe } from './_i18n-webhooks';
@@ -9,6 +10,7 @@ export const i18nDe: Record<TranslationKey, string> = {
   ...webhooksDe,
   ...downloadsDe,
   ...queueDe,
+  ...accentColorDe,
   'settings.backup.errorSizeLimit': 'Das Backup überschreitet die zulässige Größe. Grenze: {size}.',
   'settings.backup.errorRequiredSpace': 'Es ist zu wenig Speicherplatz vorhanden. Benötigt: {size}.',
   'settings.sizeUnits': 'Einheiten für Dateigrößen',

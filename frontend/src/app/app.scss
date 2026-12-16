@@ -76,8 +76,22 @@
     background: var(--theme-interactive-hover-bg);
   }
 
-  &.is-active mat-icon:not(.download-badge) {
-    color: var(--theme-accent);
+  &.is-active {
+    position: relative;
+
+    &::before {
+      content: '';
+      position: absolute;
+      left: 0;
+      width: 2px;
+      height: 16px;
+      background: var(--theme-accent);
+      pointer-events: none;
+    }
+
+    mat-icon:not(.download-badge) {
+      color: var(--theme-accent);
+    }
   }
 }
 

@@ -10,6 +10,8 @@ public sealed class AppSettings
 
     public SizeUnitSystem SizeUnitSystem { get; set; } = SizeUnitSystem.Decimal;
 
+    public string AccentColor { get; set; } = AccentColors.Default;
+
     public ThemeMode Theme { get; set; } = ThemeMode.System;
 
     public List<ArrInstanceSettings> SonarrInstances { get; set; } = [];

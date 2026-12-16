@@ -4,6 +4,15 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
+.accent-swatch {
+  display: inline-block;
+  width: 0.875rem;
+  height: 0.875rem;
+  margin-inline-end: var(--theme-default-gap-small);
+  border-radius: 50%;
+  vertical-align: middle;
+}
+
 @media (max-width: 720px) {
   .settings-general-grid {
     grid-template-columns: minmax(0, 1fr);

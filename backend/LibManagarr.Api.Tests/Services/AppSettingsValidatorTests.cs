@@ -5,6 +5,21 @@ namespace LibManagarr.Api.Tests.Services;
 
 public sealed class AppSettingsValidatorTests
 {
+    [Theory]
+    [InlineData("Blue", true)]
+    [InlineData("Violet", true)]
+    [InlineData("Teal", true)]
+    [InlineData("Green", true)]
+    [InlineData("Pink", true)]
+    [InlineData("blue", false)]
+    [InlineData("", false)]
+    [InlineData("#ff0000", false)]
+    public void ValidateGeneral_RequiresKnownAccentColor(string color, bool valid)
+    {
+        var errors = AppSettingsValidator.ValidateGeneral(new AppSettings { AccentColor = color });
+        Assert.Equal(valid, !errors.ContainsKey("accentColor"));
+    }
+
     [Fact]
     public void Validate_ShouldAllowMissingIds_BecauseNormalizerCreatesThem()
     {

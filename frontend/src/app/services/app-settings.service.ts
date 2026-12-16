@@ -19,6 +19,7 @@ import { LoggingSettingsUpdateRequestBackend } from '../interfaces/settings/logg
 import { SeerrInstanceSettings } from '../interfaces/settings/seerr-instance-settings';
 import { SyncArrInstanceResult } from '../interfaces/settings/sync-arr-instance-result';
 import { TestArrInstanceConnectionResult } from '../interfaces/settings/test-arr-instance-connection-result';
+import { APP_ACCENT_COLORS, AppAccentColor } from '../interfaces/general/app-accent-color';
 import { AppTheme } from '../interfaces/general/app-theme';
 import { TitleSortingSettings } from '../interfaces/settings/title-sorting-settings';
 import { AppI18nService } from './app-i18n.service';
@@ -35,6 +36,14 @@ export class ValidationProblemError extends Error {
 
 const DEFAULT_LANGUAGE: AppLanguage = 'en';
 const DEFAULT_THEME: AppTheme = 'system';
+const DEFAULT_ACCENT: AppAccentColor = 'blue';
+const ACCENT_TO_BACKEND: Record<AppAccentColor, NonNullable<GeneralSettingsBackend['accentColor']>> = {
+  blue: 'Blue',
+  violet: 'Violet',
+  teal: 'Teal',
+  green: 'Green',
+  pink: 'Pink',
+};
 
 const DEFAULT_LOGGING: LoggingSettings = {
   path: './logs',
@@ -102,6 +111,8 @@ export class AppSettingsService {
   readonly dateFormat = this.dateFormatState.asReadonly();
   readonly timeFormat = this.timeFormatState.asReadonly();
   readonly sizeUnitSystem = this.sizeUnitSystemState.asReadonly();
+  private readonly accentColorState = signal<AppAccentColor>(DEFAULT_ACCENT);
+  readonly accentColor = this.accentColorState.asReadonly();
   private readonly themeState: WritableSignal<AppTheme> = signal<AppTheme>(DEFAULT_THEME);
   private readonly titleSortingState = signal<TitleSortingSettings>({ enabled: false, ignoredLeadingWords: [] });
   private readonly sonarrInstancesState: WritableSignal<ArrInstanceSettings[]> = signal<ArrInstanceSettings[]>(DEFAULT_SONARR_INSTANCES);
@@ -156,6 +167,7 @@ export class AppSettingsService {
    */
   applyDefaultTheme(): void {
     this.applyTheme(DEFAULT_THEME);
+    this.applyAccentColor(DEFAULT_ACCENT);
   }
 
   async loadInstances(): Promise<void> {
@@ -195,6 +207,7 @@ export class AppSettingsService {
 
   async saveGeneral(settings: {
     language: AppLanguage;
+    accentColor?: AppAccentColor;
     theme: AppTheme;
     sizeUnitSystem?: SizeUnitSystem;
     dateFormat?: DateDisplayFormat;
@@ -204,6 +217,7 @@ export class AppSettingsService {
       await firstValueFrom(
         this.http.put<void>(`${this.apiUrl}general`, {
           language: APP_LANGUAGE_TO_BACKEND_LANGUAGE[settings.language],
+          ...(settings.accentColor && { accentColor: ACCENT_TO_BACKEND[settings.accentColor] }),
           theme: APP_THEME_TO_BACKEND_THEME[settings.theme],
           sizeUnitSystem: settings.sizeUnitSystem ?? this.sizeUnitSystemState(),
           dateFormat: settings.dateFormat ?? this.dateFormat(),
@@ -213,6 +227,7 @@ export class AppSettingsService {
 
       this.applyLanguage(settings.language);
       this.applyTheme(settings.theme);
+      if (settings.accentColor) this.applyAccentColor(settings.accentColor);
       this.languageState.set(settings.language);
       this.themeState.set(settings.theme);
       this.sizeUnitSystemState.set(settings.sizeUnitSystem ?? this.sizeUnitSystemState());
@@ -460,6 +475,7 @@ export class AppSettingsService {
 
       this.applyLanguage(language);
       this.applyTheme(theme);
+      this.applyAccentColor(APP_ACCENT_COLORS.find((color) => ACCENT_TO_BACKEND[color] === backendSettings.accentColor) ?? DEFAULT_ACCENT);
       this.languageState.set(language);
       this.themeState.set(theme);
       this.sizeUnitSystemState.set(backendSettings.sizeUnitSystem ?? 'Decimal');
@@ -477,6 +493,7 @@ export class AppSettingsService {
     } catch (error) {
       this.applyLanguage(DEFAULT_LANGUAGE);
       this.applyTheme(DEFAULT_THEME);
+      this.applyAccentColor(DEFAULT_ACCENT);
       this.languageState.set(DEFAULT_LANGUAGE);
       this.themeState.set(DEFAULT_THEME);
       this.sizeUnitSystemState.set('Decimal');
@@ -544,6 +561,11 @@ export class AppSettingsService {
         registerLocaleData(localeEn);
         break;
     }
+  }
+
+  private applyAccentColor(color: AppAccentColor): void {
+    this.document.documentElement.dataset['accent'] = color;
+    this.accentColorState.set(color);
   }
 
   private applyTheme(theme: AppTheme): void {

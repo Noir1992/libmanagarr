@@ -9,6 +9,7 @@ public static class AppSettingsDefaults
         return new AppSettings
         {
             Language = AppLanguage.En,
+            AccentColor = AccentColors.Default,
             Theme = ThemeMode.System,
             SonarrInstances = [],
             RadarrInstances = [],

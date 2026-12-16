@@ -9,6 +9,52 @@ namespace LibManagarr.Api.Tests.Endpoints;
 
 public sealed class GeneralSettingsPreservationTests
 {
+    [Theory]
+    [InlineData("Blue")]
+    [InlineData("Violet")]
+    [InlineData("Teal")]
+    [InlineData("Green")]
+    [InlineData("Pink")]
+    public async Task BothPuts_RoundTripAccentAndPreserveItWhenOmittedOrNull(string color)
+    {
+        StubSettingsService service = new(new AppSettings { AccentColor = "Pink" });
+        Assert.IsType<NoContent>((await SaveGeneral(new() { AccentColor = color }, service)).Result);
+        Assert.Equal(color, service.Saved!.AccentColor);
+        Assert.IsType<NoContent>((await SaveGeneral(new(), service)).Result);
+        Assert.IsType<NoContent>((await SaveGeneral(new() { AccentColor = null }, service)).Result);
+        Assert.IsType<NoContent>((await SaveFull("{}", service)).Result);
+        Assert.IsType<NoContent>((await SaveFull("""{"accentColor":null}""", service)).Result);
+        var response = await Invoke<Ok<GeneralSettingsDto>>("GetGeneralSettingsAsync", service, CancellationToken.None);
+        Assert.Equal(color, response.Value!.AccentColor);
+
+        Assert.IsType<NoContent>((await SaveFull("""{"accentColor":"Blue"}""", service)).Result);
+        Assert.Equal("Blue", service.Saved!.AccentColor);
+        Assert.IsType<NoContent>((await SaveFull(JsonSerializer.Serialize(new { accentColor = color }), service)).Result);
+        Assert.Equal(color, service.Saved!.AccentColor);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("teal")]
+    [InlineData("#ff0000")]
+    public async Task BothPuts_RejectInvalidAccentWithoutSaving(string color)
+    {
+        StubSettingsService service = new(new AppSettings());
+        var general = await SaveGeneral(new() { AccentColor = color }, service);
+        var full = await SaveFull(JsonSerializer.Serialize(new { accentColor = color }), service);
+        foreach (var result in new[] { general, full })
+            Assert.Contains("accentColor", Assert.IsType<ValidationProblem>(result.Result).ProblemDetails.Errors.Keys);
+        Assert.Null(service.Saved);
+    }
+
+    [Fact]
+    public async Task FullPut_RejectsNumericAccentWithoutSaving()
+    {
+        StubSettingsService service = new(new AppSettings());
+        Assert.IsType<ValidationProblem>((await SaveFull("""{"accentColor":42}""", service)).Result);
+        Assert.Null(service.Saved);
+    }
+
     [Fact]
     public async Task SaveGeneralSettings_ShouldPreserveSnapshotsAndFilterValues()
     {
@@ -180,7 +226,7 @@ public sealed class GeneralSettingsPreservationTests
     private sealed class StubSettingsService(AppSettings settings) : ISettingsService
     {
         public AppSettings? Saved { get; private set; }
-        public Task<AppSettings> GetAsync(CancellationToken cancellationToken) => Task.FromResult(settings);
+        public Task<AppSettings> GetAsync(CancellationToken cancellationToken) => Task.FromResult(Saved ?? settings);
         public Task<AppSettings> SaveAsync(AppSettings value, CancellationToken cancellationToken)
         {
             Saved = value;

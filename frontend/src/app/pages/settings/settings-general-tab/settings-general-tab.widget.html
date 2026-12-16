@@ -3,7 +3,7 @@
 <section class="tab-content" [formGroup]="settingsForm">
   <section class="card">
     <div class="card-header">{{ appearanceHeading() }}</div>
-    <div class="card-content">
+    <div class="card-content settings-general-grid">
       <div class="field">
         <div class="field-label-row">
           <label id="theme-select-label" for="theme-select">{{ themeHeading() }}</label>
@@ -30,6 +30,43 @@
 
         @if (fieldFeedbackMessage('theme')) {
           <p class="field-error">{{ fieldFeedbackMessage('theme') }}</p>
+        }
+      </div>
+      <div class="field">
+        <div class="field-label-row">
+          <label id="accent-color-select-label" for="accent-color-select">{{ accentColorHeading() }}</label>
+          <app-info-icon [messageText]="accentColorInfoMessage()" />
+        </div>
+
+        <div class="field-control-wrap">
+          <mat-select
+            id="accent-color-select"
+            formControlName="accentColor"
+            [class.has-error]="fieldFeedbackMessage('accentColor') !== null"
+            [aria-labelledby]="'accent-color-select-label'"
+            [attr.aria-describedby]="fieldFeedbackMessage('accentColor') ? 'accent-color-error' : null"
+          >
+            <mat-select-trigger>
+              @let selected = settingsForm.controls.accentColor.value;
+              <span class="accent-swatch" aria-hidden="true" [style.background-color]="'var(--accent-' + selected + ')'"></span>
+              {{ accentColorLabel(selected) }}
+            </mat-select-trigger>
+            @for (color of accentColorOptions; track color) {
+              <mat-option [value]="color">
+                <span class="accent-swatch" aria-hidden="true" [style.background-color]="'var(--accent-' + color + ')'"></span>
+                {{ accentColorLabel(color) }}
+              </mat-option>
+            }
+          </mat-select>
+          <app-feedback-icon
+            [state]="generalFieldSavingState().accentColor ? 'loading' : fieldFeedback('accentColor')"
+            variant="overlay-space"
+            [tooltipText]="fieldFeedbackMessage('accentColor')"
+          />
+        </div>
+
+        @if (fieldFeedbackMessage('accentColor')) {
+          <p id="accent-color-error" class="field-error" role="alert">{{ fieldFeedbackMessage('accentColor') }}</p>
         }
       </div>
     </div>
