@@ -1,0 +1,110 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended"],
+  "ignorePaths": [],
+  "enabledManagers": ["npm", "nuget", "github-actions", "dockerfile"],
+  "includePaths": [
+    "frontend/package.json",
+    "frontend/package-lock.json",
+    "tests/e2e/package.json",
+    "tests/e2e/package-lock.json",
+    "backend/LibManagarr.Api/LibManagarr.Api.csproj",
+    "backend/LibManagarr.Api.Tests/LibManagarr.Api.Tests.csproj",
+    ".github/workflows/ci.yml",
+    ".github/workflows/e2e.yml",
+    ".github/workflows/release.yml",
+    "Dockerfile"
+  ],
+  "timezone": "Europe/Berlin",
+  "schedule": ["* * * * 1"],
+  "prConcurrentLimit": 3,
+  "prHourlyLimit": 2,
+  "dependencyDashboard": { "enabled": true },
+  "automerge": false,
+  "ignoreUnstable": true,
+  "minimumReleaseAge": "7 days",
+  "lockFileMaintenance": { "enabled": false },
+  "packageRules": [
+    {
+      "matchUpdateTypes": ["major"],
+      "dependencyDashboardApproval": true
+    },
+    {
+      "matchManagers": ["npm"],
+      "matchFileNames": ["frontend/package.json"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "frontend dependencies"
+    },
+    {
+      "matchManagers": ["npm"],
+      "matchFileNames": ["frontend/package.json"],
+      "matchPackageNames": ["@angular/**", "@angular-devkit/**"],
+      "matchUpdateTypes": ["major", "minor", "patch"],
+      "groupName": "Angular"
+    },
+    {
+      "matchManagers": ["npm"],
+      "matchFileNames": ["tests/e2e/package.json"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "E2E tools"
+    },
+    {
+      "matchManagers": ["npm"],
+      "matchFileNames": ["tests/e2e/package.json"],
+      "matchUpdateTypes": ["major"],
+      "additionalBranchPrefix": "e2e-"
+    },
+    {
+      "matchManagers": ["nuget"],
+      "matchFileNames": ["backend/LibManagarr.Api/LibManagarr.Api.csproj"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "API dependencies"
+    },
+    {
+      "matchManagers": ["nuget"],
+      "matchFileNames": ["backend/LibManagarr.Api.Tests/LibManagarr.Api.Tests.csproj"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "API test dependencies"
+    },
+    {
+      "matchManagers": ["github-actions"],
+      "matchDepTypes": ["action"],
+      "matchUpdateTypes": ["minor", "patch", "digest"],
+      "groupName": "GitHub Actions"
+    },
+    {
+      "matchManagers": ["dockerfile"],
+      "dependencyDashboardApproval": true,
+      "pinDigests": false
+    },
+    {
+      "matchManagers": ["dockerfile"],
+      "matchPackageNames": ["mcr.microsoft.com/dotnet/sdk", "mcr.microsoft.com/dotnet/aspnet"],
+      "groupName": ".NET base images",
+      "groupSlug": "dotnet-base-images",
+      "description": "Renovate cannot determine release timestamps for Microsoft Container Registry tags. Review age before approval.",
+      "minimumReleaseAgeBehaviour": "timestamp-optional"
+    },
+    {
+      "matchManagers": ["npm"],
+      "matchDepTypes": ["packageManager"],
+      "enabled": false
+    },
+    {
+      "matchManagers": ["npm"],
+      "matchFileNames": ["tests/e2e/package.json"],
+      "matchPackageNames": ["@playwright/test"],
+      "enabled": false
+    },
+    {
+      "matchManagers": ["github-actions"],
+      "matchDepTypes": ["!action"],
+      "enabled": false
+    },
+    {
+      "matchManagers": ["dockerfile"],
+      "matchPackageNames": ["!node", "!mcr.microsoft.com/dotnet/sdk", "!mcr.microsoft.com/dotnet/aspnet"],
+      "enabled": false
+    }
+  ]
+}
