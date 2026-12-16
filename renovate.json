@@ -23,6 +23,12 @@
   "automerge": false,
   "ignoreUnstable": true,
   "minimumReleaseAge": "7 days",
+  "logLevelRemap": [
+    {
+      "matchMessage": "/^Some (release|upgrade)\\(s\\) did not have a releaseTimestamp, but as we're running with minimumReleaseAgeBehaviour=timestamp-optional, proceeding\\./",
+      "newLogLevel": "info"
+    }
+  ],
   "lockFileMaintenance": { "enabled": false },
   "packageRules": [
     {
