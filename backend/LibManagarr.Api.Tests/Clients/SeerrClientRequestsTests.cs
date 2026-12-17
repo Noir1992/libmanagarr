@@ -2,11 +2,109 @@ using System.Net;
 using System.Text;
 using LibManagarr.Api.Clients;
 using LibManagarr.Api.Models;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace LibManagarr.Api.Tests.Clients;
 
 public sealed class SeerrClientRequestsTests
 {
+    [Fact]
+    public async Task GetRequests_OnlyReportsModificationsAfterCreation()
+    {
+        const string json = """
+            {
+              "results": [
+                { "id": 1, "createdAt": "2026-10-01T10:00:00Z", "updatedAt": "2026-10-01T12:00:00+02:00" },
+                { "id": 2, "createdAt": "2026-10-01T10:00:00Z", "updatedAt": "2026-10-02T10:00:00Z" },
+                { "id": 3, "createdAt": "2026-10-01T10:00:00Z" },
+                { "id": 4, "createdAt": "2026-10-01T10:00:00Z", "updatedAt": "invalid" }
+              ]
+            }
+            """;
+        SeerrClient client = new(new HttpClient(new StubJsonHandler(json)));
+
+        var result = await client.GetRequestsAsync(CreateInstance(), 1, 10, "createdAt", "desc", null, CancellationToken.None);
+
+        Assert.Null(result.Requests[0].ModifiedAt);
+        Assert.Equal(new DateTimeOffset(2026, 10, 2, 10, 0, 0, TimeSpan.Zero), result.Requests[1].ModifiedAt);
+        Assert.Null(result.Requests[2].ModifiedAt);
+        Assert.Null(result.Requests[3].ModifiedAt);
+    }
+
+    [Theory]
+    [InlineData("asc", "1", "3", "4", "2")]
+    [InlineData("desc", "2", "4", "1", "3")]
+    public async Task GetRequests_SortsByDisplayedModificationDateBeforePaging(
+        string direction, string first, string second, string third, string fourth)
+    {
+        StubJsonHandler handler = new("""
+            {
+              "results": [
+                { "id": 1, "createdAt": "2026-10-10T10:00:00Z", "updatedAt": "2026-10-10T12:00:00+02:00" },
+                { "id": 2, "createdAt": "2026-10-01T10:00:00Z", "updatedAt": "2026-10-05T10:00:00Z" },
+                { "id": 3, "createdAt": "2026-10-03T10:00:00Z" },
+                { "id": 4, "createdAt": "2026-10-01T10:00:00Z", "updatedAt": "2026-10-02T10:00:00Z" }
+              ]
+            }
+            """);
+        SeerrClient client = new(new HttpClient(handler));
+
+        var pageOne = await client.GetRequestsAsync(CreateInstance(), 1, 2, "updatedAt", direction, null, CancellationToken.None);
+        Assert.Contains($"take={SeerrClient.MaxRequestWindow}", handler.CapturedRequest!.RequestUri!.Query);
+        var pageTwo = await client.GetRequestsAsync(CreateInstance(), 2, 2, "updatedAt", direction, null, CancellationToken.None);
+
+        Assert.Equal([first, second], pageOne.Requests.Select(row => row.Id));
+        Assert.Equal([third, fourth], pageTwo.Requests.Select(row => row.Id));
+        Assert.Equal(4, pageOne.Total);
+    }
+
+    [Theory]
+    [InlineData("asc", "3", "2")]
+    [InlineData("desc", "2", "3")]
+    public async Task GetRequests_SortsByRequesterBeforePagingAndKeepsMissingNamesLast(string order, string first, string second)
+    {
+        StubJsonHandler handler = new("""
+            {
+              "results": [
+                { "id": 1 },
+                { "id": 2, "requestedBy": { "displayName": "Zoe" } },
+                { "id": 3, "requestedBy": { "displayName": "alice" } }
+              ]
+            }
+            """);
+        SeerrClient client = new(new HttpClient(handler));
+
+        var result = await client.GetRequestsAsync(CreateInstance(), 1, 2, "requestedBy", order, "pending", CancellationToken.None);
+
+        Assert.Contains("filter=pending", handler.CapturedRequest!.RequestUri!.Query);
+        Assert.Contains($"take={SeerrClient.MaxRequestWindow}", handler.CapturedRequest.RequestUri.Query);
+        Assert.Equal(3, result.Total);
+        Assert.Equal([first, second], result.Requests.Select(row => row.Id));
+    }
+
+    [Fact]
+    public async Task GetRequests_SortsResolvedTitlesAcrossPagesAndReusesMetadata()
+    {
+        StubMetadataHandler handler = new("""
+            {
+              "results": [
+                { "id": 1, "media": { "title": "Beta" } },
+                { "id": 2, "type": "movie", "media": { "tmdbId": 10, "title": "Zebra" } }
+              ]
+            }
+            """, """{ "title": "The Arrival" }""");
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        SeerrClient client = new(new HttpClient(handler), cache);
+        TitleSortingSettings settings = new() { Enabled = true, IgnoredLeadingWords = ["the"] };
+
+        var first = await client.GetRequestsAsync(CreateInstance(), 1, 1, "title", "asc", null, CancellationToken.None, settings);
+        var second = await client.GetRequestsAsync(CreateInstance(), 2, 1, "title", "asc", null, CancellationToken.None, settings);
+
+        Assert.Equal("The Arrival", Assert.Single(first.Requests).Title);
+        Assert.Equal("Beta", Assert.Single(second.Requests).Title);
+        Assert.Single(handler.MetadataPaths);
+    }
+
     [Fact]
     public async Task GetRequests_MapsPagedSeerrResponse()
     {

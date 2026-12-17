@@ -2,10 +2,12 @@ using System.Globalization;
 using System.Net.Http.Headers;
 using System.Text.Json;
 using LibManagarr.Api.Models;
+using LibManagarr.Api.Services;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace LibManagarr.Api.Clients;
 
-public sealed class SeerrClient(HttpClient httpClient)
+public sealed class SeerrClient(HttpClient httpClient, IMemoryCache? cache = null)
 {
     public async Task<int> GetPendingCountAsync(SeerrInstanceSettings instance, CancellationToken token)
     {
@@ -37,7 +39,9 @@ public sealed class SeerrClient(HttpClient httpClient)
         await SendAsync(HttpMethod.Post, instance, "/api/v1/settings/notifications/webhook", body, token);
     }
 
-    // Bounded parallelism for the per-media metadata calls that enrich one page of requests.
+    // Seerr returns the head of the result set. Bound both deep paging and local sorting.
+    public const int MaxRequestWindow = 1000;
+
     private const int MetadataConcurrency = 8;
 
     // Overseerr sends the request status as a numeric enum; the plan's names map by position.
@@ -75,15 +79,21 @@ public sealed class SeerrClient(HttpClient httpClient)
         string sortField,
         string sortOrder,
         string? statusFilter,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        TitleSortingSettings? titleSorting = null)
     {
-        // Seerr rejects unknown query parameters and has no server-side page parameter, so the
-        // window is fetched with take = page * limit and sliced in memory below.
+        bool byTitle = sortField.Equals("title", StringComparison.OrdinalIgnoreCase);
+        bool byRequester = sortField.Equals("requestedBy", StringComparison.OrdinalIgnoreCase);
+        bool byModified = sortField.Equals("updatedAt", StringComparison.OrdinalIgnoreCase);
+        bool localSort = byTitle || byRequester || byModified;
+        // Keep the same candidates and tie order when reversing a local sort.
+        int take = localSort ? MaxRequestWindow : page * limit;
+        string direction = localSort ? "desc" : sortOrder.ToLowerInvariant();
         List<string> queryParts =
         [
-            $"take={page * limit}",
-            $"sort={MapSortField(sortField)}",
-            $"sortDirection={Uri.EscapeDataString(sortOrder.ToLowerInvariant())}",
+            $"take={take}",
+            byModified ? "sort=modified" : "sort=added",
+            $"sortDirection={Uri.EscapeDataString(direction)}",
         ];
         if (!string.IsNullOrWhiteSpace(statusFilter))
         {
@@ -95,22 +105,51 @@ public sealed class SeerrClient(HttpClient httpClient)
             $"/api/v1/request?{string.Join('&', queryParts)}",
             cancellationToken);
 
-        // The server always answers with page 1 of the filtered result set, so the requested
-        // window is cut from the fetched head and the reported total comes from pageInfo.results.
-        List<SeerrRequestResource> window = [.. (resource?.Results ?? [])
-            .Skip((page - 1) * limit)
-            .Take(limit)];
-        List<SeerrRequest> requests = [.. window.Select(MapRequest)];
+        List<SeerrRequestResource> rows = resource?.Results ?? [];
+        int offset = (page - 1) * limit;
+        bool descending = sortOrder.Equals("desc", StringComparison.OrdinalIgnoreCase);
+        IEnumerable<SeerrRequestResource> ordered = rows;
+        if (byRequester)
+        {
+            ordered = SortByText(rows, row => row.RequestedBy?.DisplayName, descending);
+        }
+        else if (byModified)
+        {
+            // Seerr also sorts unchanged requests by their creation timestamp. Sort the
+            // displayed nullable date instead, with null first ascending and last descending.
+            ordered = descending
+                ? rows.OrderByDescending(row => RequestDates(row).ModifiedAt)
+                : rows.OrderBy(row => RequestDates(row).ModifiedAt);
+        }
 
+        // Only title sorting needs the resolved media names before pagination.
+        List<SeerrRequestResource> window = byTitle ? rows : [.. ordered.Skip(offset).Take(limit)];
+        List<SeerrRequest> requests = [.. window.Select(MapRequest)];
         await EnrichWithMediaMetadataAsync(instance, window, requests, cancellationToken);
+
+        if (byTitle)
+        {
+            titleSorting ??= new();
+            string? TitleKey(SeerrRequest request) =>
+                request.Title is null ? null : TitleSortKeyBuilder.Build(request.Title, titleSorting);
+            requests = [.. SortByText(requests, TitleKey, descending).Skip(offset).Take(limit)];
+        }
 
         return new SeerrRequestsResponse
         {
             Requests = requests,
-            Total = resource?.PageInfo?.TotalResults ?? (page - 1) * limit + requests.Count,
+            Total = localSort ? rows.Count : resource?.PageInfo?.TotalResults ?? offset + requests.Count,
             Page = page,
             Limit = limit,
         };
+    }
+
+    private static IOrderedEnumerable<T> SortByText<T>(IEnumerable<T> rows, Func<T, string?> key, bool descending)
+    {
+        var populatedFirst = rows.OrderBy(row => string.IsNullOrWhiteSpace(key(row)));
+        return descending
+            ? populatedFirst.ThenByDescending(key, StringComparer.OrdinalIgnoreCase)
+            : populatedFirst.ThenBy(key, StringComparer.OrdinalIgnoreCase);
     }
 
     // Write operations verified against the live Seerr instance: approve and decline are POSTs
@@ -226,11 +265,14 @@ public sealed class SeerrClient(HttpClient httpClient)
             await gate.WaitAsync(cancellationToken);
             try
             {
-                SeerrMediaMetadataResource? metadata = await GetMediaMetadataAsync(
-                    instance,
-                    request.Type,
-                    tmdbId,
-                    cancellationToken);
+                // Reuse resolved titles when paging through a locally sorted result set.
+                var key = (instance.BaseUrl, instance.Id, request.Type, tmdbId);
+                SeerrMediaMetadataResource? metadata = null;
+                if (cache is null || !cache.TryGetValue(key, out metadata))
+                {
+                    metadata = await GetMediaMetadataAsync(instance, request.Type, tmdbId, cancellationToken);
+                    if (metadata is not null) cache?.Set(key, metadata, TimeSpan.FromMinutes(10));
+                }
 
                 ApplyMetadata(request, metadata, tmdbId);
             }
@@ -270,9 +312,17 @@ public sealed class SeerrClient(HttpClient httpClient)
         }
     }
 
+    private static (DateTimeOffset? RequestedAt, DateTimeOffset? ModifiedAt) RequestDates(SeerrRequestResource resource)
+    {
+        DateTimeOffset? created = ParseDate(resource.CreatedAt);
+        DateTimeOffset? updated = ParseDate(resource.UpdatedAt);
+        return (created, updated > created ? updated : null);
+    }
+
     private static SeerrRequest MapRequest(SeerrRequestResource resource)
     {
         SeerrMediaResource? media = resource.Media;
+        var dates = RequestDates(resource);
 
         return new SeerrRequest
         {
@@ -281,7 +331,8 @@ public sealed class SeerrClient(HttpClient httpClient)
             Is4kRequest = resource.Is4k ?? resource.Is4kRequest ?? false,
             Type = MapType(resource.MediaType ?? resource.Type ?? media?.MediaType),
             RequestedBy = resource.RequestedBy?.DisplayName,
-            RequestedAt = ParseDate(resource.CreatedAt),
+            RequestedAt = dates.RequestedAt,
+            ModifiedAt = dates.ModifiedAt,
             Title = media?.Title ?? HumanizeSlug(media?.ExternalServiceSlug),
             PosterPath = media?.PosterPath ?? media?.CoverPath,
             Year = ResolveYear(media),
@@ -325,12 +376,6 @@ public sealed class SeerrClient(HttpClient httpClient)
         }
 
         return char.ToUpper(words[0], CultureInfo.InvariantCulture) + words[1..];
-    }
-
-    // Seerr only sorts by "added" or "modified"; the api keeps the createdAt/updatedAt names.
-    private static string MapSortField(string sortField)
-    {
-        return sortField.Trim().ToLowerInvariant() == "updatedat" ? "modified" : "added";
     }
 
     private static string MapStatus(string? wireStatus)

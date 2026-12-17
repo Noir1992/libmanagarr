@@ -2,6 +2,8 @@ export type SeerrRequestStatus = 'pending' | 'approved' | 'declined' | 'processi
 
 export type SeerrRequestType = 'movie' | 'tv';
 
+export type RequestSortField = 'createdAt' | 'requestedBy' | 'title' | 'updatedAt';
+
 export interface SeerrRequest {
   id: string;
   status: SeerrRequestStatus;
@@ -9,6 +11,7 @@ export interface SeerrRequest {
   type: SeerrRequestType | null;
   requestedBy: string | null;
   requestedAt: string | null;
+  modifiedAt: string | null;
   title: string | null;
   posterPath: string | null;
   year: number | null;

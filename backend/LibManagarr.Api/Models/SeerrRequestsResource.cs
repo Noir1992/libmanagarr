@@ -59,6 +59,9 @@ public sealed class SeerrRequestResource
     [JsonPropertyName("createdAt")]
     public string? CreatedAt { get; set; }
 
+    [JsonPropertyName("updatedAt")]
+    public string? UpdatedAt { get; set; }
+
     [JsonPropertyName("requestedBy")]
     public SeerrUserResource? RequestedBy { get; set; }
 

@@ -1,7 +1,8 @@
 import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { computed, inject, Injectable, Signal, signal, WritableSignal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { SeerrRequest } from '../interfaces/requests/seerr-request';
+import { LibrarySortDirection } from '../enums/library-sort-direction';
+import { RequestSortField, SeerrRequest } from '../interfaces/requests/seerr-request';
 import { SeerrRequestEditOptions } from '../interfaces/requests/seerr-request-edit-options';
 import { SeerrRequestUpdate } from '../interfaces/requests/seerr-request-update';
 import { SeerrRequestsResponse } from '../interfaces/requests/seerr-requests-response';
@@ -10,8 +11,6 @@ import { TranslationKey } from './i18n/_i18n-key';
 
 const DEFAULT_PAGE: number = 1;
 const DEFAULT_LIMIT: number = 20;
-const DEFAULT_SORT_FIELD: string = 'createdAt';
-const DEFAULT_SORT_ORDER: string = 'desc';
 const NOT_CONFIGURED_PROBLEM_CODE: string = 'seerr-not-configured';
 const STATUS_STORAGE_KEY = 'requests:status';
 const FILTERS = new Set(['pending', 'approved', 'processing', 'available', 'failed']);
@@ -37,8 +36,8 @@ export class RequestsService {
   private readonly limitState: WritableSignal<number> = signal<number>(DEFAULT_LIMIT);
   private readonly statusFilterState: WritableSignal<string | null> = signal<string | null>(readStatusFilter());
   private readVersion = 0;
-  private readonly sortFieldState: WritableSignal<string> = signal<string>(DEFAULT_SORT_FIELD);
-  private readonly sortOrderState: WritableSignal<string> = signal<string>(DEFAULT_SORT_ORDER);
+  private readonly sortFieldState = signal<RequestSortField>('createdAt');
+  private readonly sortDirectionState = signal(LibrarySortDirection.DESCENDING);
   private readonly loadingState: WritableSignal<boolean> = signal<boolean>(false);
   private readonly loadErrorState: WritableSignal<string | null> = signal<string | null>(null);
   private readonly notConfiguredState: WritableSignal<boolean> = signal<boolean>(false);
@@ -47,8 +46,8 @@ export class RequestsService {
   readonly page: Signal<number> = computed((): number => this.pageState());
   readonly limit: Signal<number> = computed((): number => this.limitState());
   readonly statusFilter: Signal<string | null> = computed((): string | null => this.statusFilterState());
-  readonly sortField: Signal<string> = computed((): string => this.sortFieldState());
-  readonly sortOrder: Signal<string> = computed((): string => this.sortOrderState());
+  readonly sortField = this.sortFieldState.asReadonly();
+  readonly sortDirection = this.sortDirectionState.asReadonly();
   readonly loading: Signal<boolean> = computed((): boolean => this.loadingState());
   readonly loadError: Signal<string | null> = computed((): string | null => this.loadErrorState());
   readonly notConfigured: Signal<boolean> = computed((): boolean => this.notConfiguredState());
@@ -65,7 +64,7 @@ export class RequestsService {
         .set('page', this.pageState())
         .set('limit', this.limitState())
         .set('sortField', this.sortFieldState())
-        .set('sortOrder', this.sortOrderState());
+        .set('sortOrder', this.sortDirection() === LibrarySortDirection.ASCENDING ? 'asc' : 'desc');
 
       const statusFilter: string | null = this.statusFilterState();
       if (statusFilter !== null) {
@@ -105,6 +104,15 @@ export class RequestsService {
     await this.loadAsync();
   }
 
+  async setSortAsync(field: RequestSortField, direction: LibrarySortDirection = LibrarySortDirection.ASCENDING): Promise<void> {
+    if (this.sortField() === field && this.sortDirection() === direction) return;
+
+    this.sortFieldState.set(field);
+    this.sortDirectionState.set(direction);
+    this.pageState.set(DEFAULT_PAGE);
+    await this.loadAsync();
+  }
+
   async setPageAsync(page: number): Promise<void> {
     if (page < DEFAULT_PAGE) {
       return;
@@ -123,10 +131,8 @@ export class RequestsService {
   }
 
   async declineAsync(requestId: number, reason: string | null): Promise<void> {
-    const trimmedReason: string | null = reason?.trim() ?? null;
-    const body: { reason: string } | null = trimmedReason === null || trimmedReason.length === 0 ? null : { reason: trimmedReason };
-
-    await firstValueFrom(this.http.post<void>(`${this.apiUrl}${requestId}/decline`, body));
+    // Send JSON even when the optional reason is blank so the API matches the decline endpoint.
+    await firstValueFrom(this.http.post<void>(`${this.apiUrl}${requestId}/decline`, { reason: reason?.trim() || null }));
   }
 
   async deleteAsync(requestId: number): Promise<void> {

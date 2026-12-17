@@ -194,7 +194,7 @@ input[type='checkbox'],
   }
 }
 
-button:not([role='switch']):active,
+button:not([role='switch'], :disabled):active,
 a:active,
 [role='button']:active,
 .click-animation:active {

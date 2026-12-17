@@ -1,12 +1,11 @@
 import { AppDatePipe } from '../../pipes/app-date.pipe';
 import { ChangeDetectionStrategy, Component, computed, inject, OnInit, OnDestroy, Signal, signal, WritableSignal } from '@angular/core';
 import { MatIcon } from '@angular/material/icon';
-import { MatMenuModule } from '@angular/material/menu';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
-import { SeerrRequest, SeerrRequestStatus, SeerrRequestType } from '../../interfaces/requests/seerr-request';
+import { RequestSortField, SeerrRequest, SeerrRequestStatus, SeerrRequestType } from '../../interfaces/requests/seerr-request';
 import { SeerrRequestEditOptions } from '../../interfaces/requests/seerr-request-edit-options';
 import { SeerrRequestUpdate } from '../../interfaces/requests/seerr-request-update';
 import { AppI18nService } from '../../services/app-i18n.service';
@@ -20,6 +19,7 @@ import { RequestEditDialogWidget } from '../../widgets/request-edit-dialog/reque
 import { LoadingErrorSectionWidget } from '../../widgets/sections/loading-error-section/loading-error-section.widget';
 import { LoadingSectionWidget } from '../../widgets/sections/loading-section/loading-section.widget';
 import { NoDataSectionWidget } from '../../widgets/sections/no-data-section/no-data-section.widget';
+import { SortControlWidget, SortFieldOption } from '../../widgets/sort-control/sort-control.widget';
 
 interface RequestsFilterOption {
   readonly value: SeerrRequestStatus | null;
@@ -42,7 +42,7 @@ const FILTERABLE_STATUSES: readonly Exclude<SeerrRequestStatus, 'unknown'>[] = [
 
 @Component({
   selector: 'app-requests-page',
-  imports: [AppDatePipe, MatIcon, MatMenuModule, RouterLink, LoadingErrorSectionWidget, LoadingSectionWidget, NoDataSectionWidget],
+  imports: [AppDatePipe, MatIcon, SortControlWidget, RouterLink, LoadingErrorSectionWidget, LoadingSectionWidget, NoDataSectionWidget],
   templateUrl: './requests.page.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './requests.page.scss',
@@ -50,7 +50,7 @@ const FILTERABLE_STATUSES: readonly Exclude<SeerrRequestStatus, 'unknown'>[] = [
 export class RequestsPage implements OnInit, OnDestroy {
   private readonly live = inject(RequestLiveService);
   private unsubscribe?: () => void;
-  private readonly requestsService: RequestsService = inject(RequestsService);
+  protected readonly requestsService: RequestsService = inject(RequestsService);
   private readonly i18n: AppI18nService = inject(AppI18nService);
   private readonly dialog: MatDialog = inject(MatDialog);
   private readonly snackBar: MatSnackBar = inject(MatSnackBar);
@@ -71,7 +71,7 @@ export class RequestsPage implements OnInit, OnDestroy {
   protected readonly declineLabel: Signal<string> = computed((): string => this.i18n.t('requests.action.decline'));
   protected readonly editLabel: Signal<string> = computed((): string => this.i18n.t('requests.action.edit'));
   protected readonly deleteLabel: Signal<string> = computed((): string => this.i18n.t('requests.action.delete'));
-  protected readonly moreActionsLabel: Signal<string> = computed((): string => this.i18n.t('requests.action.more'));
+  protected readonly modifiedAtLabel = computed(() => this.i18n.t('requests.modifiedAt'));
   protected readonly runningAction: Signal<boolean> = computed((): boolean => this.runningActionState());
 
   /* State signals */
@@ -80,6 +80,12 @@ export class RequestsPage implements OnInit, OnDestroy {
   protected readonly loadError = this.requestsService.loadError;
   protected readonly notConfigured = this.requestsService.notConfigured;
   protected readonly statusFilter = this.requestsService.statusFilter;
+  protected readonly sortOptions = computed<readonly SortFieldOption<RequestSortField>[]>(() => [
+    { value: 'createdAt', label: this.requestedAtLabel() },
+    { value: 'requestedBy', label: this.requestedByLabel() },
+    { value: 'title', label: this.i18n.t('common.column.title') },
+    { value: 'updatedAt', label: this.i18n.t('requests.lastModified') },
+  ]);
   protected readonly statusFilters: Signal<readonly RequestsFilterOption[]> = computed((): readonly RequestsFilterOption[] => [
     { value: null, label: this.i18n.t('requests.filter.all') },
     ...FILTERABLE_STATUSES.map((status: Exclude<SeerrRequestStatus, 'unknown'>): RequestsFilterOption => ({
@@ -137,15 +143,6 @@ export class RequestsPage implements OnInit, OnDestroy {
     void this.requestsService.setPageAsync(this.requestsService.page() + 1);
   }
 
-  protected canApproveOrDecline(request: SeerrRequest): boolean {
-    return request.status === 'pending';
-  }
-
-  // Editing configures the request before approval; approved rows are configured already.
-  protected canEdit(request: SeerrRequest): boolean {
-    return (request.type === 'movie' || request.type === 'tv') && request.status === 'pending';
-  }
-
   protected async approveAsync(request: SeerrRequest): Promise<void> {
     await this.runActionAsync(
       async (): Promise<void> => await this.requestsService.approveAsync(Number(request.id)),
@@ -184,10 +181,6 @@ export class RequestsPage implements OnInit, OnDestroy {
   }
 
   protected async editWithDialogAsync(request: SeerrRequest): Promise<void> {
-    if (request.type === null) {
-      return;
-    }
-
     let options: SeerrRequestEditOptions;
     try {
       options = await this.requestsService.loadEditOptionsAsync(Number(request.id));

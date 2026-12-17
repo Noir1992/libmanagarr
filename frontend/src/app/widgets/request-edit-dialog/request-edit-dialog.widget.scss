@@ -43,12 +43,6 @@
 }
 
 .request-seasons {
-  caption {
-    text-align: start;
-    font-weight: 600;
-    padding-bottom: var(--theme-default-gap-small);
-  }
-
   width: 100%;
   border-collapse: collapse;
   font-size: 0.9em;
@@ -73,6 +67,18 @@
 
 .request-season-toggle-column {
   width: 3.25rem;
+}
+
+.request-season-toggle {
+  --mat-slide-toggle-track-width: 34px;
+  --mat-slide-toggle-track-height: 20px;
+  --mat-slide-toggle-with-icon-handle-size: 16px;
+  --mat-slide-toggle-selected-with-icon-handle-horizontal-margin: 0 16px;
+  --mat-slide-toggle-selected-icon-size: 14px;
+  --mat-slide-toggle-unselected-icon-size: 14px;
+  --mat-slide-toggle-pressed-handle-size: 18px;
+  --mat-slide-toggle-selected-pressed-handle-horizontal-margin: 0 15px;
+  --mat-slide-toggle-unselected-pressed-handle-horizontal-margin: 0 1px;
 }
 
 .request-season-count-column {

@@ -18,6 +18,8 @@ public sealed class SeerrRequest
 
     public DateTimeOffset? RequestedAt { get; set; }
 
+    public DateTimeOffset? ModifiedAt { get; set; }
+
     public string? Title { get; set; }
 
     public string? PosterPath { get; set; }

@@ -13,10 +13,6 @@ public static class RequestEndpoints
     // ProblemDetails extension code the frontend uses to distinguish "not configured" from other failures.
     public const string NotConfiguredProblemCode = "seerr-not-configured";
 
-    // Seerr has no server-side page parameter, so each request fetches the first page * limit
-    // entries; deeper windows than this would make the upstream query unreasonably large.
-    private const int MaxRequestWindow = 1000;
-
     // Mirrors the values Seerr accepts for its "filter" query parameter; "declined" is not one of them.
     private static readonly IReadOnlySet<string> StatusFilters = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
@@ -31,6 +27,8 @@ public static class RequestEndpoints
     {
         "createdAt",
         "updatedAt",
+        "requestedBy",
+        "title",
     };
 
     private static readonly IReadOnlySet<string> SortOrders = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
@@ -94,7 +92,8 @@ public static class RequestEndpoints
                 sortField ?? "createdAt",
                 sortOrder ?? "desc",
                 string.IsNullOrWhiteSpace(status) ? null : status.ToLowerInvariant(),
-                cancellationToken);
+                cancellationToken,
+                settings.TitleSorting);
 
             return TypedResults.Ok(requests);
         }
@@ -695,9 +694,9 @@ public static class RequestEndpoints
         {
             errors["page"] = ["The page must be greater than zero."];
         }
-        else if (limit >= 1 && (long)page * limit > MaxRequestWindow)
+        else if (limit >= 1 && (long)page * limit > SeerrClient.MaxRequestWindow)
         {
-            errors["page"] = [$"The requested page window must not exceed {MaxRequestWindow} entries."];
+            errors["page"] = [$"The requested page window must not exceed {SeerrClient.MaxRequestWindow} entries."];
         }
 
         if (limit is < 1 or > 100)
@@ -712,7 +711,7 @@ public static class RequestEndpoints
 
         if (!string.IsNullOrWhiteSpace(sortField) && !SortFields.Contains(sortField))
         {
-            errors["sortField"] = ["The sort field must be one of: createdAt, updatedAt."];
+            errors["sortField"] = ["The sort field must be one of: createdAt, updatedAt, requestedBy, title."];
         }
 
         if (!string.IsNullOrWhiteSpace(sortOrder) && !SortOrders.Contains(sortOrder))
