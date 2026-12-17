@@ -342,7 +342,9 @@ describe('App', () => {
     const userMenuTrigger: Element | null = compiled.querySelector('.user-menu');
 
     expect(compiled.querySelector('.app-sidebar > .app-header .app-logo + .app-title + .navigation-toggle')).toBeTruthy();
-    expect(compiled.querySelector('a[href="/calendar"] + a[href="/requests"]')).toBeTruthy();
+    expect(compiled.querySelectorAll('.main-navigation > hr')).toHaveLength(2);
+    expect(compiled.querySelector('a[href="/calendar"] + hr + a[href="/requests"]')).toBeTruthy();
+    expect(compiled.querySelector('a[href="/symlinks"] + hr + a[href="/logs"]')).toBeTruthy();
     expect(compiled.querySelector('a[href="/settings"] + .user-menu')).toBe(userMenuTrigger);
     expect(compiled.querySelector('.main-navigation')?.lastElementChild?.matches('.navigation-version')).toBe(true);
     expect(compiled.querySelector('.app-title')?.textContent).toContain('LibManagarr');
