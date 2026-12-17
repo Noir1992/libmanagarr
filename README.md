@@ -2,28 +2,29 @@
 
 ---
 
-<table align="center">
-  <tr>
-    <td align="center" valign="top">
-      <a href="https://github.com/Noir1992/libmanagarr/releases"><img alt="Release" src="https://img.shields.io/github/v/release/Noir1992/libmanagarr?label=release&color=blue"></a><br>
-      <a href="LICENSE"><img alt="Apache License 2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a><br>
-      <img alt="UI languages" src="https://img.shields.io/badge/i18n-en%20%C2%B7%20de%20%C2%B7%20fr-informational">
-    </td>
-    <td align="center" valign="top">
-      <img alt="Angular" src="https://img.shields.io/badge/Angular-22-DD0031?logo=angular&logoColor=white"><br>
-      <img alt=".NET" src="https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet&logoColor=white">
-    </td>
-    <td align="center" valign="top">
-      <a href="https://sonarcloud.io/summary/new_code?id=Noir1992_libmanagarr"><img alt="Quality Gate Status" src="https://sonarcloud.io/api/project_badges/measure?project=Noir1992_libmanagarr&metric=alert_status"></a><br>
-      <a href="https://sonarcloud.io/summary/new_code?id=Noir1992_libmanagarr"><img alt="Coverage" src="https://sonarcloud.io/api/project_badges/measure?project=Noir1992_libmanagarr&metric=coverage"></a>
-    </td>
-    <td align="center" valign="top">
-      <a href="https://sonarcloud.io/summary/new_code?id=Noir1992_libmanagarr"><img alt="Maintainability Rating" src="https://sonarcloud.io/api/project_badges/measure?project=Noir1992_libmanagarr&metric=sqale_rating"></a><br>
-      <a href="https://sonarcloud.io/summary/new_code?id=Noir1992_libmanagarr"><img alt="Reliability Rating" src="https://sonarcloud.io/api/project_badges/measure?project=Noir1992_libmanagarr&metric=reliability_rating"></a><br>
-      <a href="https://sonarcloud.io/summary/new_code?id=Noir1992_libmanagarr"><img alt="Security Rating" src="https://sonarcloud.io/api/project_badges/measure?project=Noir1992_libmanagarr&metric=security_rating"></a>
-    </td>
-  </tr>
-</table>
+<p align="center">
+  <a href="https://github.com/Noir1992/libmanagarr/releases"><img width="120" height="20" align="middle" alt="Release" src="https://img.shields.io/github/v/release/Noir1992/libmanagarr?label=release&color=blue"></a>
+  <img src="docs/badge-divider.svg" alt="" align="middle">
+  <img width="93" height="20" align="middle" alt="Angular" src="https://img.shields.io/badge/Angular-22-DD0031?logo=angular&logoColor=white">
+  <img src="docs/badge-divider.svg" alt="" align="middle">
+  <a href="https://sonarcloud.io/summary/new_code?id=Noir1992_libmanagarr"><img width="148" height="20" align="middle" alt="Quality Gate Status" src="https://sonarcloud.io/api/project_badges/measure?project=Noir1992_libmanagarr&metric=alert_status"></a>
+  <img src="docs/badge-divider.svg" alt="" align="middle">
+  <a href="https://sonarcloud.io/summary/new_code?id=Noir1992_libmanagarr"><img width="133" height="20" align="middle" alt="Maintainability Rating" src="https://sonarcloud.io/api/project_badges/measure?project=Noir1992_libmanagarr&metric=sqale_rating"></a><br>
+  <a href="LICENSE"><img width="120" height="20" align="middle" alt="Apache License 2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
+  <img src="docs/badge-divider.svg" alt="" align="middle">
+  <img width="9" height="1" alt="" src="docs/badge-space.svg"><img width="75" height="20" align="middle" alt=".NET" src="https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet&logoColor=white"><img width="9" height="1" alt="" src="docs/badge-space.svg">
+  <img src="docs/badge-divider.svg" alt="" align="middle">
+  <img width="8" height="1" alt="" src="docs/badge-space.svg"><a href="https://sonarcloud.io/summary/new_code?id=Noir1992_libmanagarr"><img width="132" height="20" align="middle" alt="Coverage" src="https://sonarcloud.io/api/project_badges/measure?project=Noir1992_libmanagarr&metric=coverage"></a><img width="8" height="1" alt="" src="docs/badge-space.svg">
+  <img src="docs/badge-divider.svg" alt="" align="middle">
+  <img width="16" height="1" alt="" src="docs/badge-space.svg"><a href="https://sonarcloud.io/summary/new_code?id=Noir1992_libmanagarr"><img width="101" height="20" align="middle" alt="Reliability Rating" src="https://sonarcloud.io/api/project_badges/measure?project=Noir1992_libmanagarr&metric=reliability_rating"></a><img width="16" height="1" alt="" src="docs/badge-space.svg"><br>
+  <img width="9" height="1" alt="" src="docs/badge-space.svg"><img width="102" height="20" align="middle" alt="UI languages" src="https://img.shields.io/badge/i18n-en%20%C2%B7%20de%20%C2%B7%20fr-informational"><img width="9" height="1" alt="" src="docs/badge-space.svg">
+  <img src="docs/badge-divider.svg" alt="" align="middle">
+  <img width="93" height="20" align="middle" alt="" src="docs/badge-space.svg">
+  <img src="docs/badge-divider.svg" alt="" align="middle">
+  <img width="148" height="20" align="middle" alt="" src="docs/badge-space.svg">
+  <img src="docs/badge-divider.svg" alt="" align="middle">
+  <img width="19" height="1" alt="" src="docs/badge-space.svg"><a href="https://sonarcloud.io/summary/new_code?id=Noir1992_libmanagarr"><img width="95" height="20" align="middle" alt="Security Rating" src="https://sonarcloud.io/api/project_badges/measure?project=Noir1992_libmanagarr&metric=security_rating"></a><img width="19" height="1" alt="" src="docs/badge-space.svg">
+</p>
 
 LibManagarr is a companion web app for [Sonarr](https://sonarr.tv) and [Radarr](https://radarr.video).
 It sits beside your existing *arr installation, reads their libraries through the public APIs and adds
