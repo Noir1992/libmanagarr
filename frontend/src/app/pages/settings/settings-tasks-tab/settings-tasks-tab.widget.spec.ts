@@ -99,7 +99,8 @@ describe('SettingsTasksTabWidget', () => {
 
     states.set({ cleanup: { running: true } });
     await fixture.whenStable();
-    expect(buttons[0].disabled).toBe(true);
+    expect(row.querySelector('.task-actions button')).toBeNull();
+    expect(row.querySelectorAll('.task-actions [role="progressbar"]')).toHaveLength(1);
   });
 
   it('updates and runs the selected third task', async () => {
@@ -114,13 +115,41 @@ describe('SettingsTasksTabWidget', () => {
     expect(activeDialog.open).toHaveBeenCalledWith(expect.any(Function), expect.objectContaining({ data: third }));
   });
 
-  it('keeps other tasks usable while a single task runs and displays its error', async () => {
-    states.set({ arrDataSync: { running: true, error: 'Task conflict' } });
-    await fixture.whenStable();
+  it('keeps play hidden through progress and success, but only disables editing while running', async () => {
     const rows = (fixture.nativeElement as HTMLElement).querySelectorAll('tr.mat-mdc-row');
-    expect(rows[1].querySelectorAll('button.material-symbols-outlined')[1].hasAttribute('disabled')).toBe(true);
+    const actions = rows[1].querySelector('.task-actions')!;
+    const edit = actions.querySelector<HTMLButtonElement>('.task-edit')!;
+    const play = actions.querySelector<HTMLButtonElement>('button:not(.task-edit)')!;
+    const playBox = play.getBoundingClientRect();
+
+    states.set({ arrDataSync: { running: true } });
+    await fixture.whenStable();
+    expect(actions.textContent).not.toContain('play_arrow');
+    expect(actions.querySelectorAll('.spinning')).toHaveLength(1);
+    const progress = actions.querySelector('[role="progressbar"]')!.getBoundingClientRect();
+    expect(progress.left + progress.width / 2).toBeCloseTo(playBox.left + playBox.width / 2, 0);
+    expect(edit.disabled).toBe(true);
     expect(rows[1].querySelector('mat-slide-toggle button')?.hasAttribute('disabled')).toBe(false);
-    expect(rows[2].querySelector('button')?.disabled).toBe(false);
-    expect(rows[1].textContent).toContain('Task conflict');
+    expect(rows[2].querySelectorAll('.task-actions button:enabled')).toHaveLength(2);
+
+    states.set({ arrDataSync: { success: true } });
+    await fixture.whenStable();
+    expect(actions.querySelector('[role="progressbar"]')).toBeNull();
+    expect(actions.querySelector('.success')).not.toBeNull();
+    expect(actions.textContent).not.toContain('play_arrow');
+    expect(edit.disabled).toBe(false);
+
+    states.set({ arrDataSync: { success: false } });
+    fixture.detectChanges();
+    expect(actions.querySelector('.success')).toBeNull();
+    expect(actions.textContent).toContain('play_arrow');
+  });
+
+  it('restores task actions alongside an error after a failed run', async () => {
+    states.set({ arrDataSync: { error: 'Task conflict' } });
+    await fixture.whenStable();
+    const actions = (fixture.nativeElement as HTMLElement).querySelectorAll('.task-actions')[1];
+    expect(actions.querySelectorAll('button:enabled')).toHaveLength(2);
+    expect(actions.textContent).toContain('Task conflict');
   });
 });

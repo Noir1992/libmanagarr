@@ -202,6 +202,7 @@
                 (matSortChange)="onAgendaSortChanged($event)"
                 fixedLayout
                 [dataSource]="agendaRows()"
+                [trackBy]="trackAgendaRow"
                 class="calendar-agenda-table"
               >
                 <ng-container matColumnDef="date">
@@ -258,7 +259,12 @@
                   mat-row
                   *matRowDef="let row; columns: agendaColumns"
                   class="calendar-clickable"
+                  tabindex="0"
                   (click)="openEntryDetail(row.entry)"
+                  (keydown.arrowup)="moveAgendaFocus($event, -1)"
+                  (keydown.arrowdown)="moveAgendaFocus($event, 1)"
+                  (keydown.enter)="openEntryDetail(row.entry)"
+                  (keydown.space)="$event.preventDefault(); openEntryDetail(row.entry)"
                   [class.is-past]="row.isPast"
                   [class.is-day-start]="row.showDate"
                   [class.is-now-before]="row.nowLineBefore"

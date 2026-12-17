@@ -1,7 +1,10 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject, OnDestroy, OnInit, signal, WritableSignal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnDestroy, OnInit, signal, WritableSignal } from '@angular/core';
 import { MatSortModule, Sort } from '@angular/material/sort';
 import { MatTableModule } from '@angular/material/table';
+import { MatDialog } from '@angular/material/dialog';
+import { QueueAction, QueueIssue, QueueRowResult } from '../../interfaces/queue/queue-action';
+import { QueueActionDialog, QueueDialogData } from './queue-action-dialog';
 import { Subscription } from 'rxjs';
 import { QueueEntry, QueueInstanceStatus, QueueState } from '../../interfaces/queue/queue-entry';
 import { AppI18nService } from '../../services/app-i18n.service';
@@ -28,6 +31,10 @@ import {
   queueTitle,
 } from './queue.utils';
 
+function rowKey(instance: QueueInstanceStatus, id: number): string {
+  return [instance.application, instance.instanceId, id].join(':');
+}
+
 interface QueueRow {
   readonly key: string;
   readonly title: string;
@@ -52,6 +59,7 @@ interface QueueTable {
   readonly application: QueueApplication;
   readonly sort: Sort;
   readonly heading: string;
+  readonly selected: number;
   readonly columns: readonly string[];
   readonly notConfigured: boolean;
   readonly empty: boolean;
@@ -80,8 +88,12 @@ export class QueuePage implements OnInit, OnDestroy {
   private readonly queueApi: QueueApiService = inject(QueueApiService);
   private readonly appSettingsService: AppSettingsService = inject(AppSettingsService);
   private readonly fileSize: FileSizeService = inject(FileSizeService);
-  private readonly i18n: AppI18nService = inject(AppI18nService);
+  protected readonly i18n: AppI18nService = inject(AppI18nService);
   private readonly updates = inject(QueueRefreshService);
+  private readonly lifetime = inject(DestroyRef);
+  private readonly dialog = inject(MatDialog);
+  protected readonly selection = signal(new Set<string>());
+  protected readonly issues = signal(new Map<string, QueueIssue | 'running'>());
   private subscription?: Subscription;
   protected readonly trackRow = (_index: number, row: QueueRow): string => row.key;
 
@@ -108,6 +120,9 @@ export class QueuePage implements OnInit, OnDestroy {
       () => this.queueApi.fetchQueue(),
       (response) => {
         this.instances.set(response.instances);
+        const live = new Set(response.instances.flatMap((instance) => instance.entries.map((row) => rowKey(instance, row.queueId))));
+        this.selection.update((keys) => new Set([...keys].filter((key) => live.has(key))));
+        this.issues.update((issues) => new Map([...issues].filter(([key]) => live.has(key))));
         this.loadError.set(null);
         this.received.set(true);
       },
@@ -117,6 +132,58 @@ export class QueuePage implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.subscription?.unsubscribe();
+  }
+
+  protected toggle(keys: string[], checked: boolean): void {
+    const next = new Set(this.selection());
+    for (const key of keys) {
+      if (checked) next.add(key);
+      else next.delete(key);
+    }
+    this.selection.set(next);
+  }
+
+  protected toggleTable(table: QueueTable): void {
+    this.toggle(
+      table.rows.map((row) => row.key),
+      table.selected !== table.rows.length,
+    );
+  }
+
+  protected message(key: string): string {
+    const issue = this.issues().get(key);
+    return issue ? this.i18n.t(`queue.${issue}`) : '';
+  }
+
+  protected open(action: QueueAction, key?: string): void {
+    const selections = this.instances()
+      .map((instance) => ({
+        instance,
+        queueIds: instance.entries
+          .map((row) => row.queueId)
+          .filter((id) => this.issues().get(rowKey(instance, id)) !== 'running')
+          .filter((id) => (key ? key === rowKey(instance, id) : this.selection().has(rowKey(instance, id)))),
+      }))
+      .filter((group) => group.queueIds.length);
+    if (!selections.length) return;
+    this.dialog.open<QueueActionDialog, QueueDialogData>(QueueActionDialog, {
+      width: '46rem',
+      maxWidth: '96vw',
+      maxHeight: '96dvh',
+      data: { action, selections, lifetime: this.lifetime, report: (result) => this.report(result) },
+    });
+  }
+
+  private report({ instance, queueIds, issue }: QueueRowResult): void {
+    const live = this.instances().find((i) => i.application === instance.application && i.instanceId === instance.instanceId);
+    const keys = queueIds.filter((id) => live?.entries.some((row) => row.queueId === id)).map((id) => rowKey(instance, id));
+    if (issue !== 'running') this.toggle(keys, !!issue);
+    const issues = new Map(this.issues());
+    for (const key of keys) {
+      if (issue) issues.set(key, issue);
+      else issues.delete(key);
+    }
+    this.issues.set(issues);
   }
 
   protected columnLabel(column: string): string {
@@ -148,7 +215,8 @@ export class QueuePage implements OnInit, OnDestroy {
       application,
       sort,
       heading,
-      columns,
+      columns: ['select', ...columns, 'actions'],
+      selected: entries.filter(({ instance, entry }) => this.selection().has(rowKey(instance, entry.queueId))).length,
       notConfigured: !pageLoading && configured.length === 0,
       loading: pageLoading || pending,
       empty:
@@ -174,7 +242,7 @@ export class QueuePage implements OnInit, OnDestroy {
   private row(entry: QueueEntry, instance: QueueInstanceStatus, showInstanceName: boolean): QueueRow {
     const na = this.unavailable();
     return {
-      key: `${instance.application}:${instance.instanceId}:${entry.queueId}`,
+      key: rowKey(instance, entry.queueId),
       title: queueTitle(entry) ?? na,
       instanceName: showInstanceName ? instance.name : null,
       year: entry.year === null ? na : String(entry.year),

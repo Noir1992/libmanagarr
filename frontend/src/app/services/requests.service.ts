@@ -53,9 +53,10 @@ export class RequestsService {
   readonly loadError: Signal<string | null> = computed((): string | null => this.loadErrorState());
   readonly notConfigured: Signal<boolean> = computed((): boolean => this.notConfiguredState());
 
-  async loadAsync(): Promise<void> {
+  async loadAsync(mode: 'foreground' | 'background' = 'foreground'): Promise<void> {
     const version = ++this.readVersion;
-    this.loadingState.set(true);
+    // Keep the focused request mounted when a live update refreshes the list.
+    if (mode === 'foreground' || !this.requestsState().length) this.loadingState.set(true);
     this.loadErrorState.set(null);
     this.notConfiguredState.set(false);
 

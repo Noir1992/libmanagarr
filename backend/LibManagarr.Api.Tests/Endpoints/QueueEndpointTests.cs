@@ -19,6 +19,25 @@ public sealed class QueueEndpointTests
 
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/queue")).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/queue/count")).StatusCode);
+        await CsrfAsync(client);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsJsonAsync("/api/queue/actions/preview", new { })).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync($"/api/queue/actions/{Guid.NewGuid()}")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Actions_RejectInvalidCsrfBeforeHandlingPreviewChecksAndConfirmation()
+    {
+        using AuthTestAppFactory factory = new();
+        using HttpClient client = factory.CreateClient();
+        await SignInAsync(client);
+        client.DefaultRequestHeaders.Remove("X-XSRF-TOKEN");
+        client.DefaultRequestHeaders.Add("X-XSRF-TOKEN", "invalid");
+        foreach (var route in new[] { "preview", $"{Guid.NewGuid()}/check", $"{Guid.NewGuid()}/confirm" })
+        {
+            var response = await client.PostAsJsonAsync("/api/queue/actions/" + route, new { });
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            Assert.Contains("verification token", await response.Content.ReadAsStringAsync());
+        }
     }
 
     [Fact]

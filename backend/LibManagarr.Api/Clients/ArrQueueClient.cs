@@ -5,7 +5,7 @@ using LibManagarr.Api.Models;
 namespace LibManagarr.Api.Clients;
 
 /// <summary>Reads a complete queue snapshot; partial or invalid results must never settle a download.</summary>
-public sealed class ArrQueueClient(HttpClient client)
+public sealed partial class ArrQueueClient(HttpClient client)
 {
     public async Task<ArrQueueSnapshot> GetQueueAsync(ArrApplicationKind kind, ArrInstanceSettings instance, CancellationToken token)
     {
@@ -37,6 +37,7 @@ public sealed class ArrQueueClient(HttpClient client)
                 if (Number(row, "id") is not int queueId || !queueIds.Add(queueId))
                     throw new JsonException("Missing or repeated ARR queue id.");
                 ArrQueueDetails details = Details(row);
+                details = details with { Messages = details.Messages?.Select(m => Services.QueueText.Safe(m, instance.ApiKey)).ToArray() };
                 // The list keeps one row per record, so this happens before the download ids are grouped.
                 entries.Add(Entry(kind, queueId, row, details));
                 if (!row.TryGetProperty("downloadId", out JsonElement id) || id.ValueKind == JsonValueKind.Null)
@@ -77,6 +78,13 @@ public sealed class ArrQueueClient(HttpClient client)
         return new QueueEntry
         {
             QueueId = queueId,
+            DownloadId = Text(row, "downloadId"),
+            DownloadClient = Text(row, "downloadClient"),
+            MediaId = Number(row, sonarr ? "seriesId" : "movieId") ?? Number(media, "id"),
+            EpisodeId = Number(row, "episodeId") ?? Number(episode, "id"),
+            PendingRelease = Text(row, "downloadId") is null && Text(row, "downloadClient") is null
+                && details.TrackedDownloadState is null && details.TrackedDownloadStatus is null
+                && details.Status is "delay" or "downloadclientunavailable" or "fallback",
             ReleaseTitle = Text(row, "title"),
             MediaTitle = Text(media, "title"),
             Year = sonarr ? null : Number(media, "year"),

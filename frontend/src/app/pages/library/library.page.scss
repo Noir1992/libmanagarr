@@ -45,6 +45,11 @@
   flex-shrink: 0;
   color: var(--theme-text);
 
+  &:focus-visible {
+    outline: 2px solid var(--theme-accent);
+    outline-offset: 2px;
+  }
+
   &:hover {
     color: var(--theme-accent);
   }

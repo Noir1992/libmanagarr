@@ -284,6 +284,12 @@ button.cancel-button {
   }
 }
 
+:is(app-calendar-page, app-calendar-day-dialog, app-calendar-entry-dialog) :focus-visible,
+:is(app-request-edit-dialog, app-request-decline-dialog, app-request-delete-dialog) :focus-visible {
+  outline: 2px solid var(--theme-accent);
+  outline-offset: 2px;
+}
+
 fieldset:where(.calendar-view-switch, .calendar-filter-group, .requests-filter-bar, .filter-mode) {
   min-inline-size: 0;
   padding: 0;
@@ -460,4 +466,21 @@ fieldset:where(.calendar-view-switch, .calendar-filter-group, .requests-filter-b
   > :last-child {
     margin-bottom: 0;
   }
+}
+
+mat-slide-toggle {
+  --mat-slide-toggle-label-text-font: var(--app-font-family);
+  --mat-slide-toggle-label-text-color: var(--theme-text);
+  --mat-slide-toggle-disabled-label-text-color: var(--theme-muted);
+  --mat-slide-toggle-selected-track-color: var(--theme-accent);
+  --mat-slide-toggle-selected-hover-track-color: var(--theme-accent);
+  --mat-slide-toggle-selected-focus-track-color: var(--theme-accent);
+  --mat-slide-toggle-selected-pressed-track-color: var(--theme-accent);
+  --mat-slide-toggle-selected-handle-color: var(--theme-on-accent);
+  --mat-slide-toggle-selected-hover-handle-color: var(--theme-on-accent);
+  --mat-slide-toggle-selected-focus-handle-color: var(--theme-on-accent);
+  --mat-slide-toggle-selected-pressed-handle-color: var(--theme-on-accent);
+  --mat-slide-toggle-selected-icon-color: var(--theme-accent);
+  --mat-slide-toggle-with-icon-handle-size: 20px;
+  --mat-slide-toggle-touch-target-size: 40px;
 }

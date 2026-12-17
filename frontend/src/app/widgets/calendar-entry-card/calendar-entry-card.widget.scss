@@ -1,3 +1,8 @@
+:host {
+  display: block;
+  border-radius: var(--theme-border-radius);
+}
+
 .calendar-entry-card {
   display: flex;
   flex-direction: column;

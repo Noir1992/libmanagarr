@@ -220,6 +220,64 @@ describe('App', () => {
     expect(root.querySelector<HTMLElement>('.app-logo')?.title).toBe('');
   });
 
+  it('combines live activity and release dots in the tab icon and restores the logo on sign-out', async () => {
+    const auth = signal<'anonymous' | 'authenticated'>('anonymous');
+    TestBed.overrideProvider(AuthService, { useValue: { state: auth } });
+    vi.spyOn(TestBed.inject(AccountService), 'getAccountAsync').mockResolvedValue({
+      username: 'admin',
+      twoFactorEnabled: false,
+      recoveryCodesRemaining: 0,
+    });
+    const requests = TestBed.inject(RequestLiveService);
+    const queue = TestBed.inject(QueueLiveService);
+    for (const live of [requests, queue, TestBed.inject(SymlinkLiveService)]) {
+      vi.spyOn(live, 'start').mockImplementation(() => undefined);
+    }
+    const suggestions = signal(0);
+    vi.spyOn(TestBed.inject(SymlinkService), 'pendingCount').mockImplementation(() => suggestions());
+
+    const link = document.createElement('link');
+    link.rel = 'icon';
+    link.type = 'image/svg+xml';
+    link.href = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"/>');
+    const original = link.href;
+    document.head.prepend(link);
+    try {
+      overview.set(overviewWith('1.3.0', true));
+      const fixture = TestBed.createComponent(App);
+      await fixture.whenStable();
+      expect(link.href).toBe(original);
+      auth.set('authenticated');
+      await vi.waitFor(() => expect(link.href).toMatch(/^data:image\/png/));
+      const update = link.href;
+
+      requests.snapshot.set({ generation: 'one', revision: 1, pending: 2, checkedAt: null, status: 'ok' });
+      await fixture.whenStable();
+      const both = link.href;
+      overview.set(overviewWith('1.4.0', false));
+      await fixture.whenStable();
+      const pending = link.href;
+      expect(new Set([original, update, both, pending]).size).toBe(4);
+
+      requests.snapshot.set(null);
+      await fixture.whenStable();
+      expect(link.href).toBe(original);
+      queue.snapshot.set({ count: 1, stale: false });
+      await fixture.whenStable();
+      expect(link.href).toBe(pending);
+      queue.snapshot.set(null);
+      suggestions.set(1);
+      await fixture.whenStable();
+      expect(link.href).toBe(pending);
+      auth.set('anonymous');
+      await fixture.whenStable();
+      expect(link.href).toBe(original);
+      expect(link.type).toBe('image/svg+xml');
+    } finally {
+      link.remove();
+    }
+  });
+
   it('raises the update icon only while a newer stable release exists', () => {
     overview.set(overviewWith('1.3.0', false));
 
@@ -342,7 +400,9 @@ describe('App', () => {
     const userMenuTrigger: Element | null = compiled.querySelector('.user-menu');
 
     expect(compiled.querySelector('.app-sidebar > .app-header .app-logo + .app-title + .navigation-toggle')).toBeTruthy();
-    expect(compiled.querySelector('a[href="/calendar"] + a[href="/requests"]')).toBeTruthy();
+    expect(compiled.querySelectorAll('.main-navigation > hr')).toHaveLength(2);
+    expect(compiled.querySelector('a[href="/calendar"] + hr + a[href="/requests"]')).toBeTruthy();
+    expect(compiled.querySelector('a[href="/symlinks"] + hr + a[href="/logs"]')).toBeTruthy();
     expect(compiled.querySelector('a[href="/settings"] + .user-menu')).toBe(userMenuTrigger);
     expect(compiled.querySelector('.main-navigation')?.lastElementChild?.matches('.navigation-version')).toBe(true);
     expect(compiled.querySelector('.app-title')?.textContent).toContain('LibManagarr');

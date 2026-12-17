@@ -5,6 +5,15 @@ public sealed class QueueEntry
 {
     public required int QueueId { get; init; }
 
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? DownloadId { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? DownloadClient { get; init; }
+    public int? MediaId { get; init; }
+    public int? EpisodeId { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool PendingRelease { get; init; }
+
     // Release title reported by the download client; the media title replaces it wherever the record is linked.
     public string? ReleaseTitle { get; init; }
 

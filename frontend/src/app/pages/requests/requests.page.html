@@ -40,7 +40,12 @@
       } @else {
         <ul class="requests-list">
           @for (request of requests(); track request.id) {
-            <li class="requests-list-item">
+            <li
+              class="requests-list-item"
+              tabindex="-1"
+              (keydown.arrowup)="moveRequestFocus($event, -1)"
+              (keydown.arrowdown)="moveRequestFocus($event, 1)"
+            >
               <div class="requests-poster">
                 @if (posterUrl(request); as url) {
                   <img class="requests-poster-image" [src]="url" alt="" loading="lazy" />

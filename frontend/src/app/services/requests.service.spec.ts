@@ -63,6 +63,19 @@ describe('RequestsService', () => {
     expect(service.loadError()).toBeNull();
   });
 
+  it('keeps existing requests visible while a live refresh is in flight', async () => {
+    const initial = service.loadAsync();
+    httpMock.expectOne((req) => req.url === '/api/requests/').flush(pagedResponse);
+    await initial;
+
+    const refresh = service.loadAsync('background');
+    expect(service.loading()).toBe(false);
+    expect(service.requests()).toHaveLength(1);
+    httpMock.expectOne((req) => req.url === '/api/requests/').flush({ ...pagedResponse, requests: [], total: 0 });
+    await refresh;
+    expect(service.requests()).toHaveLength(0);
+  });
+
   it('resets to page one and sends the status when the filter changes', async () => {
     const firstPagePromise: Promise<void> = service.setPageAsync(3);
     const firstPageRequest = httpMock.expectOne((req) => req.url === '/api/requests/');

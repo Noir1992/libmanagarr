@@ -58,6 +58,9 @@ static async Task<int> RunHostAsync(string[] args, ApplicationRestart restart)
     builder.Services.AddScoped<ArrDownloadService>();
     builder.Services.AddSingleton<QueueSnapshotCache>();
     builder.Services.AddSingleton<QueueUpdateSignals>();
+    builder.Services.AddMemoryCache();
+    builder.Services.AddSingleton<QueueActions>();
+    builder.Services.AddHostedService(provider => provider.GetRequiredService<QueueActions>());
     builder.Services.AddScoped<ArrDownloadQueueService>();
     builder.Services.AddHttpClient<ArrQueueClient>(client => client.Timeout = TimeSpan.FromSeconds(20));
     builder.Services.AddHostedService<ArrDownloadQueueBackgroundService>();

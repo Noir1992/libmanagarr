@@ -53,6 +53,9 @@
 
       <nav class="main-navigation">
         @for (item of navigationItems(); track item.path) {
+          @if (item.path === '/requests') {
+            <hr />
+          }
           @let linkLabel = item.badge ? item.label + ', ' + item.countLabel : item.label;
           <a
             [routerLink]="item.path"
@@ -72,6 +75,9 @@
               }}</span>
             }
           </a>
+          @if (item.path === '/symlinks') {
+            <hr />
+          }
         }
 
         <a

@@ -49,6 +49,19 @@
   gap: 2px;
   padding-top: 6px;
   overflow: hidden auto;
+
+  hr {
+    margin: 4px 0;
+    border: 0;
+    border-top: 1px solid var(--theme-border-color);
+  }
+}
+
+.navigation-toggle:focus-visible,
+.navigation-item:focus-visible,
+[mat-menu-item]:focus-visible {
+  outline: 2px solid var(--theme-accent);
+  outline-offset: -2px;
 }
 
 .navigation-item {

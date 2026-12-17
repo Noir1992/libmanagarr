@@ -15,6 +15,26 @@ public static class QueueEndpoints
         group.MapGet("/queue", GetQueueAsync);
         group.MapGet("/queue/count", GetQueueCountAsync);
 
+        var actions = group.MapGroup("/queue/actions");
+        actions.AddEndpointFilter(async (context, next) =>
+        {
+            try { return await next(context); }
+            catch (QueueActionException ex) { return Results.Conflict(new { code = ex.Message }); }
+            catch (Exception) when (!context.HttpContext.RequestAborted.IsCancellationRequested)
+            {
+                return Results.Json(new { code = "unavailable" }, statusCode: StatusCodes.Status502BadGateway);
+            }
+        });
+        actions.MapPost("/preview", (QueueSelection selection, QueueActions service, CancellationToken token) =>
+            service.PreviewAsync(selection, token));
+        actions.MapGet("/{id:guid}/episodes/{seriesId:int}", (Guid id, int seriesId, QueueActions service, CancellationToken token) =>
+            service.EpisodesAsync(id, seriesId, token));
+        actions.MapPost("/{id:guid}/check", (Guid id, ImportEdit[] edits, QueueActions service, CancellationToken token) =>
+            service.RecheckAsync(id, edits, token));
+        actions.MapPost("/{id:guid}/confirm", (Guid id, QueueConfirmation confirmation, QueueActions service, CancellationToken token) =>
+            service.ConfirmAsync(id, confirmation, token));
+        actions.MapGet("/{id:guid}", (Guid id, QueueActions service) => service.Status(id));
+
         return endpoints;
     }
 

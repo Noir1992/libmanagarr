@@ -245,7 +245,7 @@
     background: color-mix(in srgb, var(--theme-tile-surface) 55%, var(--theme-surface));
 
     .calendar-month-daynumber,
-    .calendar-month-compact {
+    .calendar-month-compact:not(:focus-visible) {
       opacity: 0.55;
     }
   }
@@ -294,7 +294,7 @@
   font-size: 0.78rem;
 }
 
-.calendar-month-compact.is-past {
+.calendar-month-compact.is-past:not(:focus-visible) {
   opacity: 0.55;
 }
 
@@ -510,6 +510,10 @@
 
 .calendar-month-compact.calendar-clickable:hover {
   background: var(--theme-interactive-hover-bg);
+}
+
+.calendar-agenda-table tr.calendar-clickable:focus-visible {
+  outline-offset: -2px;
 }
 
 .calendar-agenda-table tr.calendar-clickable:hover {

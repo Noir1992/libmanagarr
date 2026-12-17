@@ -101,7 +101,7 @@ export class RequestsPage implements OnInit, OnDestroy {
   );
 
   ngOnInit(): void {
-    this.unsubscribe = this.live.subscribe(() => this.requestsService.loadAsync());
+    this.unsubscribe = this.live.subscribe(() => this.requestsService.loadAsync('background'));
     void this.requestsService.loadAsync();
     void this.live.reconcile();
   }
@@ -120,6 +120,13 @@ export class RequestsPage implements OnInit, OnDestroy {
     }
 
     void this.requestsService.setStatusFilterAsync(value);
+  }
+
+  protected moveRequestFocus(event: Event, direction: -1 | 1): void {
+    event.preventDefault();
+    const item = event.currentTarget as HTMLLIElement;
+    const target = direction === 1 ? item.nextElementSibling : item.previousElementSibling;
+    if (target instanceof HTMLLIElement) target.focus();
   }
 
   protected previousPage(): void {

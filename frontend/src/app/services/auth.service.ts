@@ -33,7 +33,6 @@ export class AuthService {
   /* Signals */
   private readonly stateSignal: WritableSignal<AuthFlowState> = signal<AuthFlowState>('loading');
   private readonly errorLabelSignal: WritableSignal<string | null> = signal<string | null>(null);
-  private readonly csrfTokenSignal: WritableSignal<string | null> = signal<string | null>(null);
   private readonly preferredLanguageSignal: WritableSignal<AppLanguage | null> = signal<AppLanguage | null>(null);
   readonly state: Signal<AuthFlowState> = this.stateSignal;
   readonly errorLabel: Signal<string | null> = this.errorLabelSignal;
@@ -43,6 +42,8 @@ export class AuthService {
 
   /* State */
   private initializationPromise?: Promise<void>;
+  private csrfToken: string | null = null;
+  private csrfRequest?: Promise<string>;
   private sessionExpiredHandled: boolean = false;
 
   /* Lifecycle-adjacent flows */
@@ -124,22 +125,27 @@ export class AuthService {
   }
 
   /* CSRF bootstrap */
-  async csrfTokenAsync(): Promise<string> {
-    const cached: string | null = this.csrfTokenSignal();
-
-    if (cached !== null) {
-      return cached;
+  csrfTokenAsync(): Promise<string> {
+    if (this.csrfRequest) return this.csrfRequest;
+    // Other tabs can replace the cookie while this page still has the previous token.
+    if (this.csrfToken && this.csrfToken === AuthService.readCookie(AuthService.csrfCookieName)) {
+      return Promise.resolve(this.csrfToken);
     }
 
-    try {
-      await firstValueFrom(this.http.get(AuthService.csrfUrl, { responseType: 'text' }));
-    } catch {
-      return '';
-    }
-
-    const token: string = AuthService.readCookie(AuthService.csrfCookieName);
-    this.csrfTokenSignal.set(token);
-    return token;
+    this.csrfToken = null;
+    const request: Promise<string> = firstValueFrom(this.http.get(AuthService.csrfUrl, { responseType: 'text' }))
+      .then(() => {
+        if (this.csrfRequest !== request) throw new Error(this.i18n.t('auth.securityStateChanged'));
+        const token = AuthService.readCookie(AuthService.csrfCookieName);
+        if (!token) throw new Error(this.i18n.t('auth.loadFailed'));
+        this.csrfToken = token;
+        return token;
+      })
+      .finally(() => {
+        if (this.csrfRequest === request) this.csrfRequest = undefined;
+      });
+    this.csrfRequest = request;
+    return request;
   }
 
   translate(error: AuthRequestError): string {
@@ -147,8 +153,12 @@ export class AuthService {
   }
 
   /** Drops the cached antiforgery token so the next mutating call mints one for the current identity. */
-  invalidateCsrfToken(): void {
-    this.csrfTokenSignal.set(null);
+  invalidateCsrfToken(rejectedToken?: string): boolean {
+    // A late rejection must not invalidate a newer session or its pending token.
+    if (rejectedToken !== undefined && rejectedToken !== this.csrfToken) return false;
+    this.csrfToken = null;
+    this.csrfRequest = undefined;
+    return true;
   }
 
   /* Helpers */
@@ -157,7 +167,7 @@ export class AuthService {
       const state: AuthStateBackend = await firstValueFrom(this.http.get<AuthStateBackend>('/api/auth/state'));
       this.applyProbeResult(state);
     } catch {
-      this.csrfTokenSignal.set(null);
+      this.invalidateCsrfToken();
       this.preferredLanguageSignal.set(null);
       this.errorLabelSignal.set(this.i18n.t('auth.loadFailed'));
       this.stateSignal.set('error');
@@ -165,7 +175,7 @@ export class AuthService {
   }
 
   private applyProbeResult(state: AuthStateBackend): void {
-    this.csrfTokenSignal.set(null);
+    this.invalidateCsrfToken();
     this.errorLabelSignal.set(null);
     this.preferredLanguageSignal.set(
       state.language === undefined || state.language === null ? null : BACKEND_LANGUAGE_TO_APP_LANGUAGE[state.language],
@@ -180,7 +190,7 @@ export class AuthService {
   }
 
   private onAuthenticated(): void {
-    this.csrfTokenSignal.set(null);
+    this.invalidateCsrfToken();
     this.sessionExpiredHandled = false;
     this.errorLabelSignal.set(null);
     this.authWaitService.clear();
@@ -188,7 +198,7 @@ export class AuthService {
   }
 
   private onSignedOut(): void {
-    this.csrfTokenSignal.set(null);
+    this.invalidateCsrfToken();
     this.stateSignal.set('anonymous');
   }
 
