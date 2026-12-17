@@ -93,7 +93,7 @@ public sealed class LibraryFilterMatcher
         MatchesAdded(series.AddedAt)
         && MatchesMetadata(SeriesAirStatus.Resolve(series, now), series.Genres, series.Tags, series.Profile.Name)
         && MatchBoolean("monitored-filter", filter.MonitoredFilter, "monitored", "notMonitored", series.Monitored)
-        && MatchesFileStatus(LibraryAvailability.GetStatus(series).ToWireValue());
+        && MatchesFileStatus(LibraryAvailability.GetStatus(series, now).ToWireValue());
 
     public bool MatchesEpisode(SonarrEpisodeSnapshot episode, DateTimeOffset now, int? targetScore = null, int seasonNumber = 0,
         bool seriesHasNoFiles = false) =>
