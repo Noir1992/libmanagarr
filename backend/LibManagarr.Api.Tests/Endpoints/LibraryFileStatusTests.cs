@@ -11,6 +11,8 @@ namespace LibManagarr.Api.Tests.Endpoints;
 
 public sealed class LibraryFileStatusTests
 {
+    private static readonly string[] ExpectedAvailableTitles = ["Between seasons", "Complete"];
+
     private static async Task<AppSettings> Settings()
     {
         using HttpClient http = new(new ArrHandler());
@@ -174,7 +176,7 @@ public sealed class LibraryFileStatusTests
         });
         JsonElement present = await Query(true, settings, new() { FileStatusFilter = "present" });
         JsonElement[] availableSeries = present.GetProperty("Instances")[0].GetProperty("Rows").EnumerateArray().ToArray();
-        Assert.Equal(new[] { "Between seasons", "Complete" }, availableSeries.Select(row => row.GetProperty("SeriesTitle").GetString()));
+        Assert.Equal(ExpectedAvailableTitles, availableSeries.Select(row => row.GetProperty("SeriesTitle").GetString()));
         Assert.Equal("continuing", availableSeries[0].GetProperty("Status").GetString());
         Assert.All(availableSeries, row => Assert.Equal("present", row.GetProperty("LibraryStatus").GetString()));
         Assert.Equal(2, present.GetProperty("Counts").GetProperty("file-status-filter").GetProperty("present").GetInt32());
