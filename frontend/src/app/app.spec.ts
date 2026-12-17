@@ -1,4 +1,5 @@
 import { AccountService } from './services/account.service';
+import { SymlinkService } from './services/symlink.service';
 import { SymlinkLiveService } from './services/symlink-live.service';
 import { AuthService } from './services/auth.service';
 import type { MockInstance } from 'vitest';
@@ -98,6 +99,87 @@ describe('App', () => {
     expect(root.querySelector('a[href="/requests"] .navigation-count')).toBeNull();
   });
 
+  it('places smaller request, queue and symlink counts over the bottom right of the collapsed desktop icons', async () => {
+    stubNarrowViewport(false);
+    TestBed.inject(RequestLiveService).snapshot.set({ generation: 'one', revision: 1, pending: 1234, checkedAt: null, status: 'ok' });
+    TestBed.inject(QueueLiveService).snapshot.set({ count: 3, stale: false });
+    vi.spyOn(TestBed.inject(SymlinkService), 'pendingCount').mockReturnValue(12);
+    const fixture = TestBed.createComponent(App);
+    await fixture.whenStable();
+
+    const sidebar = fixture.nativeElement.querySelector('.app-sidebar') as HTMLElement;
+    sidebar.style.transition = 'none';
+    const links = sidebar.querySelectorAll('a[href="/requests"], a[href="/queue"], a[href="/symlinks"]');
+    const badge = (link: Element) => link.querySelector('.navigation-count')!.getBoundingClientRect();
+    const expandedHeights = Array.from(links, (link) => badge(link).height);
+    sidebar.querySelector<HTMLButtonElement>('.navigation-toggle')!.click();
+    await fixture.whenStable();
+
+    expect(links).toHaveLength(3);
+    links.forEach((link, index) => {
+      const icon = link.querySelector('mat-icon')!.getBoundingClientRect();
+      const count = badge(link);
+      expect(count.height).toBeLessThan(expandedHeights[index]);
+      expect(count.left).toBeLessThan(icon.right);
+      expect(count.right).toBeGreaterThan(icon.right);
+      expect(count.top).toBeLessThan(icon.bottom);
+      expect(count.bottom).toBeGreaterThan(icon.bottom);
+      expect(count.right).toBeLessThanOrEqual(link.getBoundingClientRect().right);
+    });
+  });
+
+  it('updates the logo, tooltip and accessible menu labels for pending symlink suggestions', async () => {
+    stubNarrowViewport(false);
+    const pending = signal(1);
+    vi.spyOn(TestBed.inject(SymlinkService), 'pendingCount').mockImplementation(() => pending());
+    const fixture = TestBed.createComponent(App);
+    await fixture.whenStable();
+    const root: HTMLElement = fixture.nativeElement;
+    const logo = root.querySelector<HTMLElement>('.app-logo')!;
+    const link = root.querySelector('a[href="/symlinks"]')!;
+    const badge = () => link.querySelector('.navigation-count');
+
+    expect(logo.querySelector('.logo-info')?.textContent?.trim()).toBe('info');
+    expect(logo.title).toBe('1 pending symlink suggestion');
+    expect(badge()?.textContent?.trim()).toBe('1');
+    expect(root.querySelector('.navigation-toggle')?.getAttribute('aria-label')).toContain(logo.title);
+
+    pending.set(1234);
+    TestBed.inject(QueueLiveService).snapshot.set({ count: 2, stale: false });
+    await fixture.whenStable();
+    expect(logo.querySelectorAll('.logo-info')).toHaveLength(1);
+    expect(logo.title).toBe('2 queue items\n1234 pending symlink suggestions');
+    expect(badge()?.textContent?.trim()).toBe('999+');
+    expect(link.getAttribute('aria-label')).toContain('1234 pending symlink suggestions');
+
+    pending.set(0);
+    TestBed.inject(QueueLiveService).snapshot.set({ count: 0, stale: false });
+    await fixture.whenStable();
+    expect(badge()).toBeNull();
+    expect(logo.querySelector('.logo-info')).toBeNull();
+    expect(logo.title).toBe('');
+  });
+
+  it.each([false, true])('uses singular request and queue labels for one item (stale=%s)', async (stale) => {
+    TestBed.inject(RequestLiveService).snapshot.set({
+      generation: 'one',
+      revision: 1,
+      pending: 1,
+      checkedAt: null,
+      status: stale ? 'unreachable' : 'ok',
+    });
+    TestBed.inject(QueueLiveService).snapshot.set({ count: 1, stale });
+    const fixture = TestBed.createComponent(App);
+    await fixture.whenStable();
+    const root: HTMLElement = fixture.nativeElement;
+    const suffix = stale ? ' (out of date)' : '';
+    const request = '1 pending request' + suffix;
+    const queue = '1 queue item' + suffix;
+    expect(root.querySelector<HTMLElement>('.app-logo')?.title).toBe(request + '\n' + queue);
+    expect(root.querySelector<HTMLElement>('a[href="/requests"] .navigation-count')?.title).toBe(request);
+    expect(root.querySelector<HTMLElement>('a[href="/queue"] .navigation-count')?.title).toBe(queue);
+  });
+
   it('marks the queue entry and the logo for a queue alone', async () => {
     TestBed.inject(QueueLiveService).snapshot.set({ count: 1234, stale: false });
     const fixture = TestBed.createComponent(App);
@@ -186,7 +268,6 @@ describe('App', () => {
       expect(logo.title.includes('2 queue items')).toBe(queue > 0);
       expect(toggle.getAttribute('aria-label')?.includes(i18n.t('releases.updateAvailable'))).toBe(update);
       expect(root.querySelector('.logo-info')?.hasAttribute('title') ?? false).toBe(false);
-      // One mark for both counts: it appears for either of them and never twice.
       expect(logo.querySelectorAll('.logo-info')).toHaveLength(pending > 0 || queue > 0 ? 1 : 0);
     },
   );
