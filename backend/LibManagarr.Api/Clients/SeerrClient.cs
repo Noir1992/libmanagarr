@@ -42,7 +42,10 @@ public sealed class SeerrClient(HttpClient httpClient, IMemoryCache? cache = nul
     // Seerr returns the head of the result set. Bound both deep paging and local sorting.
     public const int MaxRequestWindow = 1000;
 
-    private const int MetadataConcurrency = 8;
+    // Shared across typed clients. The same media always takes the same slot, so a
+    // concurrent reader can reuse the first lookup without sharing its cancellation token.
+    private static readonly SemaphoreSlim[] MetadataSlots =
+        [.. Enumerable.Range(0, 8).Select(_ => new SemaphoreSlim(1, 1))];
 
     // Overseerr sends the request status as a numeric enum; the plan's names map by position.
     private static readonly IReadOnlyDictionary<string, string> StatusByWireValue = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -86,9 +89,10 @@ public sealed class SeerrClient(HttpClient httpClient, IMemoryCache? cache = nul
         bool byRequester = sortField.Equals("requestedBy", StringComparison.OrdinalIgnoreCase);
         bool byModified = sortField.Equals("updatedAt", StringComparison.OrdinalIgnoreCase);
         bool localSort = byTitle || byRequester || byModified;
-        // Keep the same candidates and tie order when reversing a local sort.
+        // Text sorts need a stable candidate set. Date sorts start at the requested end
+        // of the Seerr result set, including when there are more than MaxRequestWindow rows.
         int take = localSort ? MaxRequestWindow : page * limit;
-        string direction = localSort ? "desc" : sortOrder.ToLowerInvariant();
+        string direction = byTitle || byRequester ? "desc" : sortOrder.ToLowerInvariant();
         List<string> queryParts =
         [
             $"take={take}",
@@ -251,8 +255,6 @@ public sealed class SeerrClient(HttpClient httpClient, IMemoryCache? cache = nul
         IReadOnlyList<SeerrRequest> requests,
         CancellationToken cancellationToken)
     {
-        using SemaphoreSlim gate = new(MetadataConcurrency, MetadataConcurrency);
-
         await Task.WhenAll(Enumerable.Range(0, window.Count).Select(async index =>
         {
             SeerrRequest request = requests[index];
@@ -262,29 +264,44 @@ public sealed class SeerrClient(HttpClient httpClient, IMemoryCache? cache = nul
                 return;
             }
 
-            await gate.WaitAsync(cancellationToken);
+            var metadata = await GetListMetadataAsync(instance, request.Type, tmdbId, cancellationToken);
+            ApplyMetadata(request, metadata, tmdbId);
+        }));
+    }
+
+    private async Task<SeerrMediaMetadataResource?> GetListMetadataAsync(
+        SeerrInstanceSettings instance, string type, int tmdbId, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        var key = (instance.BaseUrl, instance.Id, type, tmdbId);
+        if (cache is not null && cache.TryGetValue(key, out SeerrMediaMetadataResource? cached)) return cached;
+
+        var slot = MetadataSlots[(uint)key.GetHashCode() % MetadataSlots.Length];
+        await slot.WaitAsync(token);
+        try
+        {
+            if (cache is not null && cache.TryGetValue(key, out cached)) return cached;
+
+            SeerrMediaMetadataResource? metadata;
             try
             {
-                // Reuse resolved titles when paging through a locally sorted result set.
-                var key = (instance.BaseUrl, instance.Id, request.Type, tmdbId);
-                SeerrMediaMetadataResource? metadata = null;
-                if (cache is null || !cache.TryGetValue(key, out metadata))
-                {
-                    metadata = await GetMediaMetadataAsync(instance, request.Type, tmdbId, cancellationToken);
-                    if (metadata is not null) cache?.Set(key, metadata, TimeSpan.FromMinutes(10));
-                }
+                metadata = await GetMediaMetadataAsync(instance, type, tmdbId, token);
+            }
+            catch (Exception error) when (error is HttpRequestException or JsonException or OperationCanceledException)
+            {
+                token.ThrowIfCancellationRequested();
+                // A failed metadata lookup must not discard the request list or its fallback titles.
+                metadata = null;
+            }
 
-                ApplyMetadata(request, metadata, tmdbId);
-            }
-            catch (HttpRequestException)
-            {
-                // Unknown or unreachable media keeps the fallbacks mapped from the list entry.
-            }
-            finally
-            {
-                gate.Release();
-            }
-        }));
+            var lifetime = metadata is null ? TimeSpan.FromSeconds(15) : TimeSpan.FromMinutes(10);
+            cache?.Set(key, metadata, lifetime);
+            return metadata;
+        }
+        finally
+        {
+            slot.Release();
+        }
     }
 
     private static void ApplyMetadata(SeerrRequest request, SeerrMediaMetadataResource? metadata, int tmdbId)

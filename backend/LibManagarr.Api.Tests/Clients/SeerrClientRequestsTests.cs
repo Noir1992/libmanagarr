@@ -51,6 +51,7 @@ public sealed class SeerrClientRequestsTests
 
         var pageOne = await client.GetRequestsAsync(CreateInstance(), 1, 2, "updatedAt", direction, null, CancellationToken.None);
         Assert.Contains($"take={SeerrClient.MaxRequestWindow}", handler.CapturedRequest!.RequestUri!.Query);
+        Assert.Contains($"sortDirection={direction}", handler.CapturedRequest.RequestUri.Query);
         var pageTwo = await client.GetRequestsAsync(CreateInstance(), 2, 2, "updatedAt", direction, null, CancellationToken.None);
 
         Assert.Equal([first, second], pageOne.Requests.Select(row => row.Id));
@@ -389,6 +390,74 @@ public sealed class SeerrClientRequestsTests
         Assert.DoesNotContain("filter=", query);
     }
 
+    private const string TitleCandidates = """
+        {
+          "results": [
+            { "id": 1, "media": { "title": "Alpha" } },
+            { "id": 2, "type": "movie", "media": { "tmdbId": 10, "externalServiceSlug": "zulu" } }
+          ]
+        }
+        """;
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task TitleSort_KeepsFallbacksWhenOffPageMetadataTimesOutOrIsMalformed(bool timeout)
+    {
+        StubMetadataHandler handler = new(TitleCandidates, "not json", lookup: timeout
+            ? _ => Task.FromException(new TaskCanceledException("Upstream timeout"))
+            : null);
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        SeerrClient client = new(new HttpClient(handler), cache);
+
+        var first = await client.GetRequestsAsync(CreateInstance(), 1, 1, "title", "asc", null, CancellationToken.None);
+        var second = await client.GetRequestsAsync(CreateInstance(), 2, 1, "title", "asc", null, CancellationToken.None);
+
+        Assert.Equal("Alpha", Assert.Single(first.Requests).Title);
+        Assert.Equal("Zulu", Assert.Single(second.Requests).Title);
+        Assert.Single(handler.MetadataPaths);
+    }
+
+    [Fact]
+    public async Task TitleSort_PropagatesCallerCancellationDuringLookup()
+    {
+        using var caller = new CancellationTokenSource();
+        StubMetadataHandler handler = new(TitleCandidates, "{}", lookup: token =>
+        {
+            caller.Cancel();
+            return Task.FromCanceled(token);
+        });
+        SeerrClient client = new(new HttpClient(handler));
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            client.GetRequestsAsync(CreateInstance(), 1, 1, "title", "asc", null, caller.Token));
+    }
+
+    [Fact]
+    public async Task TitleSort_ConcurrentClientsShareTheSameLookup()
+    {
+        TaskCompletionSource started = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        StubMetadataHandler handler = new(TitleCandidates, """{ "title": "Arrival" }""", lookup: token =>
+        {
+            started.TrySetResult();
+            return release.Task.WaitAsync(token);
+        });
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        SeerrClient first = new(new HttpClient(handler), cache);
+        SeerrClient second = new(new HttpClient(handler), cache);
+
+        var one = first.GetRequestsAsync(CreateInstance(), 1, 1, "title", "desc", null, timeout.Token);
+        await started.Task.WaitAsync(timeout.Token);
+        var two = second.GetRequestsAsync(CreateInstance(), 1, 1, "title", "desc", null, timeout.Token);
+        release.SetResult();
+
+        foreach (var page in await Task.WhenAll(one, two))
+            Assert.Equal("Arrival", Assert.Single(page.Requests).Title);
+        Assert.Single(handler.MetadataPaths);
+    }
+
     [Fact]
     public async Task GetRequests_EnrichesMoviesFromTheMetadataProxy()
     {
@@ -585,11 +654,12 @@ public sealed class SeerrClientRequestsTests
     private sealed class StubMetadataHandler(
         string listJson,
         string metadataJson,
-        HttpStatusCode metadataStatusCode = HttpStatusCode.OK) : HttpMessageHandler
+        HttpStatusCode metadataStatusCode = HttpStatusCode.OK,
+        Func<CancellationToken, Task>? lookup = null) : HttpMessageHandler
     {
         public List<string> MetadataPaths { get; } = [];
 
-        protected override Task<HttpResponseMessage> SendAsync(
+        protected override async Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request,
             CancellationToken cancellationToken)
         {
@@ -597,7 +667,8 @@ public sealed class SeerrClientRequestsTests
             bool isListRequest = path == "/api/v1/request";
             if (!isListRequest)
             {
-                MetadataPaths.Add(path);
+                lock (MetadataPaths) MetadataPaths.Add(path);
+                if (lookup is not null) await lookup(cancellationToken);
             }
 
             HttpResponseMessage response = new(isListRequest ? HttpStatusCode.OK : metadataStatusCode)
@@ -609,7 +680,7 @@ public sealed class SeerrClientRequestsTests
                 RequestMessage = request
             };
 
-            return Task.FromResult(response);
+            return response;
         }
     }
 
