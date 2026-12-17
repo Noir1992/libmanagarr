@@ -3,13 +3,21 @@ import { QueueEntry, QueueInstanceStatus } from './queue-entry';
 export type QueueAction = 'cancel' | 'import';
 export type ImportMode = 'auto' | 'copy' | 'move';
 export type QueueIssue =
-  'changed' | 'invalid' | 'missingId' | 'emptyFiles' | 'ambiguous' | 'busy' | 'unavailable' | 'failed' | 'unconfirmed';
+  'grabFailed' | 'changed' | 'invalid' | 'missingId' | 'emptyFiles' | 'ambiguous' | 'busy' | 'unavailable' | 'failed' | 'unconfirmed';
+export interface QueueGrab {
+  application: QueueInstanceStatus['application'];
+  instanceId: string;
+  queueId: number;
+  releaseTitle: string | null;
+}
+
 export interface QueueSelection {
   instance: QueueInstanceStatus;
   queueIds: number[];
 }
 export interface QueueOption {
   id: number;
+  season?: number | null;
   name: string;
 }
 export interface ImportEdit {
@@ -30,6 +38,7 @@ export interface QueuePreview {
   rows: QueueEntry[];
   pending: boolean;
   files: ImportSuggestion[];
+  fileNames: string[] | null;
   error: QueueIssue | null;
 }
 export interface ImportOptions {
@@ -42,6 +51,7 @@ export interface InstancePreview {
   options: ImportOptions | null;
 }
 export interface QueueConfirmation {
+  removeFromClient: boolean;
   blocklist: boolean;
   search: boolean;
   importMode: ImportMode | null;

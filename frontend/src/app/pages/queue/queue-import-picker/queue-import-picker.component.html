@@ -1,0 +1,56 @@
+<h2 mat-dialog-title class="dialog-title">{{ data.label }}</h2>
+@if (data.options.length > 8 || seasons.length > 1) {
+  <div class="filters">
+    <input type="search" [placeholder]="i18n.t('queue.find')" [attr.aria-label]="i18n.t('queue.find')" [(ngModel)]="query" />
+    @if (seasons.length > 1) {
+      <select [attr.aria-label]="i18n.t('common.column.season')" [(ngModel)]="season">
+        <option [ngValue]="null">{{ i18n.t('queue.allSeasons') }}</option>
+        @for (number of seasons; track number) {
+          <option [ngValue]="number">{{ i18n.t('common.column.season') }} {{ number }}</option>
+        }
+      </select>
+    }
+  </div>
+}
+<mat-dialog-content>
+  @if (data.episodeFiles; as files) {
+    <div class="episode-plan" role="status">
+      @for (assignment of assignments(); track $index) {
+        <div>
+          {{ assignment.name }} → <strong>{{ assignment.episodes }}</strong>
+        </div>
+      } @empty {
+        {{ i18n.t('queue.episodeSplit', { count: '' + files.length }) }}
+      }
+    </div>
+  }
+  @for (option of filtered().slice(0, limit()); track option.id) {
+    @let active = selected().has(option.id);
+    @if (data.multiple) {
+      <label class="choice" [class.active]="active">
+        <input type="checkbox" [checked]="active" (change)="toggle(option.id)" />
+        {{ option.name }}
+      </label>
+    } @else {
+      <button type="button" class="choice" [class.active]="active" [attr.aria-pressed]="active" [mat-dialog-close]="[option.id]">
+        {{ option.name }}
+        @if (active) {
+          <span aria-hidden="true" class="material-symbols-outlined">check</span>
+        }
+      </button>
+    }
+  } @empty {
+    <p role="status">{{ i18n.t('queue.noMatches') }}</p>
+  }
+  @if (filtered().length > limit()) {
+    <button type="button" class="choice" (click)="limit.set(limit() + 100)">{{ i18n.t('queue.more') }}</button>
+  }
+</mat-dialog-content>
+<mat-dialog-actions align="end">
+  <button type="button" mat-button class="cancel-button" mat-dialog-close>{{ i18n.t('common.cancel') }}</button>
+  @if (data.multiple) {
+    <button type="button" mat-flat-button class="primary-button" [disabled]="!perFile()" [mat-dialog-close]="result()">
+      {{ i18n.t('queue.apply') }}
+    </button>
+  }
+</mat-dialog-actions>

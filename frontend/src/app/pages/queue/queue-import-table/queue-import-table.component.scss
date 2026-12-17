@@ -1,0 +1,174 @@
+:host {
+  display: block;
+  container-type: inline-size;
+}
+
+table {
+  width: 100%;
+  border-spacing: 0;
+  table-layout: fixed;
+  font-size: 0.875rem;
+  color: var(--theme-text);
+  line-height: 1.4;
+}
+
+th,
+td {
+  padding: 0.5rem;
+  text-align: start;
+  border-bottom: 1px solid var(--theme-border-color);
+  overflow-wrap: anywhere;
+}
+
+th,
+.field-label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--theme-muted);
+}
+
+th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--theme-table-head);
+}
+
+.field-label {
+  display: none;
+}
+
+.select {
+  width: 1.5rem;
+  text-align: center;
+}
+
+input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--theme-accent);
+  vertical-align: middle;
+  cursor: pointer;
+}
+
+.filename {
+  width: 28%;
+  font-weight: 600;
+}
+
+.selected {
+  background: var(--theme-accent-soft);
+}
+
+[role='status'] {
+  margin-top: 0.25rem;
+  font-weight: 400;
+  font-size: 0.8rem;
+  color: var(--theme-success-color);
+}
+
+.problem {
+  color: var(--theme-danger-color);
+}
+
+app-info-icon {
+  display: inline-flex;
+  vertical-align: middle;
+  margin-inline-start: 0.25rem;
+}
+
+.material-symbols-outlined {
+  font-size: 16px;
+  line-height: 1.1;
+}
+
+.assignment {
+  padding-inline: 0.15rem;
+}
+
+button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem;
+  width: 100%;
+  min-height: 36px;
+  padding: 0.35rem;
+  border: 0;
+  background: transparent;
+  border-radius: var(--theme-border-radius);
+  text-align: start;
+  font: inherit;
+  color: inherit;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+
+  .material-symbols-outlined {
+    color: var(--theme-muted);
+    opacity: 0.65;
+  }
+
+  &:hover:not(:disabled),
+  &:focus-visible {
+    color: var(--theme-link-hover);
+    background: var(--theme-interactive-hover-bg);
+  }
+
+  &:disabled {
+    cursor: default;
+    .material-symbols-outlined {
+      display: none;
+    }
+  }
+}
+
+.unassigned {
+  color: var(--theme-download-intervention);
+}
+
+.badge {
+  padding: 0.12rem 0.4rem;
+  border-radius: 4px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--theme-link-hover);
+  background: var(--theme-accent-soft);
+}
+
+@container (max-width: 52rem) {
+  table,
+  thead,
+  tbody {
+    display: block;
+  }
+  tr {
+    display: grid;
+    grid-template-columns: 2.5rem 1fr;
+    align-items: center;
+    border-bottom: 1px solid var(--theme-border-color);
+  }
+  th,
+  td {
+    border: 0;
+  }
+  .filename {
+    width: auto;
+  }
+  th:not(.select, .filename) {
+    display: none;
+  }
+  .assignment {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: 32% minmax(0, 1fr);
+    align-items: center;
+    padding: 0 0.5rem;
+  }
+  .field-label {
+    display: inline;
+  }
+  button {
+    min-height: 42px;
+  }
+}

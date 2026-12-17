@@ -25,6 +25,11 @@ public static class QueueEndpoints
                 return Results.Json(new { code = "unavailable" }, statusCode: StatusCodes.Status502BadGateway);
             }
         });
+        actions.MapPost("/grab", async (QueueGrab request, QueueActions service, CancellationToken token) =>
+        {
+            await service.GrabAsync(request, token);
+            return TypedResults.NoContent();
+        });
         actions.MapPost("/preview", (QueueSelection selection, QueueActions service, CancellationToken token) =>
             service.PreviewAsync(selection, token));
         actions.MapGet("/{id:guid}/episodes/{seriesId:int}", (Guid id, int seriesId, QueueActions service, CancellationToken token) =>

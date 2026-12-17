@@ -20,8 +20,13 @@ public sealed class QueueEndpointTests
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/queue")).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/queue/count")).StatusCode);
         await CsrfAsync(client);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsJsonAsync("/api/queue/actions/grab", new { })).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsJsonAsync("/api/queue/actions/preview", new { })).StatusCode);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync($"/api/queue/actions/{Guid.NewGuid()}")).StatusCode);
+        var token = Guid.NewGuid();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync($"/api/queue/actions/{token}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync($"/api/queue/actions/{token}/episodes/7")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsJsonAsync($"/api/queue/actions/{token}/check", Array.Empty<ImportEdit>())).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsJsonAsync($"/api/queue/actions/{token}/confirm", new QueueConfirmation())).StatusCode);
     }
 
     [Fact]
@@ -32,7 +37,7 @@ public sealed class QueueEndpointTests
         await SignInAsync(client);
         client.DefaultRequestHeaders.Remove("X-XSRF-TOKEN");
         client.DefaultRequestHeaders.Add("X-XSRF-TOKEN", "invalid");
-        foreach (var route in new[] { "preview", $"{Guid.NewGuid()}/check", $"{Guid.NewGuid()}/confirm" })
+        foreach (var route in new[] { "grab", "preview", $"{Guid.NewGuid()}/check", $"{Guid.NewGuid()}/confirm" })
         {
             var response = await client.PostAsJsonAsync("/api/queue/actions/" + route, new { });
             Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);

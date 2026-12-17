@@ -1,12 +1,11 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, ChangeDetectorRef, Component, DestroyRef, inject, OnInit } from '@angular/core';
-import { FormsModule } from '@angular/forms';
-import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, DestroyRef, inject, OnInit, viewChild } from '@angular/core';
+import { MatButtonModule } from '@angular/material/button';
+import { MatSlideToggleModule } from '@angular/material/slide-toggle';
+import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef, MatDialogState } from '@angular/material/dialog';
 import { firstValueFrom, timer } from 'rxjs';
 import {
-  ImportMode,
   ImportOptions,
-  ImportSuggestion,
   QueueAction,
   QueueIssue,
   QueueOption,
@@ -14,10 +13,12 @@ import {
   QueuePreview,
   QueueRowResult,
   QueueSelection,
-} from '../../interfaces/queue/queue-action';
-import { AppI18nService } from '../../services/app-i18n.service';
-import { QueueApiService } from '../../services/queue-api.service';
-import { episodeCode } from './queue.utils';
+} from '../../../interfaces/queue/queue-action';
+import { AppI18nService } from '../../../services/app-i18n.service';
+import { QueueApiService } from '../../../services/queue-api.service';
+import { InfoIconWidget } from '../../../widgets/info-icon/info-icon.widget';
+import { FileChoice, QueueImportTableComponent } from '../queue-import-table/queue-import-table.component';
+import { episodeCode } from '../queue.utils';
 
 export interface QueueDialogData {
   action: QueueAction;
@@ -26,16 +27,10 @@ export interface QueueDialogData {
   report: (result: QueueRowResult) => void;
 }
 
-interface FileChoice extends ImportSuggestion {
-  selected: boolean;
-  episodes: QueueOption[];
-}
 interface Group extends QueuePreview {
   files: FileChoice[];
-  checked: boolean;
   checking: boolean;
-  blocklist: boolean;
-  search: boolean;
+  items: string[];
   outcome?: QueueOutcome;
 }
 interface Section extends QueueSelection {
@@ -49,23 +44,36 @@ function issue(error: unknown): QueueIssue {
 
 @Component({
   selector: 'app-queue-action-dialog',
-  imports: [FormsModule, MatDialogModule],
+  imports: [MatDialogModule, MatButtonModule, MatSlideToggleModule, InfoIconWidget, QueueImportTableComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  templateUrl: './queue-action-dialog.html',
-  styleUrl: './queue-action-dialog.scss',
+  templateUrl: './queue-action-dialog.component.html',
+  styleUrl: './queue-action-dialog.component.scss',
 })
-export class QueueActionDialog implements OnInit {
+export class QueueActionDialogComponent implements OnInit {
   protected readonly data = inject<QueueDialogData>(MAT_DIALOG_DATA);
   protected readonly i18n = inject(AppI18nService);
   protected readonly importing = this.data.action === 'import';
   protected readonly episode = episodeCode;
   private readonly api = inject(QueueApiService);
-  private readonly dialog = inject(MatDialogRef<QueueActionDialog>);
+  private readonly dialog = inject(MatDialogRef<QueueActionDialogComponent>);
   private readonly changes = inject(ChangeDetectorRef);
   protected sending = false;
+  protected removeFromClient = true;
+  protected blocklist = false;
+  protected search = false;
+
+  protected get instanceNames(): string {
+    const selections = this.sections.length ? this.sections : this.data.selections;
+    return selections.map((selection) => selection.instance.name).join(', ');
+  }
+
+  protected get hasDownloads(): boolean {
+    return this.sections.some((section) => section.groups.some((group) => group.token && !group.pending));
+  }
+
   private readonly episodeLists = new Map<string, Promise<QueueOption[]>>();
   protected sections: Section[] = [];
-  protected mode: ImportMode = 'auto';
+  protected readonly importTable = viewChild(QueueImportTableComponent);
   protected loading = true;
   protected submitted = false;
   protected running = false;
@@ -114,6 +122,7 @@ export class QueueActionDialog implements OnInit {
             selected: selection.queueIds,
             pending: false,
             files: [],
+            fileNames: null,
             rows: selection.instance.entries.filter((row) => selection.queueIds.includes(row.queueId)),
           }),
         ],
@@ -125,10 +134,10 @@ export class QueueActionDialog implements OnInit {
   private group(preview: QueuePreview): Group {
     return {
       ...preview,
-      checked: false,
       checking: false,
-      search: false,
-      blocklist: false,
+      items: preview.fileNames?.length
+        ? preview.fileNames
+        : [...new Set(preview.rows.map((row) => row.releaseTitle || row.mediaTitle || '#' + row.queueId))],
       files: preview.files.map((file) => ({ ...file, selected: false, episodes: [] })),
     };
   }
@@ -141,6 +150,7 @@ export class QueueActionDialog implements OnInit {
       file.episodes = [];
     }
     if (!id || !group.token) return;
+    file.loadingEpisodes = true;
     const key = group.token + ':' + id;
     try {
       if (!this.episodeLists.has(key)) this.episodeLists.set(key, firstValueFrom(this.api.episodes(group.token, id)));
@@ -148,39 +158,43 @@ export class QueueActionDialog implements OnInit {
       if (id === file.edit.mediaId) file.episodes = episodes;
     } catch (error) {
       this.episodeLists.delete(key);
-      group.error = issue(error);
+      if (id === file.edit.mediaId) group.error = issue(error);
+    } finally {
+      if (id === file.edit.mediaId) {
+        file.loadingEpisodes = false;
+        if (reset) group.files = [...group.files];
+        this.changes.markForCheck();
+      }
     }
-    this.changes.markForCheck();
-  }
-
-  protected names(options: QueueOption[], ids: number[]): string {
-    return options
-      .filter((option) => ids.includes(option.id))
-      .map((option) => option.name)
-      .join(', ');
   }
 
   protected changed(group: Group): void {
-    group.checked = false;
     if (group.token) group.error = null;
   }
 
-  protected chosen(group: Group): FileChoice[] {
+  private chosen(group: Group): FileChoice[] {
     return group.files.filter((f) => f.selected);
   }
 
-  protected valid(group: Group, series: boolean): boolean {
+  private valid(group: Group, series: boolean): boolean {
     const files = this.chosen(group);
     return (
       files.length > 0 &&
-      files.every(({ edit }) => edit.mediaId > 0 && edit.qualityId > 0 && edit.languageIds.length && (!series || edit.episodeIds.length))
+      files.every(
+        ({ edit, loadingEpisodes }) =>
+          !loadingEpisodes && edit.mediaId > 0 && edit.qualityId > 0 && edit.languageIds.length && (!series || edit.episodeIds.length),
+      )
     );
   }
 
-  protected async check(group: Group): Promise<void> {
-    if (!group.token || group.checking || this.submitted) return;
+  protected get importGroup(): Group | undefined {
+    return this.sections[0]?.groups[0];
+  }
+
+  private async check(group: Group): Promise<boolean> {
+    if (!group.token || group.checking || this.submitted) return false;
     group.checking = true;
-    group.checked = false;
+    group.error = null;
     try {
       const files = this.chosen(group);
       const response = await firstValueFrom(
@@ -190,16 +204,35 @@ export class QueueActionDialog implements OnInit {
         ),
       );
       group.token = response.token;
+      if (!group.token || response.error) {
+        group.error = response.error ?? 'changed';
+        return false;
+      }
+      const series = this.sections[0].instance.application === 'Sonarr';
+      const reload: Promise<void>[] = [];
+      let reassigned = false;
       for (const file of files) {
         const updated = response.files.find((f) => f.edit.fileId === file.edit.fileId)!;
+        const mediaChanged = file.edit.mediaId !== updated.edit.mediaId;
+        const episodes = updated.edit.episodeIds;
+        reassigned ||=
+          mediaChanged ||
+          (series && (file.edit.episodeIds.length !== episodes.length || file.edit.episodeIds.some((id) => !episodes.includes(id))));
         file.edit = updated.edit;
         file.reasons = updated.reasons;
+        if (mediaChanged && series) {
+          file.episodes = [];
+          reload.push(this.loadEpisodes(group, file));
+        }
       }
-      group.checked = true;
-      group.error = null;
+      await Promise.all(reload);
+      group.files = [...group.files];
+      if (reassigned || !this.valid(group, series)) group.error ??= 'invalid';
+      return !group.error;
     } catch (error) {
       group.error = issue(error);
       if (group.error === 'changed') group.token = null;
+      return false;
     } finally {
       group.checking = false;
       this.changes.markForCheck();
@@ -208,30 +241,28 @@ export class QueueActionDialog implements OnInit {
 
   protected canConfirm(): boolean {
     if (this.loading || this.submitted) return false;
-    let any = false;
-    for (const section of this.sections) {
-      for (const group of section.groups) {
-        if (group.checking) return false;
-        if (!group.token || group.error) continue;
-        if (this.importing) {
-          if (!this.chosen(group).length) continue;
-          if (!group.checked || !this.valid(group, section.instance.application === 'Sonarr')) return false;
-        }
-        any = true;
-      }
+    if (this.importing) {
+      const group = this.importGroup;
+      return !!group?.token && !group.checking && this.valid(group, this.sections[0].instance.application === 'Sonarr');
     }
-    return any;
+    return this.sections.some((section) => section.groups.some((group) => group.token && !group.error));
   }
 
   protected async confirm(): Promise<void> {
     if (!this.canConfirm()) return;
+    if (this.importing) {
+      const group = this.importGroup;
+      if (!group || !(await this.check(group))) return;
+      // The user can close the preview while ARR is checking the selected files.
+      if (this.data.lifetime.destroyed || this.dialog.getState() !== MatDialogState.OPEN) return;
+    }
     this.submitted = this.running = this.sending = this.dialog.disableClose = true;
-    const monitors: Promise<void>[] = [];
+    const monitors: Promise<boolean>[] = [];
     await Promise.all(
       this.sections.map(async (section) => {
         for (const group of section.groups) {
           if (this.data.lifetime.destroyed) return;
-          if (group.token && !group.error && (!this.importing || group.checked)) {
+          if (group.token && !group.error && (!this.importing || group === this.importGroup)) {
             this.data.report({ instance: section.instance, queueIds: group.selected, issue: 'running' });
             await this.execute(group);
           }
@@ -242,17 +273,21 @@ export class QueueActionDialog implements OnInit {
     // Once all confirmations have been sent, closing the dialog leaves monitoring with the page.
     this.sending = this.dialog.disableClose = false;
     this.changes.markForCheck();
-    await Promise.all(monitors);
+    const results = await Promise.all(monitors);
+    if (results.length && results.every(Boolean)) {
+      this.dialog.close();
+      return;
+    }
     this.running = false;
     this.changes.markForCheck();
   }
 
-  private async finish(section: Section, group: Group): Promise<void> {
+  private async finish(section: Section, group: Group): Promise<boolean> {
     let retries = 0;
     while (group.outcome?.state === 'running' && !this.data.lifetime.destroyed) {
       this.changes.markForCheck();
       await firstValueFrom(timer(2000));
-      if (this.data.lifetime.destroyed) return;
+      if (this.data.lifetime.destroyed) return false;
       try {
         group.outcome = await firstValueFrom(this.api.status(group.token!));
         retries = 0;
@@ -272,6 +307,7 @@ export class QueueActionDialog implements OnInit {
       this.data.report({ instance: section.instance, queueIds: failed, issue: group.error ?? 'unconfirmed' });
     }
     this.changes.markForCheck();
+    return state === 'success' && failed.length === 0;
   }
 
   private async execute(group: Group): Promise<void> {
@@ -281,9 +317,10 @@ export class QueueActionDialog implements OnInit {
     try {
       group.outcome = await firstValueFrom(
         this.api.confirm(token, {
-          blocklist: group.blocklist,
-          search: group.blocklist && group.search,
-          importMode: this.importing ? this.mode : null,
+          removeFromClient: !this.importing && !group.pending && this.removeFromClient,
+          blocklist: this.blocklist,
+          search: !group.pending && this.blocklist && this.search,
+          importMode: this.importing ? 'auto' : null,
         }),
       );
     } catch (error) {

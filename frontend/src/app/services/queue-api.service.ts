@@ -4,6 +4,7 @@ import { Observable } from 'rxjs';
 import { QueueCountSnapshot } from '../interfaces/queue/queue-count';
 import {
   QueueAction,
+  QueueGrab,
   QueueSelection,
   InstancePreview,
   ImportEdit,
@@ -19,6 +20,10 @@ export class QueueApiService {
   private readonly http: HttpClient = inject(HttpClient);
 
   private readonly actions = '/api/queue/actions';
+
+  grab(request: QueueGrab): Observable<void> {
+    return this.http.post<void>(this.actions + '/grab', request);
+  }
 
   preview(action: QueueAction, { instance, queueIds }: QueueSelection): Observable<InstancePreview> {
     return this.http.post<InstancePreview>(this.actions + '/preview', {

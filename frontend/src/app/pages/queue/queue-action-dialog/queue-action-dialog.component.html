@@ -1,0 +1,144 @@
+@let removing = !importing && running;
+<h2 mat-dialog-title class="dialog-title">
+  @if (importing) {
+    {{ i18n.t('queue.importTitle') }}
+    <span class="instance">{{ instanceNames }}</span>
+  } @else {
+    {{ i18n.t('queue.removeTitle', { names: instanceNames }) }}
+  }
+</h2>
+<mat-dialog-content>
+  @if (!importing && (!submitted || removing)) {
+    <p class="question">{{ i18n.t('queue.removeQuestion') }}</p>
+  }
+  @if (loading) {
+    <p role="status">{{ i18n.t('common.loading') }}</p>
+  }
+  @for (section of sections; track section) {
+    @let series = section.instance.application === 'Sonarr';
+    <section>
+      @if (sections.length > 1) {
+        <h3>{{ section.instance.application }} · {{ section.instance.name }}</h3>
+      }
+      @if (!importing) {
+        <ul class="file-list">
+          @for (group of section.groups; track group) {
+            @for (item of group.items; track $index) {
+              <li>{{ item }}</li>
+            }
+          }
+        </ul>
+      }
+      @for (group of section.groups; track group) {
+        @let showRows =
+          (!removing && group.outcome && group.outcome.state !== 'running') || (!importing && group.rows.length > group.selected.length);
+        <article>
+          @if (importing) {
+            <div class="release">
+              <span class="material-symbols-outlined" aria-hidden="true">folder_open</span>
+              {{ group.rows[0]?.releaseTitle || group.rows[0]?.mediaTitle || i18n.t('common.na') }}
+            </div>
+          } @else if (section.groups.length > 1 && (showRows || group.error)) {
+            <strong>{{ group.rows[0]?.releaseTitle || group.rows[0]?.mediaTitle || i18n.t('common.na') }}</strong>
+          }
+          @if (showRows) {
+            <div class="affected">
+              @for (row of group.rows; track row.queueId) {
+                <div>
+                  {{ row.mediaTitle }} {{ episode(row) || '' }}
+                  @if (!episode(row) && !importing) {
+                    (#{{ row.queueId }})
+                  }
+                  @if (!group.selected.includes(row.queueId)) {
+                    <b class="warning">{{ i18n.t('queue.additional') }}</b>
+                  }
+                  @if (!removing && group.outcome && group.outcome.state !== 'running' && group.selected.includes(row.queueId)) {
+                    · {{ i18n.t(group.outcome.succeeded.includes(row.queueId) ? 'queue.success' : 'queue.failed') }}
+                  }
+                </div>
+              }
+            </div>
+          }
+          @if (importing && section.options && group.files.length) {
+            <app-queue-import-table
+              [files]="group.files"
+              [series]="series"
+              [options]="section.options"
+              [disabled]="submitted || group.checking || !group.token"
+              [imported]="group.outcome?.imported"
+              (changed)="changed(group)"
+              (seriesChanged)="loadEpisodes(group, $event, true)"
+            />
+          }
+          @if (group.error; as error) {
+            <p class="problem" role="alert">{{ i18n.t(`queue.${error}`) }}</p>
+          }
+          @if (importing && group.outcome?.state === 'running') {
+            <p role="status">{{ i18n.t('queue.running') }} {{ group.outcome.commandId }}</p>
+          }
+        </article>
+      }
+    </section>
+  }
+  @if (!importing && !loading && (!submitted || removing)) {
+    <div class="removal-options">
+      <mat-slide-toggle
+        [checked]="hasDownloads && removeFromClient"
+        [disabled]="removing || !hasDownloads"
+        (change)="removeFromClient = $event.checked"
+        >{{ i18n.t('queue.removeClient') }}</mat-slide-toggle
+      >
+      @if (hasDownloads && removeFromClient) {
+        <p class="warning client-warning">{{ i18n.t('queue.deleteWarning') }}</p>
+      }
+      <div class="blocklist-options">
+        <span class="option">
+          <mat-slide-toggle [checked]="blocklist" [disabled]="!canConfirm()" (change)="blocklist = $event.checked; search = false">{{
+            i18n.t('queue.blocklist')
+          }}</mat-slide-toggle>
+          <app-info-icon [messageText]="i18n.t('queue.blocklistInfo')" />
+        </span>
+        <span class="option">
+          <mat-slide-toggle [checked]="search" [disabled]="removing || !hasDownloads || !blocklist" (change)="search = $event.checked">{{
+            i18n.t('queue.search')
+          }}</mat-slide-toggle>
+          <app-info-icon [messageText]="i18n.t('queue.searchInfo')" />
+        </span>
+      </div>
+    </div>
+  }
+</mat-dialog-content>
+<mat-dialog-actions align="end" [class.import-actions]="importing">
+  @if (importTable(); as table) {
+    @if (!submitted && importGroup?.token) {
+      <select
+        #bulk
+        [attr.aria-label]="i18n.t('queue.bulkEdit')"
+        [disabled]="!table.selectedCount || importGroup.checking"
+        (change)="table.editSelected(bulk.value); bulk.value = ''"
+      >
+        <option value="" disabled selected>{{ i18n.t('queue.bulkEdit') }}</option>
+        @for (column of table.columns(); track column) {
+          <option [value]="column" [disabled]="!table.canEditSelected(column)">{{ table.label(column) }}</option>
+        }
+      </select>
+    }
+  }
+  @if (expired && !running) {
+    <button type="button" mat-stroked-button class="secondary-button" (click)="refresh()">{{ i18n.t('queue.refresh') }}</button>
+  }
+  <button type="button" mat-button class="cancel-button" mat-dialog-close [disabled]="sending">
+    {{ i18n.t(importing || (submitted && !removing) ? 'queue.close' : 'common.cancel') }}
+  </button>
+  @if (!submitted || removing) {
+    @if (importing) {
+      <button type="button" mat-flat-button class="primary-button" [disabled]="!canConfirm()" (click)="confirm()">
+        {{ i18n.t(importGroup?.checking ? 'queue.running' : 'queue.start') }}
+      </button>
+    } @else {
+      <button type="button" mat-flat-button class="danger-button" [disabled]="!canConfirm()" (click)="confirm()">
+        {{ i18n.t(removing ? 'queue.running' : 'queue.confirm') }}
+      </button>
+    }
+  }
+</mat-dialog-actions>

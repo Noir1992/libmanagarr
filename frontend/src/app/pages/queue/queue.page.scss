@@ -7,7 +7,7 @@
 
 .queue-section-header {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   flex-wrap: wrap;
   gap: var(--theme-default-gap-small);
 }
@@ -20,6 +20,14 @@
   font-weight: 700;
 }
 
+.queue-bulk-action {
+  display: flex;
+  align-items: center;
+  margin-inline-start: auto;
+  gap: 0.25rem;
+}
+
+.queue-bulk-action span,
 .queue-stale,
 .queue-empty {
   margin: 0;
@@ -29,6 +37,21 @@
 
 .queue-scroll {
   overflow-x: auto;
+  container-type: inline-size;
+}
+
+.queue-empty {
+  overflow: visible;
+  padding: 1rem 0;
+  text-align: center;
+}
+
+.queue-empty span {
+  display: block;
+  position: sticky;
+  left: 0;
+  width: min(100%, 100cqi);
+  white-space: normal;
 }
 
 .queue-table {
@@ -163,43 +186,48 @@
   background: var(--theme-version-entry-soft);
   color: var(--theme-download-active);
 }
-.bulk {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  flex-wrap: wrap;
-}
 .queue-table .mat-column-select {
-  width: 58px;
+  width: 46px;
 }
 .queue-table .mat-column-actions {
-  width: 260px;
+  width: 104px;
+}
+.queue-section-header button,
+.mat-column-actions button {
+  --mat-icon-button-icon-size: 18px;
+  --mat-icon-button-state-layer-size: 24px;
+  margin: 4px;
+}
+.queue-section-header mat-icon,
+.mat-column-actions mat-icon {
+  font-size: var(--mat-icon-button-icon-size);
+  width: 1em;
+  height: 1em;
 }
 input[type='checkbox'] {
   accent-color: var(--theme-accent);
-  width: 22px;
-  height: 22px;
+  width: 16px;
+  height: 16px;
   cursor: pointer;
+
+  &:disabled {
+    cursor: default;
+  }
 }
-button {
-  background: var(--theme-version-entry-soft);
-  color: var(--theme-text);
-  border: 1px solid var(--theme-border-color);
-  border-radius: 6px;
-  min-height: 40px;
-  cursor: pointer;
-  margin: 0.2rem;
-  padding: 0.25rem 0.55rem;
+button.remove:not(:disabled) {
+  color: var(--theme-danger-color);
+  --mat-icon-button-icon-color: var(--theme-danger-color);
 }
-button:hover {
-  background: var(--theme-accent-soft);
-}
+
 .mat-column-actions [role='status'] {
   color: var(--theme-danger-color);
 }
 
 .mat-column-actions .running {
   color: var(--theme-download-active);
+}
+button.remove:disabled {
+  color: var(--theme-muted);
 }
 button:disabled {
   opacity: 0.5;

@@ -10,29 +10,67 @@
     @if (loadError(); as error) {
       <app-loading-error-section [error]="error" />
     } @else {
-      @if (selection().size) {
-        <div class="bulk">
-          <strong>{{ i18n.t('queue.selected', { count: '' + selection().size }) }}</strong>
-          <button type="button" (click)="open('import')">{{ i18n.t('queue.import') }}</button>
-          <button type="button" (click)="open('cancel')">{{ i18n.t('queue.cancel') }}</button>
-        </div>
-      }
       <ng-container [ngTemplateOutlet]="queueTable" [ngTemplateOutletContext]="{ $implicit: movieTable() }" />
       <ng-container [ngTemplateOutlet]="queueTable" [ngTemplateOutletContext]="{ $implicit: seriesTable() }" />
     }
   </section>
 </main>
 
+<ng-template #actions let-row>
+  @let key = row.key;
+  @let grabbing = issues().get(key) === 'grabbing';
+  @let label = i18n.t(row.grab || grabbing ? 'queue.download' : 'queue.import');
+  @let disabled = busy(key);
+  <button
+    type="button"
+    mat-icon-button
+    [disabled]="disabled"
+    [attr.aria-busy]="grabbing"
+    [title]="label"
+    [attr.aria-label]="label"
+    (click)="row.grab ? download(row) : open('import', [key])"
+  >
+    @if (grabbing) {
+      <mat-icon class="material-symbols-outlined spinning">progress_activity</mat-icon>
+    } @else {
+      <mat-icon class="material-symbols-outlined">{{ row.grab ? 'download' : 'edit' }}</mat-icon>
+    }
+  </button>
+  <button
+    type="button"
+    mat-icon-button
+    class="remove"
+    [disabled]="disabled"
+    [title]="i18n.t('queue.cancel')"
+    [attr.aria-label]="i18n.t('queue.cancel')"
+    (click)="open('cancel', [key])"
+  >
+    <mat-icon class="material-symbols-outlined">cancel</mat-icon>
+  </button>
+</ng-template>
+
 <ng-template #queueTable let-table>
   <section class="queue-section" [attr.data-application]="table.application">
     <div class="queue-section-header">
       <h2 class="queue-section-title">{{ table.heading }}</h2>
-      @if (table.rows.length) {
-        <span>{{ i18n.t('queue.selected', { count: '' + table.selected }) }}</span>
-      }
       @for (note of table.staleTexts; track note) {
         <span class="queue-stale">{{ note }}</span>
       }
+      <div class="queue-bulk-action">
+        <span>{{ i18n.t('queue.actionLabel') }}</span>
+        <button
+          type="button"
+          mat-icon-button
+          class="remove"
+          [disabled]="!table.selected.length"
+          [title]="i18n.t('queue.cancel')"
+          [attr.aria-label]="i18n.t('queue.cancel') + ' · ' + table.heading"
+          [attr.aria-description]="table.selected.length ? i18n.t('queue.selected', { count: '' + table.selected.length }) : null"
+          (click)="open('cancel', table.selected)"
+        >
+          <mat-icon class="material-symbols-outlined">cancel</mat-icon>
+        </button>
+      </div>
     </div>
 
     @if (table.notConfigured) {
@@ -44,9 +82,7 @@
       @if (table.errorText; as error) {
         <app-loading-error-section [error]="error" />
       }
-      @if (table.empty) {
-        <p class="queue-empty">{{ emptyText() }}</p>
-      } @else if (table.rows.length > 0) {
+      @if (table.empty || table.rows.length > 0) {
         <div class="queue-scroll">
           <table
             mat-table
@@ -64,8 +100,9 @@
                 <input
                   type="checkbox"
                   [attr.aria-label]="i18n.t('queue.all') + ' · ' + table.heading"
-                  [checked]="table.rows.length === table.selected"
-                  [indeterminate]="table.selected > 0 && table.selected < table.rows.length"
+                  [disabled]="!table.selectable.length"
+                  [checked]="table.selectable.length > 0 && table.selectable.length === table.selected.length"
+                  [indeterminate]="table.selected.length > 0 && table.selected.length < table.selectable.length"
                   (change)="toggleTable(table)"
                 />
               </th>
@@ -73,6 +110,7 @@
                 <input
                   type="checkbox"
                   [attr.aria-label]="row.title + ' · ' + row.episode + ' · ' + (row.instanceName || table.heading)"
+                  [disabled]="issues().get(row.key) === 'grabbing'"
                   [checked]="selection().has(row.key)"
                   (change)="toggle([row.key], !selection().has(row.key))"
                 />
@@ -81,12 +119,7 @@
             <ng-container matColumnDef="actions">
               <th mat-header-cell *matHeaderCellDef>{{ i18n.t('queue.actions') }}</th>
               <td mat-cell *matCellDef="let row">
-                <button type="button" [disabled]="issues().get(row.key) === 'running'" (click)="open('import', row.key)">
-                  {{ i18n.t('queue.import') }}
-                </button>
-                <button type="button" [disabled]="issues().get(row.key) === 'running'" (click)="open('cancel', row.key)">
-                  {{ i18n.t('queue.cancel') }}
-                </button>
+                <ng-container [ngTemplateOutlet]="actions" [ngTemplateOutletContext]="{ $implicit: row }" />
                 @if (message(row.key); as issue) {
                   <div role="status" [class.running]="issues().get(row.key) === 'running'">{{ issue }}</div>
                 }
@@ -161,6 +194,11 @@
 
             <tr mat-header-row *matHeaderRowDef="table.columns; sticky: true"></tr>
             <tr mat-row *matRowDef="let row; columns: table.columns"></tr>
+            <tr *matNoDataRow>
+              <td class="queue-empty" [attr.colspan]="table.columns.length">
+                <span>{{ emptyText() }}</span>
+              </td>
+            </tr>
           </table>
         </div>
       }

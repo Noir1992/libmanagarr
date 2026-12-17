@@ -82,7 +82,8 @@ public sealed partial class ArrQueueClient(HttpClient client)
             DownloadClient = Text(row, "downloadClient"),
             MediaId = Number(row, sonarr ? "seriesId" : "movieId") ?? Number(media, "id"),
             EpisodeId = Number(row, "episodeId") ?? Number(episode, "id"),
-            PendingRelease = Text(row, "downloadId") is null && Text(row, "downloadClient") is null
+            // Even a pending release can already name its intended download client.
+            PendingRelease = Text(row, "downloadId") is null
                 && details.TrackedDownloadState is null && details.TrackedDownloadStatus is null
                 && details.Status is "delay" or "downloadclientunavailable" or "fallback",
             ReleaseTitle = Text(row, "title"),

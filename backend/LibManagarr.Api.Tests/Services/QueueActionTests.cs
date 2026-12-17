@@ -16,6 +16,121 @@ public sealed class QueueActionTests
     private const ArrApplicationKind Sonarr = ArrApplicationKind.Sonarr;
     private const ArrApplicationKind Radarr = ArrApplicationKind.Radarr;
 
+    [Theory]
+    [InlineData(Radarr)]
+    [InlineData(Sonarr)]
+    public async Task GrabsOnlyTheDelayedQueueIdOnceAndRefreshesTheInstance(ArrApplicationKind kind)
+    {
+        using var test = new Scenario();
+        test.Arr.Pending = true;
+        await test.Setup(kind);
+        QueueGrab grab = new(kind, test.Id, 2, "Release");
+        await test.Actions.GrabAsync(grab, default);
+        Assert.Equal(new ArrInstanceEvent(kind, test.Id), Assert.Single(test.Signals.Take()));
+        await Assert.ThrowsAsync<QueueActionException>(() => test.Actions.GrabAsync(grab, default));
+        Assert.Equal("/api/v3/queue/grab/2", Assert.Single(test.Arr.Writes));
+    }
+
+    [Fact]
+    public async Task BlocksAlreadyStartedOrReassignedGrabs()
+    {
+        using var test = new Scenario();
+        test.Arr.Pending = true;
+        await test.Setup(Sonarr);
+        QueueGrab grab = new(Sonarr, test.Id, 2, "Release");
+        await Assert.ThrowsAsync<QueueActionException>(() => test.Actions.GrabAsync(grab with { QueueId = 3 }, default));
+        await Assert.ThrowsAsync<QueueActionException>(() => test.Actions.GrabAsync(grab with { ReleaseTitle = "Old" }, default));
+        test.Arr.Pending = false;
+        await Assert.ThrowsAsync<QueueActionException>(() => test.Actions.GrabAsync(grab, default));
+        Assert.Empty(test.Arr.Writes);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task LostGrabResponseChecksForTheMatchingDownloadWithoutResubmitting(bool started)
+    {
+        using var test = new Scenario();
+        test.Arr.Pending = true;
+        test.Arr.LoseResponse = true;
+        test.Arr.StartOnGrab = started;
+        await test.Setup(Sonarr);
+        QueueGrab grab = new(Sonarr, test.Id, 2, "Release");
+
+        if (started) await test.Actions.GrabAsync(grab, default);
+        else
+        {
+            var error = await Assert.ThrowsAsync<QueueActionException>(() => test.Actions.GrabAsync(grab, default));
+            Assert.Equal("grabFailed", error.Message);
+        }
+        Assert.Equal(3, test.Arr.QueueReads);
+        Assert.Equal("/api/v3/queue/grab/2", Assert.Single(test.Arr.Writes));
+        Assert.Equal(new ArrInstanceEvent(Sonarr, test.Id), Assert.Single(test.Signals.Take()));
+    }
+
+    [Fact]
+    public async Task GrabInvalidatesAnEarlierRemovalPreviewOfTheWaitingRelease()
+    {
+        using var test = new Scenario();
+        test.Arr.Pending = true;
+        await test.Setup(Radarr);
+        var draft = await test.Preview("cancel", 2);
+        await test.Actions.GrabAsync(new(Radarr, test.Id, 2, "Release"), default);
+        var error = await Assert.ThrowsAsync<QueueActionException>(() =>
+            test.Actions.ConfirmAsync(draft.Token!.Value, new(), default));
+        Assert.Equal("changed", error.Message);
+        Assert.Equal("/api/v3/queue/grab/2", Assert.Single(test.Arr.Writes));
+    }
+
+    [Fact]
+    public async Task InvalidAssignmentsAndDuplicateFileIdsNeverReachManualImport()
+    {
+        using var test = new Scenario();
+        await test.Setup(Sonarr);
+        var draft = await test.Preview("import", 1);
+        var edit = new ImportEdit(Assert.Single(draft.Files).Edit.FileId, 8, [11], 4, [2]);
+        ImportEdit[][] invalid =
+        [
+            [], [edit, edit], [edit with { MediaId = 999 }], [edit with { QualityId = 999 }],
+            [edit with { LanguageIds = [] }], [edit with { LanguageIds = [999] }],
+            [edit with { EpisodeIds = [] }], [edit with { EpisodeIds = [11, 999] }],
+            [edit with { EpisodeIds = [11, 11] }]
+        ];
+        foreach (var edits in invalid)
+        {
+            var error = await Assert.ThrowsAsync<QueueActionException>(() =>
+                test.Actions.RecheckAsync(draft.Token!.Value, edits, default));
+            Assert.Equal("invalid", error.Message);
+        }
+        Assert.Empty(test.Arr.Writes);
+    }
+
+    [Fact]
+    public async Task RecheckingReplacesTheTokenAndAnOldTokenCannotSubmitAnImport()
+    {
+        using var test = new Scenario();
+        await test.Setup(Radarr);
+        var draft = await test.Preview("import", 1);
+        var edit = new ImportEdit(Assert.Single(draft.Files).Edit.FileId, 8, [], 4, [2]);
+        var updated = await test.Actions.RecheckAsync(draft.Token!.Value, [edit], default);
+        Assert.NotEqual(draft.Token, updated.Token);
+        var error = await Assert.ThrowsAsync<QueueActionException>(() =>
+            test.Actions.ConfirmAsync(draft.Token.Value, new(ImportMode: "auto"), default));
+        Assert.Equal("changed", error.Message);
+        Assert.Equal("/api/v3/manualimport", Assert.Single(test.Arr.Writes));
+        Assert.Null(test.Arr.Command);
+    }
+
+    [Fact]
+    public async Task ImportOffersEpisodesInSeasonAndEpisodeOrder()
+    {
+        using var test = new Scenario();
+        await test.Setup(Sonarr);
+        var preview = await test.Preview("import", [1]);
+        var episodes = await test.Actions.EpisodesAsync(preview.Token!.Value, 8, default);
+        Assert.Equal([11, 12, 21], episodes.Select(e => e.Id));
+    }
+
     [Fact]
     public async Task SingleAndBulkShowAllEpisodesAndRemoveOnlyOnce()
     {
@@ -23,6 +138,8 @@ public sealed class QueueActionTests
         await test.Setup(Sonarr);
         var one = await test.Preview("cancel", 1);
         Assert.Equal([1], one.Selected);
+        Assert.Equal("part.mkv", Assert.Single(one.FileNames!));
+        Assert.DoesNotContain("/private", JsonSerializer.Serialize(one));
         Assert.Equal([1, 2, 3], one.Rows.Select(r => r.EpisodeNumber));
         Assert.Empty(test.Arr.Writes);
         var all = await test.Preview("cancel", 1, 2, 3);
@@ -33,6 +150,29 @@ public sealed class QueueActionTests
         await Assert.ThrowsAsync<QueueActionException>(() => test.Actions.ConfirmAsync(all.Token.Value, new(), default));
         await Assert.ThrowsAsync<QueueActionException>(() => test.Actions.ConfirmAsync(one.Token!.Value, new(), default));
         Assert.Single(test.Arr.Writes);
+    }
+
+    [Theory]
+    [InlineData(true, true, "blocklist=true&skipRedownload=false")]
+    [InlineData(false, true, "blocklist=false&skipRedownload=true")]
+    public async Task RemoveCanKeepDownloadInClient(bool blocklist, bool search, string options)
+    {
+        using var test = new Scenario();
+        await test.Setup(Radarr);
+        var preview = await test.Preview("cancel", 1);
+        await test.Actions.ConfirmAsync(preview.Token!.Value, new(blocklist, search, RemoveFromClient: false), default);
+        Assert.Equal("/api/v3/queue/1?removeFromClient=false&" + options, Assert.Single(test.Arr.Writes));
+    }
+
+    [Fact]
+    public async Task ChangedRemovalFilesRequireANewPreview()
+    {
+        using var test = new Scenario();
+        await test.Setup(Sonarr);
+        var preview = await test.Preview("cancel", 1);
+        test.Arr.FilePath = "/folder/different.mkv";
+        await Assert.ThrowsAsync<QueueActionException>(() => test.Actions.ConfirmAsync(preview.Token!.Value, new(), default));
+        Assert.Empty(test.Arr.Writes);
     }
 
     [Fact]
@@ -155,10 +295,11 @@ public sealed class QueueActionTests
         Assert.Equal(99, outcome.CommandId);
         Assert.Equal(2, test.Arr.Writes.Count);
         if (result == "partial") Assert.Equal([1], outcome.Succeeded);
-        // Finish publishes the outcome before it signals the queue refresh.
-        Assert.True(await test.Signals.WaitAsync(timeout.Token));
-        Assert.Equal(new ArrInstanceEvent(kind, test.Id), Assert.Single(test.Signals.Take()));
         await test.Actions.StopAsync(default);
+        var expectedInstance = new ArrInstanceEvent(kind, test.Id);
+        Assert.Equal(expectedInstance, Assert.Single(test.Signals.Take()));
+        test.EventClock.Advance(ArrEvents.QuietWindow);
+        Assert.Equal(expectedInstance, Assert.Single(await test.Events.WaitForBatchAsync(timeout.Token)));
     }
 
     private sealed class Scenario : IDisposable
@@ -169,11 +310,17 @@ public sealed class QueueActionTests
         private readonly HttpClient http;
         public readonly FakeArr Arr = new();
         public readonly QueueUpdateSignals Signals = new();
+        public readonly FakeTimeProvider EventClock = new(DateTimeOffset.UtcNow);
+        public ArrEvents Events { get; }
         public readonly string Id = UuidV7.Create();
         public QueueActions Actions { get; private set; } = null!;
         private ArrApplicationKind kind;
 
-        public Scenario() => http = new(Arr);
+        public Scenario()
+        {
+            http = new(Arr);
+            Events = new(EventClock);
+        }
 
         public async Task Setup(ArrApplicationKind application)
         {
@@ -183,7 +330,7 @@ public sealed class QueueActionTests
             await settings.UpdateAsync(s => (kind == Sonarr ? s.SonarrInstances : s.RadarrInstances).Add(instance), default);
             var client = new ArrQueueClient(http);
             cache.Publish(kind, instance, (await client.GetQueueAsync(kind, instance, default)).Entries);
-            Actions = new(client, settings, cache, Signals, new(TimeProvider.System), memory, TimeProvider.System);
+            Actions = new(client, settings, cache, Signals, Events, memory, TimeProvider.System);
         }
 
         public async Task<QueuePreview> Preview(string action, params int[] ids) =>
@@ -200,10 +347,10 @@ public sealed class QueueActionTests
 
     private sealed class FakeArr : HttpMessageHandler
     {
-        private static readonly int[] EpisodeIds = [11, 12];
         public int Count = 3;
         public bool Pending;
         public bool LoseResponse;
+        public bool StartOnGrab;
         public int QueueReads;
         public string? FilePath = "/private/part.mkv";
         public bool Reassigned;
@@ -225,11 +372,21 @@ public sealed class QueueActionTests
                     {
                         id = i, seriesId = 7, movieId = 7, episodeId = i + (Reassigned ? 20 : 10), title = "Release",
                         episode = new { seasonNumber = 1, episodeNumber = i }, downloadId = Pending ? null : "pack",
+                        downloadClient = "Test Client",
                         status = Pending && i != 3 ? "delay" : "completed"
                     }) };
                     break;
+                case "queue/grab/2":
+                    Assert.Equal(HttpMethod.Post, request.Method);
+                    Assert.Equal("secret-key", Assert.Single(request.Headers.GetValues("X-Api-Key")));
+                    if (LoseResponse)
+                    {
+                        if (StartOnGrab) Pending = false;
+                        throw new TaskCanceledException();
+                    }
+                    return new(HttpStatusCode.NoContent);
                 case "manualimport" when request.Method == HttpMethod.Get:
-                    Assert.Equal("?downloadId=pack", uri.Query);
+                    Assert.True(uri.Query is "?downloadId=pack" or "?downloadId=pack&filterExistingFiles=false");
                     Proposals++;
                     response = FilePath is null ? Array.Empty<object>() : new[] { new { path = FilePath, downloadId = "pack", movie = new { id = 7 },
                         series = new { id = 7 }, episodes = new[] { new { id = 11 } }, quality = new { quality = new { id = 3 } },
@@ -245,7 +402,9 @@ public sealed class QueueActionTests
                 case "series" or "movie": response = new[] { new { id = 8, title = "Test", year = 2020 } }; break;
                 case "qualitydefinition": response = new[] { new { quality = new { id = 4, name = "HD" } } }; break;
                 case "language": response = new[] { new { id = 2, name = "English" } }; break;
-                case "episode": response = EpisodeIds.Select(id => new { id, seasonNumber = 1, episodeNumber = id - 10 }); break;
+                case "episode":
+                    response = new[] { 21, 12, 11 }.Select(id => new { id, seasonNumber = id / 10, episodeNumber = id % 10 });
+                    break;
                 case "command" when request.Method == HttpMethod.Get:
                     response = new[] { new { id = 99, name = "ManualImport", body = Command } };
                     break;
