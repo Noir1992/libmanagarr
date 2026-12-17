@@ -13,13 +13,14 @@ public sealed partial class ArrDownloadQueueService(ISettingsService settingsSer
     public async Task CheckAsync(CancellationToken token, IReadOnlySet<ArrInstanceEvent>? requested = null, bool periodic = true)
     {
         AppSettings settings = await settingsService.GetSnapshotAsync(token);
-        HashSet<string> configured = [];
+        HashSet<ArrInstanceEvent> configured = [];
         foreach (ArrApplicationKind kind in new[] { ArrApplicationKind.Sonarr, ArrApplicationKind.Radarr })
         {
             foreach (ArrInstanceSettings instance in kind == ArrApplicationKind.Sonarr ? settings.SonarrInstances : settings.RadarrInstances)
             {
-                configured.Add(QueueSnapshotCache.Key(kind, instance));
-                bool triggered = requested?.Contains(new(kind, instance.Id)) == true;
+                ArrInstanceEvent key = new(kind, instance.Id);
+                configured.Add(key);
+                bool triggered = requested?.Contains(key) == true;
                 if (!periodic && !triggered) continue;
                 try
                 {

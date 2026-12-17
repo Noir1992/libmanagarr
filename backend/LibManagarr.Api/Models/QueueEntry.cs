@@ -36,6 +36,8 @@ public sealed class QueueEntry
 
     public long? Size { get; init; }
 
+    public long? SizeLeft { get; init; }
+
     public required string State { get; init; }
 
     public required ArrQueueDetails Details { get; init; }

@@ -121,6 +121,31 @@ describe('InfoIconWidget', () => {
     expect(Math.abs(arrowCenterY - buttonCenterY)).toBeLessThanOrEqual(2);
   });
 
+  it('keeps the measured width when the popover opens to the left of the icon', async () => {
+    fixture.componentRef.setInput('wide', true);
+    fixture.componentRef.setInput(
+      'messageText',
+      'Not a Custom Format. This episode could not be matched automatically. Review the selected series and episode before importing this file.',
+    );
+    const host: HTMLElement = fixture.nativeElement;
+    Object.assign(host.style, { position: 'fixed', top: '100px', right: '10px' });
+    fixture.detectChanges();
+
+    const button = host.querySelector('button')!;
+    const ghost = host.querySelector<HTMLElement>('.info-popover-ghost')!;
+    ghost.style.width = '240px'; // Leave enough room on the left in the unit test viewport.
+    const measured = ghost.offsetWidth;
+    button.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const panel = overlayContainer.getContainerElement().querySelector<HTMLElement>('.info-popover')!;
+    expect(panel.classList).toContain('info-popover--left');
+    expect(panel.offsetWidth).toBe(measured);
+    expect(button.getBoundingClientRect().left - panel.getBoundingClientRect().right).toBeCloseTo(12, 0);
+  });
+
   it('closes the popover on backdrop click', async () => {
     const button: HTMLButtonElement | null = fixture.nativeElement.querySelector('button');
     button?.click();

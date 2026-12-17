@@ -105,6 +105,26 @@ public sealed class QueueActionTests
         Assert.Empty(test.Arr.Writes);
     }
 
+    [Theory]
+    [InlineData(Radarr)]
+    [InlineData(Sonarr)]
+    public async Task ShowsPerFileSizeAndScoreAndRefreshesTheScoreAfterReview(ArrApplicationKind kind)
+    {
+        using var test = new Scenario();
+        await test.Setup(kind);
+        var draft = await test.Preview("import", 1);
+        var file = Assert.Single(draft.Files);
+        Assert.Equal(5368709120L, file.Size);
+        Assert.Equal(-10, file.CustomFormatScore);
+        Assert.Equal("part.mkv", file.Name);
+        Assert.DoesNotContain("/private", JsonSerializer.Serialize(draft));
+
+        var edit = new ImportEdit(file.Edit.FileId, 8, kind == Sonarr ? [11, 12] : [], 4, [2]);
+        var reviewed = Assert.Single((await test.Actions.RecheckAsync(draft.Token!.Value, [edit], default)).Files);
+        Assert.Equal(file.Size, reviewed.Size);
+        Assert.Equal(0, reviewed.CustomFormatScore);
+    }
+
     [Fact]
     public async Task RecheckingReplacesTheTokenAndAnOldTokenCannotSubmitAnImport()
     {
@@ -389,12 +409,13 @@ public sealed class QueueActionTests
                     Assert.True(uri.Query is "?downloadId=pack" or "?downloadId=pack&filterExistingFiles=false");
                     Proposals++;
                     response = FilePath is null ? Array.Empty<object>() : new[] { new { path = FilePath, downloadId = "pack", movie = new { id = 7 },
-                        series = new { id = 7 }, episodes = new[] { new { id = 11 } }, quality = new { quality = new { id = 3 } },
+                        size = 5368709120L, customFormatScore = -10, series = new { id = 7 }, episodes = new[] { new { id = 11 } }, quality = new { quality = new { id = 3 } },
                         languages = new[] { new { id = 1 } }, rejections = new[] { new { reason = "secret-key /private/part.mkv" } } } };
                     break;
                 case "manualimport":
                     var files = (await request.Content!.ReadFromJsonAsync<JsonArray>(token))!;
                     var item = Assert.Single(files)!;
+                    item["customFormatScore"] = 0;
                     item["rejections"] = JsonNode.Parse("""[{"reason":"Updated"}]""");
                     item["episodes"] = JsonNode.Parse("""[{"id":11},{"id":12}]""");
                     response = files;

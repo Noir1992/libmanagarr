@@ -6,6 +6,7 @@ button.warning {
 .info-popover,
 .info-popover-ghost {
   position: relative;
+  box-sizing: border-box;
   min-width: 200px;
   max-width: 280px;
   overflow-wrap: anywhere;
@@ -23,8 +24,11 @@ button.warning {
   }
 }
 
+.info-popover {
+  width: 100%;
+}
+
 .info-popover--wide {
-  box-sizing: border-box;
   min-width: min(200px, calc(100vw - 10px));
   max-width: min(560px, calc(100vw - 10px));
 }

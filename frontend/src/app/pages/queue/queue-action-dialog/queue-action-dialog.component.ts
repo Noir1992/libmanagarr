@@ -220,6 +220,8 @@ export class QueueActionDialogComponent implements OnInit {
           (series && (file.edit.episodeIds.length !== episodes.length || file.edit.episodeIds.some((id) => !episodes.includes(id))));
         file.edit = updated.edit;
         file.reasons = updated.reasons;
+        file.size = updated.size;
+        file.customFormatScore = updated.customFormatScore;
         if (mediaChanged && series) {
           file.episodes = [];
           reload.push(this.loadEpisodes(group, file));

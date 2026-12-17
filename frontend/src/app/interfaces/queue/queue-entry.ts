@@ -18,6 +18,7 @@ export interface QueueEntry {
   readonly customFormatScore: number | null;
   readonly customFormatNames: readonly string[];
   readonly size: number | null;
+  readonly sizeLeft: number | null;
   readonly state: QueueState;
   readonly details: ArrQueueDetails;
 }

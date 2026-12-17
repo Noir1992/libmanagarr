@@ -1,7 +1,12 @@
-import { ChangeDetectionStrategy, ChangeDetectorRef, Component, computed, inject, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, computed, inject, input, output, signal } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
+import { MatSortModule, Sort } from '@angular/material/sort';
+import { MatTableModule } from '@angular/material/table';
 import { ImportOptions, ImportSuggestion, QueueOption } from '../../../interfaces/queue/queue-action';
 import { AppI18nService } from '../../../services/app-i18n.service';
+import { AppSettingsService } from '../../../services/app-settings.service';
+import { FileSizeService } from '../../../services/file-size.service';
+import { TranslationKey } from '../../../services/i18n/_i18n-key';
 import { InfoIconWidget } from '../../../widgets/info-icon/info-icon.widget';
 import { QueueImportPickerComponent, QueuePickerData } from '../queue-import-picker/queue-import-picker.component';
 
@@ -12,10 +17,11 @@ export interface FileChoice extends ImportSuggestion {
 }
 
 type Field = 'mediaId' | 'episodeIds' | 'qualityId' | 'languageIds';
+type Metadata = 'size' | 'customFormatScore';
 
 @Component({
   selector: 'app-queue-import-table',
-  imports: [InfoIconWidget],
+  imports: [InfoIconWidget, MatSortModule, MatTableModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './queue-import-table.component.html',
   styleUrl: './queue-import-table.component.scss',
@@ -31,10 +37,50 @@ export class QueueImportTableComponent {
   protected readonly i18n = inject(AppI18nService);
   private readonly dialog = inject(MatDialog);
   private readonly changes = inject(ChangeDetectorRef);
-  readonly columns = computed<Field[]>(() =>
+  readonly editableColumns = computed<Field[]>(() =>
     this.series() ? ['mediaId', 'episodeIds', 'qualityId', 'languageIds'] : ['mediaId', 'qualityId', 'languageIds'],
   );
   private readonly mediaNames = computed(() => new Map(this.options().media.map((o) => [o.id, o.name])));
+
+  protected readonly fileSize = inject(FileSizeService);
+  private readonly settings = inject(AppSettingsService);
+  private readonly collator = computed(() => new Intl.Collator(this.settings.localeId(), { numeric: true, sensitivity: 'base' }));
+  protected readonly sort = signal<Sort>({ active: 'name', direction: 'asc' });
+  protected readonly metadata: readonly { id: Metadata; label: TranslationKey }[] = [
+    { id: 'size', label: 'queue.column.size' },
+    { id: 'customFormatScore', label: 'queue.column.customFormatScore' },
+  ];
+  protected readonly displayedColumns = computed(() => [
+    'select',
+    'name',
+    ...this.editableColumns(),
+    ...this.metadata.map((column) => column.id),
+    'warnings',
+  ]);
+  private readonly edits = signal(0);
+
+  protected readonly sortedFiles = computed(() => {
+    this.edits();
+    const { active, direction } = this.sort();
+    const collator = this.collator();
+    const field = this.editableColumns().find((column) => column === active);
+    const metadata = this.metadata.find((column) => column.id === active)?.id;
+    const order = direction === 'desc' ? -1 : 1;
+
+    return [...this.files()].sort((a, b) => {
+      const byName = collator.compare(a.name, b.name);
+      if (field) return order * collator.compare(this.value(a, field), this.value(b, field)) || byName;
+      if (metadata) {
+        const left = a[metadata];
+        const right = b[metadata];
+        if (left == null) return right == null ? byName : 1;
+        if (right == null) return -1;
+        return order * (left - right) || byName;
+      }
+      return order * byName;
+    });
+  });
+  protected readonly trackFile = (_: number, file: FileChoice): string => file.edit.fileId;
 
   label(field: Field): string {
     switch (field) {
@@ -87,10 +133,10 @@ export class QueueImportTableComponent {
   }
 
   editSelected(value: string): void {
-    const field = this.columns().find((column) => column === value);
+    const field = this.editableColumns().find((column) => column === value);
     if (field && this.canEditSelected(field))
       this.edit(
-        this.files().filter((file) => file.selected),
+        this.sortedFiles().filter((file) => file.selected),
         field,
       );
   }
@@ -126,6 +172,7 @@ export class QueueImportTableComponent {
         if (field === 'mediaId' && this.series()) this.seriesChanged.emit(file);
         else this.changed.emit();
       });
+      this.edits.update((version) => version + 1);
       this.changes.markForCheck();
     });
   }

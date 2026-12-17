@@ -1,6 +1,6 @@
 import type { Sort } from '@angular/material/sort';
 import type { QueueEntry, QueueState } from '../../interfaces/queue/queue-entry';
-import { queueTitle } from './queue.utils';
+import { queueProgress, queueTitle } from './queue.utils';
 
 const PRIORITY: Record<QueueState, number> = {
   importProblem: 0,
@@ -81,7 +81,7 @@ export function queueComparator(sort: Sort, locale: string): (a: QueueEntry, b: 
       case 'score':
         return numeric(a.customFormatScore, b.customFormatScore, order);
       case 'size':
-        return numeric(a.size, b.size, order);
+        return numeric(queueProgress(a)?.percent ?? null, queueProgress(b)?.percent ?? null, order) || numeric(a.size, b.size, order);
       default:
         return order * (PRIORITY[a.state] - PRIORITY[b.state]);
     }

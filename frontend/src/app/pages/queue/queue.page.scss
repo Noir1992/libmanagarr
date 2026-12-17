@@ -60,7 +60,7 @@
 }
 
 .queue-table .mat-column-status {
-  width: 215px;
+  width: 190px;
 }
 
 .queue-table .mat-column-movie,
@@ -74,19 +74,33 @@
 }
 
 .queue-table .mat-column-languages {
-  width: 185px;
+  width: 155px;
 }
 
 .queue-table .mat-column-quality {
-  width: 150px;
+  width: 135px;
 }
 
 .queue-table .mat-column-score {
-  width: 170px;
+  width: 155px;
 }
 
 .queue-table .mat-column-size {
-  width: 100px;
+  width: 185px;
+}
+
+.queue-progress {
+  --fill: color-mix(in srgb, var(--theme-accent) 32%, var(--theme-panel-bg));
+  background: linear-gradient(to right, var(--fill) var(--progress), var(--theme-accent-soft) var(--progress));
+  border: 1px solid var(--theme-border-color);
+  border-radius: 5px;
+  color: var(--theme-text);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  line-height: 1.5rem;
+  text-align: center;
+  white-space: nowrap;
 }
 
 .queue-media {

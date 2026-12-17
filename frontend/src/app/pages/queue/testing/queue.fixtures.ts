@@ -13,6 +13,7 @@ export function entry(overrides: Partial<QueueEntry> = {}): QueueEntry {
     customFormatScore: 12,
     customFormatNames: [],
     size: 1073741824,
+    sizeLeft: null,
     state: 'downloading',
     details: { status: 'downloading', messages: null, delayedUntil: null },
     ...overrides,
@@ -42,6 +43,8 @@ export function importFile(id = 'file-1') {
     name: id + '.mkv',
     edit: { fileId: id, mediaId: 7, episodeIds: [11], qualityId: 4, languageIds: [1] },
     reasons: ['Not a Custom Format'],
+    size: null,
+    customFormatScore: null,
   };
 }
 

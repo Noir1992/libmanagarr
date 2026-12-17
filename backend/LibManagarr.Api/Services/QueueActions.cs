@@ -17,7 +17,7 @@ public sealed class QueueActions(ArrQueueClient client, ISettingsService setting
         public string[] RemovalPaths { get; set; } = [];
         public Guid Generation { get; set; }
         public string? Download => Rows[0].DownloadId;
-        public string Key => $"{QueueSnapshotCache.Key(Kind, Instance)}:{(Download is null ? $"q{Rows[0].QueueId}" : $"d{Download.ToUpperInvariant()}")}";
+        public string Key => $"{Kind}:{Instance.Id}:{(Download is null ? $"q{Rows[0].QueueId}" : $"d{Download.ToUpperInvariant()}")}";
         public QueuePreview Preview(Guid token) => new(token, Selected.Select(r => r.QueueId).ToArray(),
             Rows, Download is null, Import?.Describe() ?? [],
             FileNames: RemovalPaths.Select(path => Path.GetFileName(path.Replace('\\', '/'))).ToArray());

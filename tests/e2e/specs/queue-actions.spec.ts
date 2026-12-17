@@ -23,12 +23,13 @@ function pack(instanceId: string, title: string) {
       customFormatScore: 0,
       customFormatNames: [],
       size: 12500,
+      sizeLeft: null as number | null,
       details: { status: 'completed', messages: [] },
     })),
   };
 }
 
-async function setup(page: Page, fileNames = ['Part.One.mkv', 'Part.Two.mkv'], extraFiles: string[] = []) {
+async function setup(page: Page, fileNames = ['Part.One.mkv', 'Part.Two.mkv'], extraFiles: string[] = [], warningReason = 'Rejected') {
   const instances = [pack('first', 'Beta'), pack('second', 'Alpha')];
   const confirmations: string[] = [];
   const checks: unknown[] = [];
@@ -66,9 +67,14 @@ async function setup(page: Page, fileNames = ['Part.One.mkv', 'Part.Two.mkv'], e
       const file = {
         name: 'double.mkv',
         edit: { fileId: 'file', mediaId: 1, episodeIds: movie ? [] : [11], qualityId: 2, languageIds: [3] },
-        reasons: ['Rejected'],
+        reasons: [warningReason],
+        size: 800,
+        customFormatScore: -10,
       };
-      const files = [file, ...extraFiles.map((name) => ({ ...file, name, edit: { ...file.edit, fileId: name } }))];
+      const files = [
+        file,
+        ...extraFiles.map((name) => ({ ...file, name, size: 100, customFormatScore: 0, edit: { ...file.edit, fileId: name } })),
+      ];
       if (movie) files.push({ ...file, name: 'sample.mkv', edit: { ...file.edit, fileId: 'sample' } });
       const group = {
         token: instance.instanceId,
@@ -122,6 +128,26 @@ async function setup(page: Page, fileNames = ['Part.One.mkv', 'Part.Two.mkv'], e
   await expect(page.locator('tbody tr')).toHaveCount(6);
   return { instances, confirmations, checks };
 }
+
+test('updates download progress in place without dropping the selection', async ({ page }) => {
+  const { instances } = await setup(page);
+  const item = instances[0].entries[0];
+  item.state = item.details.status = 'downloading';
+  item.size = 800;
+  item.sizeLeft = 600;
+  const refresh = () => page.evaluate(() => window.dispatchEvent(new Event('queue-snapshot')));
+  await refresh();
+  const bar = page.getByRole('progressbar', { name: 'Progress · Beta' });
+  await expect(bar).toHaveText('200 B / 800 B');
+  await expect(bar).toHaveAttribute('aria-valuenow', '25');
+  const checkbox = page.getByRole('row').filter({ has: bar }).getByRole('checkbox');
+  await checkbox.check();
+  item.sizeLeft = 200;
+  await refresh();
+  await expect(bar).toHaveText('600 B / 800 B');
+  await expect(bar).toHaveAttribute('aria-valuenow', '75');
+  await expect(checkbox).toBeChecked();
+});
 
 test('keyboard preview lists additional episodes, touch selection survives sort and live changes, partial success updates the badge', async ({
   page,
@@ -202,6 +228,54 @@ test('bulk removal is scoped to the table and an empty queue keeps its column he
   await expect(series.locator('tbody input:checked')).toHaveCount(1);
 });
 
+test('the import table sorts files and keeps the selected file and warnings with their rows', async ({ page }) => {
+  await setup(page, undefined, ['alpha.mkv']);
+  await page.locator('tbody tr').filter({ hasText: 'Beta' }).first().getByRole('button', { name: 'Adjust for import' }).click();
+  const dialog = page.getByRole('dialog', { name: /Adjust for import/ });
+  const table = dialog.getByRole('table');
+  await expect(table.locator('.filename')).toHaveText(['alpha.mkv', 'double.mkv']);
+  await expect(table.getByRole('columnheader', { name: 'File', exact: true })).toHaveAttribute('aria-sort', 'ascending');
+  await table.getByRole('checkbox', { name: 'double.mkv' }).check();
+  const sizeSort = table.getByRole('columnheader', { name: 'Size', exact: true }).getByRole('button');
+  await sizeSort.press('Enter');
+  await sizeSort.press('Enter');
+  await expect(table.locator('.filename')).toHaveText(['double.mkv', 'alpha.mkv']);
+  const first = table.locator('tbody tr').first();
+  await expect(first.getByRole('checkbox', { name: 'double.mkv' })).toBeChecked();
+  await expect(first.locator('.mat-column-size')).toHaveText('800 B');
+  await expect(first.locator('.mat-column-customFormatScore')).toHaveText('-10');
+  await expect(first.getByRole('cell').last().getByRole('button', { name: 'Rejected' })).toBeVisible();
+  await expect(table.getByRole('columnheader').last()).toBeEmpty();
+});
+
+test('long import warnings open at the triangle on desktop and in the scrolled mobile table', async ({ page }) => {
+  const reason =
+    'Not a Custom Format. This episode could not be matched automatically. Review the selected series and episode before importing this file.';
+  await setup(page, undefined, [], reason);
+  await page.locator('tbody tr').filter({ hasText: 'Beta' }).first().getByRole('button', { name: 'Adjust for import' }).click();
+  const warning = page.getByRole('dialog').getByRole('button', { name: reason });
+  const tooltip = page.getByRole('tooltip');
+  const arrow = tooltip.locator('.info-popover-arrow');
+
+  await warning.click();
+  await expect(tooltip).toHaveClass(/info-popover--left/);
+  const desktopIcon = (await warning.boundingBox())!;
+  const desktopArrow = (await arrow.boundingBox())!;
+  expect(Math.abs(desktopIcon.x - (desktopArrow.x + desktopArrow.width))).toBeLessThan(12);
+  await page.keyboard.press('Escape');
+  await expect(tooltip).toBeHidden();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await warning.tap();
+  await expect(tooltip).toHaveClass(/info-popover--(above|below)/);
+  const mobileIcon = (await warning.boundingBox())!;
+  const mobilePanel = (await tooltip.boundingBox())!;
+  const mobileArrow = (await arrow.boundingBox())!;
+  const arrowCenter = mobileArrow.x + mobileArrow.width / 2;
+  expect(Math.abs(arrowCenter - (mobileIcon.x + mobileIcon.width / 2))).toBeLessThan(4);
+  expect(arrowCenter).toBeLessThan(mobilePanel.x + mobilePanel.width);
+});
+
 test('one Import click checks the selected files, starts the command and closes only after success', async ({ page }) => {
   const { checks, confirmations } = await setup(page);
   const open = page.locator('tbody tr').filter({ hasText: 'Beta' }).first().getByRole('button', { name: 'Adjust for import' });
@@ -222,7 +296,7 @@ test('one Import click checks the selected files, starts the command and closes 
   const start = dialog.getByRole('button', { name: 'Import', exact: true });
   await expect(start).toBeDisabled();
   await dialog.getByRole('checkbox', { name: 'double.mkv' }).tap();
-  await dialog.getByRole('button', { name: /Episode/ }).tap();
+  await dialog.getByRole('button', { name: 'Episode · Pilot' }).tap();
   const picker = page.getByRole('dialog', { name: 'Episodes' });
   await picker.getByLabel('Season', { exact: true }).selectOption({ label: 'Season 1' });
   await expect(picker.getByText('Return')).toHaveCount(0);
@@ -246,7 +320,7 @@ test('one Import click checks the selected files, starts the command and closes 
 test('bulk editing updates only the selected files and distributes episodes in file order', async ({ page }) => {
   const { checks, confirmations } = await setup(page, undefined, ['second.mkv', 'skip.mkv']);
   await page.locator('tbody tr').filter({ hasText: 'Beta' }).first().getByRole('button', { name: 'Adjust for import' }).click();
-  const dialog = page.getByRole('dialog', { name: /Manual Import/ });
+  const dialog = page.getByRole('dialog', { name: /Adjust for import/ });
   await expect(dialog.getByLabel('Import mode')).toHaveCount(0);
   const bulk = dialog.getByRole('combobox', { name: 'Edit selected files…' });
   await expect(bulk).toBeDisabled();
@@ -284,7 +358,7 @@ test('bulk editing updates only the selected files and distributes episodes in f
 test('bulk series changes clear episodes only for the selected files', async ({ page }) => {
   const { confirmations } = await setup(page, undefined, ['second.mkv', 'skip.mkv']);
   await page.locator('tbody tr').filter({ hasText: 'Beta' }).first().getByRole('button', { name: 'Adjust for import' }).click();
-  const dialog = page.getByRole('dialog', { name: /Manual Import/ });
+  const dialog = page.getByRole('dialog', { name: /Adjust for import/ });
   await dialog.getByRole('checkbox', { name: 'double.mkv' }).check();
   await dialog.getByRole('checkbox', { name: 'second.mkv' }).check();
   const bulk = dialog.getByRole('combobox', { name: 'Edit selected files…' });
@@ -302,7 +376,7 @@ test('movie import checks only selected files with their latest assignments', as
   instances[0].application = 'Radarr';
   await page.evaluate(() => window.dispatchEvent(new Event('queue-snapshot')));
   await page.locator('[data-application="Radarr"] tbody tr').first().getByRole('button', { name: 'Adjust for import' }).click();
-  const dialog = page.getByRole('dialog', { name: /Manual Import/ });
+  const dialog = page.getByRole('dialog', { name: /Adjust for import/ });
   await expect(dialog.getByRole('columnheader', { name: 'Episode' })).toHaveCount(0);
   const files = dialog.locator('tbody tr');
   await expect(files).toHaveCount(2);
@@ -376,9 +450,9 @@ test('switching series clears episodes and a failed import stays visible', async
     route.fulfill({ json: { state: 'failed', succeeded: [], imported: [] } }),
   );
   await page.locator('tbody tr').filter({ hasText: 'Beta' }).first().getByRole('button', { name: 'Adjust for import' }).click();
-  const dialog = page.getByRole('dialog', { name: /Manual Import/ });
+  const dialog = page.getByRole('dialog', { name: /Adjust for import/ });
   await dialog.getByRole('checkbox', { name: 'double.mkv' }).check();
-  await dialog.getByRole('button', { name: /Series/ }).click();
+  await dialog.getByRole('button', { name: 'Series · Beta' }).click();
   await page.getByRole('button', { name: 'Alpha (2020)' }).click();
   await expect(dialog.getByRole('button', { name: 'Import', exact: true })).toBeDisabled();
   await dialog.getByRole('button', { name: /Episode.*Choose/ }).click();
@@ -415,6 +489,14 @@ test('an unconfirmed result stays open and confirmation uses the new preview tok
 
 test('closing a running import keeps the affected row locked until the result arrives', async ({ page }) => {
   const { confirmations } = await setup(page);
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route('**/api/queue/actions/first', async (route) => {
+    await pending;
+    await route.fallback();
+  });
   const row = page.locator('tbody tr').filter({ hasText: 'Beta' }).first();
   const open = row.getByRole('button', { name: 'Adjust for import' });
   await open.click();
@@ -425,6 +507,7 @@ test('closing a running import keeps the affected row locked until the result ar
   await dialog.getByRole('button', { name: 'Close' }).click();
   await expect(open).toBeDisabled();
   await expect(row.getByRole('status')).toContainText('In progress');
+  release();
   await expect(open).toBeEnabled();
   expect(confirmations).toEqual(['first']);
 });

@@ -31,6 +31,8 @@ export interface ImportSuggestion {
   edit: ImportEdit;
   name: string;
   reasons: string[];
+  size: number | null;
+  customFormatScore: number | null;
 }
 export interface QueuePreview {
   token: string | null;

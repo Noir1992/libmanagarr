@@ -27,6 +27,9 @@ internal sealed class QueueImport(ArrQueueClient client, ArrInstanceSettings ins
 
     private static int[] Ids(JsonNode? list) => list?.AsArray().Select(i => i!["id"]!.GetValue<int>()).ToArray() ?? [];
 
+    private static T? Number<T>(JsonNode? node) where T : struct =>
+        node is JsonValue json && json.TryGetValue<T>(out var value) ? value : null;
+
     public ImportSuggestion[] Describe() => originals.Select(pair =>
     {
         JsonObject file = suggestions.GetValueOrDefault(pair.Key, pair.Value);
@@ -36,7 +39,9 @@ internal sealed class QueueImport(ArrQueueClient client, ArrInstanceSettings ins
         string path = pair.Value["path"]!.ToString();
         string name = Path.GetFileName(path.Replace('\\', '/'));
         string[] reasons = file["rejections"]?.AsArray().Select(r => QueueText.Safe(r?["reason"]?.ToString() ?? "", instance.ApiKey)).ToArray() ?? [];
-        return new ImportSuggestion(edit, name, reasons);
+        long? size = Number<long>(file["size"] ?? pair.Value["size"]);
+        int? score = Number<int>(file["customFormatScore"] ?? pair.Value["customFormatScore"]);
+        return new ImportSuggestion(edit, name, reasons, size is >= 0 ? size : null, score);
     }).ToArray();
 
     public async Task EnsureCurrentAsync(CancellationToken token)

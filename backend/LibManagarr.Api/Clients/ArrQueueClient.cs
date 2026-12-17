@@ -95,7 +95,8 @@ public sealed partial class ArrQueueClient(HttpClient client)
             Quality = Text(Child(Child(row, "quality"), "quality"), "name"),
             CustomFormatScore = Number(row, "customFormatScore"),
             CustomFormatNames = Names(row, "customFormats"),
-            Size = Long(row, "size"),
+            Size = Bytes(row, "size"),
+            SizeLeft = Bytes(row, "sizeleft") ?? Bytes(row, "sizeLeft"),
             State = state,
             Details = state == "unknown" ? details with { Status = Text(row, "status") } : details
         };
@@ -130,9 +131,10 @@ public sealed partial class ArrQueueClient(HttpClient client)
         && row.TryGetProperty(name, out JsonElement value)
         && value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out int number) ? number : null;
 
-    private static long? Long(JsonElement row, string name) => row.ValueKind == JsonValueKind.Object
+    private static long? Bytes(JsonElement row, string name) => row.ValueKind == JsonValueKind.Object
         && row.TryGetProperty(name, out JsonElement value)
-        && value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out long number) ? number : null;
+        && value.ValueKind == JsonValueKind.Number && value.TryGetDecimal(out decimal number)
+        && number is >= 0 and <= long.MaxValue && decimal.Truncate(number) == number ? (long)number : null;
 
     // Absent or oddly shaped nested objects read as missing rather than failing the whole snapshot.
     private static JsonElement Child(JsonElement row, string name) => row.ValueKind == JsonValueKind.Object

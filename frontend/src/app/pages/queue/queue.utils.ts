@@ -42,9 +42,17 @@ export const QUEUE_COLUMN_LABEL_KEYS: Readonly<Record<string, TranslationKey>> =
   languages: 'queue.column.languages',
   quality: 'queue.column.quality',
   score: 'queue.column.customFormatScore',
-  size: 'queue.column.size',
+  size: 'queue.column.progress',
   status: 'queue.column.status',
 };
+
+// A delayed release can report zero remaining bytes before it reaches the download client.
+export function queueProgress(entry: QueueEntry): { downloaded: number; percent: number } | null {
+  const { size, sizeLeft } = entry;
+  if (entry.state === 'delayed' || size === null || size <= 0 || sizeLeft == null || sizeLeft < 0 || sizeLeft > size) return null;
+  const downloaded = size - sizeLeft;
+  return { downloaded, percent: (downloaded / size) * 100 };
+}
 
 // Specials of season 0 read as 0x03, keeping the padded episode number the library uses.
 export function episodeCode(entry: QueueEntry): string | null {

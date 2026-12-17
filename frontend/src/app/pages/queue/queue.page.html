@@ -181,7 +181,20 @@
             <ng-container matColumnDef="size">
               <th mat-header-cell *matHeaderCellDef mat-sort-header>{{ columnLabel('size') }}</th>
               <td mat-cell *matCellDef="let row">
-                <ng-container [ngTemplateOutlet]="textCell" [ngTemplateOutletContext]="{ $implicit: row.size }" />
+                @if (row.progress !== null) {
+                  <div
+                    class="queue-progress"
+                    role="progressbar"
+                    [attr.aria-label]="columnLabel('size') + ' · ' + row.title"
+                    [attr.aria-valuenow]="row.progress"
+                    [attr.aria-valuetext]="row.progressLabel"
+                    [style.--progress]="row.progress + '%'"
+                  >
+                    {{ row.progressLabel }}
+                  </div>
+                } @else {
+                  <span class="queue-text">{{ row.progressLabel }}</span>
+                }
               </td>
             </ng-container>
 

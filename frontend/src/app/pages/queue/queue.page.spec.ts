@@ -31,7 +31,7 @@ const translations: Record<string, string> = {
   'queue.column.languages': 'Languages',
   'queue.column.quality': 'Quality',
   'queue.column.customFormatScore': 'Custom Format Score',
-  'queue.column.size': 'Size',
+  'queue.column.progress': 'Progress',
   'queue.column.status': 'Status',
   'queue.empty': 'The queue is empty.',
   'queue.instanceError': 'The queue could not be read from: {names}.',
@@ -60,7 +60,7 @@ const YEAR_OR_EPISODE: number = 2;
 const LANGUAGES: number = 3;
 const QUALITY: number = 4;
 const SCORE: number = 5;
-const SIZE: number = 6;
+const PROGRESS: number = 6;
 
 describe('QueuePage', () => {
   let fixture: ComponentFixture<QueuePage>;
@@ -324,7 +324,17 @@ describe('QueuePage', () => {
         ),
       ].map((header: HTMLTableCellElement): string => (header.textContent ?? '').trim());
 
-    expect(headers('Radarr')).toEqual(['', 'Status', 'Movie', 'Year', 'Languages', 'Quality', 'Custom Format Score', 'Size', 'Actions']);
+    expect(headers('Radarr')).toEqual([
+      '',
+      'Status',
+      'Movie',
+      'Year',
+      'Languages',
+      'Quality',
+      'Custom Format Score',
+      'Progress',
+      'Actions',
+    ]);
     expect(headers('Sonarr')).toEqual([
       '',
       'Status',
@@ -333,7 +343,7 @@ describe('QueuePage', () => {
       'Languages',
       'Quality',
       'Custom Format Score',
-      'Size',
+      'Progress',
       'Actions',
     ]);
   });
@@ -429,7 +439,7 @@ describe('QueuePage', () => {
     ]);
 
     expect(cellText('Radarr', 0, MEDIA)).toBe('Sample.Release.2026');
-    for (const column of [YEAR_OR_EPISODE, LANGUAGES, QUALITY, SCORE, SIZE]) {
+    for (const column of [YEAR_OR_EPISODE, LANGUAGES, QUALITY, SCORE, PROGRESS]) {
       expect(cellText('Radarr', 0, column)).toContain('N/A');
     }
   });
@@ -534,10 +544,47 @@ describe('QueuePage', () => {
     expect(status.messageText()).toBe('Reported status: movingFiles');
   });
 
+  it('updates the bar and downloaded bytes when only the remaining size changes', async () => {
+    const snapshot = (sizeLeft: number) => instance({ entries: [entry({ sizeLeft })] });
+    await render([snapshot(1073741824)]);
+    const bar = table('Radarr').querySelector<HTMLElement>('[role="progressbar"]')!;
+    expect(bar.getAttribute('aria-valuenow')).toBe('0');
+    expect(bar.textContent?.trim()).toBe('0 B / 1.0 GiB');
+    publish([snapshot(536870912)]);
+    expect(bar.getAttribute('aria-valuenow')).toBe('50');
+    expect(bar.style.getPropertyValue('--progress')).toBe('50%');
+    expect(bar.textContent?.trim()).toBe('512 MiB / 1.0 GiB');
+    publish([snapshot(0)]);
+    expect(bar.getAttribute('aria-valuenow')).toBe('100');
+    expect(bar.getAttribute('aria-valuetext')).toBe('1.0 GiB / 1.0 GiB');
+  });
+
+  it('keeps paused progress but omits misleading bars for delayed releases and invalid sizes', async () => {
+    await render([
+      sonarr([
+        entry({ state: 'paused', size: 400, sizeLeft: 100 }),
+        entry({ queueId: 2, state: 'delayed', sizeLeft: 0 }),
+        entry({ queueId: 3, size: 0, sizeLeft: 0 }),
+        entry({ queueId: 4, size: 100, sizeLeft: 101 }),
+        entry({ queueId: 5, size: 100, sizeLeft: -1 }),
+      ]),
+    ]);
+    const bars = table('Sonarr').querySelectorAll('[role="progressbar"]');
+    expect(bars).toHaveLength(1);
+    expect(bars[0].getAttribute('aria-valuenow')).toBe('75');
+    expect(bars[0].textContent?.trim()).toBe('300 B / 400 B');
+  });
+
+  it('sorts by completion with unknown progress last in both directions', () => {
+    const entries = [entry({ size: 100, sizeLeft: 20 }), entry({ size: 200, sizeLeft: 150 }), entry({ size: 300 })];
+    expect(entries.sort(queueComparator({ active: 'size', direction: 'asc' }, 'en')).map((item) => item.size)).toEqual([200, 100, 300]);
+    expect(entries.sort(queueComparator({ active: 'size', direction: 'desc' }, 'en')).map((item) => item.size)).toEqual([100, 200, 300]);
+  });
+
   it('reads sizes with the configured binary units', async () => {
     await render([instance({ entries: [entry({ size: 1073741824 })] })]);
 
-    expect(cellText('Radarr', 0, SIZE)).toBe('1.0 GiB');
+    expect(cellText('Radarr', 0, PROGRESS)).toBe('1.0 GiB');
   });
 
   it('keeps the rows of the instances that answered and names the one that failed', async () => {

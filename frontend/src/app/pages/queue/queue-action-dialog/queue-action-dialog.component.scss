@@ -88,6 +88,10 @@ mat-dialog-content {
   min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
+
+  &.import-content {
+    padding-block-end: 1rem;
+  }
 }
 :host {
   display: flex;

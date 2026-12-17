@@ -29,6 +29,7 @@ import {
   QUEUE_STATE_LABEL_KEYS,
   QUEUE_STATE_TONES,
   QueueStateTone,
+  queueProgress,
   queueReasons,
   queueTitle,
 } from './queue.utils';
@@ -48,7 +49,8 @@ interface QueueRow {
   readonly quality: string;
   readonly score: string;
   readonly formatNames: readonly string[];
-  readonly size: string;
+  readonly progress: number | null;
+  readonly progressLabel: string;
   readonly state: QueueState;
   readonly tone: QueueStateTone;
   readonly stateLabel: string;
@@ -272,6 +274,8 @@ export class QueuePage implements OnInit, OnDestroy {
 
   private row(entry: QueueEntry, instance: QueueInstanceStatus, showInstanceName: boolean): QueueRow {
     const na = this.unavailable();
+    const progress = queueProgress(entry);
+    const total = entry.size === null ? na : this.fileSize.format(entry.size);
     return {
       key: rowKey(instance, entry.queueId),
       grab:
@@ -292,7 +296,8 @@ export class QueuePage implements OnInit, OnDestroy {
       // A scored zero stays a zero on its own; only an unreported score reads as not available.
       score: entry.customFormatScore === null ? na : String(entry.customFormatScore),
       formatNames: entry.customFormatNames,
-      size: entry.size === null ? na : this.fileSize.format(entry.size),
+      progress: progress?.percent ?? null,
+      progressLabel: progress ? `${this.fileSize.format(progress.downloaded)} / ${total}` : total,
       state: entry.state,
       tone: QUEUE_STATE_TONES[entry.state],
       stateLabel: this.i18n.t(QUEUE_STATE_LABEL_KEYS[entry.state]),

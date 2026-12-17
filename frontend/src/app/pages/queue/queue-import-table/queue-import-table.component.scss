@@ -1,46 +1,51 @@
 :host {
   display: block;
-  container-type: inline-size;
+  overflow-x: auto;
 }
 
 table {
   width: 100%;
-  border-spacing: 0;
-  table-layout: fixed;
+  min-width: 46rem;
   font-size: 0.875rem;
   color: var(--theme-text);
   line-height: 1.4;
 }
 
+table.series {
+  min-width: 54rem;
+}
+
 th,
 td {
-  padding: 0.5rem;
   text-align: start;
-  border-bottom: 1px solid var(--theme-border-color);
   overflow-wrap: anywhere;
 }
 
-th,
-.field-label {
+th {
   font-size: 0.8rem;
-  font-weight: 600;
   color: var(--theme-muted);
 }
 
-th {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  background: var(--theme-table-head);
-}
-
-.field-label {
-  display: none;
-}
-
-.select {
-  width: 1.5rem;
+.mat-column-select,
+.mat-column-warnings {
+  width: 3rem;
   text-align: center;
+}
+
+.mat-column-qualityId {
+  white-space: nowrap;
+}
+
+.mat-column-size {
+  width: 6rem;
+}
+
+.mat-column-customFormatScore {
+  width: 10rem;
+}
+
+.metadata {
+  font-variant-numeric: tabular-nums;
 }
 
 input {
@@ -52,8 +57,11 @@ input {
   cursor: pointer;
 }
 
+.mat-column-name {
+  width: 24%;
+}
+
 .filename {
-  width: 28%;
   font-weight: 600;
 }
 
@@ -75,7 +83,6 @@ input {
 app-info-icon {
   display: inline-flex;
   vertical-align: middle;
-  margin-inline-start: 0.25rem;
 }
 
 .material-symbols-outlined {
@@ -87,7 +94,7 @@ app-info-icon {
   padding-inline: 0.15rem;
 }
 
-button {
+.assignment button {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -134,41 +141,4 @@ button {
   font-weight: 600;
   color: var(--theme-link-hover);
   background: var(--theme-accent-soft);
-}
-
-@container (max-width: 52rem) {
-  table,
-  thead,
-  tbody {
-    display: block;
-  }
-  tr {
-    display: grid;
-    grid-template-columns: 2.5rem 1fr;
-    align-items: center;
-    border-bottom: 1px solid var(--theme-border-color);
-  }
-  th,
-  td {
-    border: 0;
-  }
-  .filename {
-    width: auto;
-  }
-  th:not(.select, .filename) {
-    display: none;
-  }
-  .assignment {
-    grid-column: 1 / -1;
-    display: grid;
-    grid-template-columns: 32% minmax(0, 1fr);
-    align-items: center;
-    padding: 0 0.5rem;
-  }
-  .field-label {
-    display: inline;
-  }
-  button {
-    min-height: 42px;
-  }
 }

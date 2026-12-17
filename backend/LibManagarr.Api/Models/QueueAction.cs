@@ -9,7 +9,7 @@ public sealed record QueueSelection(ArrApplicationKind Application, string Insta
 public sealed record QueueOption(int Id, string Name, int? Season = null);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record ImportEdit(Guid FileId, int MediaId, int[] EpisodeIds, int QualityId, int[] LanguageIds);
-public sealed record ImportSuggestion(ImportEdit Edit, string Name, string[] Reasons);
+public sealed record ImportSuggestion(ImportEdit Edit, string Name, string[] Reasons, long? Size, int? CustomFormatScore);
 public sealed record ImportOptions(QueueOption[] Media, QueueOption[] Qualities, QueueOption[] Languages);
 public sealed record QueuePreview(Guid? Token, int[] Selected, QueueEntry[] Rows, bool Pending,
     ImportSuggestion[] Files, string? Error = null, string[]? FileNames = null);

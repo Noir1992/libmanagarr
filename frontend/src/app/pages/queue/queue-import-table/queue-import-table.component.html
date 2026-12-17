@@ -1,64 +1,88 @@
-<table>
-  <thead>
-    <tr>
-      <th class="select">
-        <input
-          type="checkbox"
-          #all
-          [attr.aria-label]="i18n.t('queue.allFiles')"
-          [disabled]="disabled()"
-          [checked]="selectedCount === files().length"
-          [indeterminate]="selectedCount > 0 && selectedCount < files().length"
-          (change)="select(files(), all.checked)"
-        />
-      </th>
-      <th class="filename">{{ i18n.t('queue.file') }}</th>
-      @for (column of columns(); track column) {
-        <th>{{ label(column) }}</th>
+<table
+  mat-table
+  matSort
+  matSortDisableClear
+  [matSortActive]="sort().active"
+  [matSortDirection]="sort().direction"
+  (matSortChange)="sort.set($event)"
+  [dataSource]="sortedFiles()"
+  [trackBy]="trackFile"
+  [class.series]="series()"
+>
+  <ng-container matColumnDef="select">
+    <th mat-header-cell *matHeaderCellDef>
+      <input
+        type="checkbox"
+        #all
+        [attr.aria-label]="i18n.t('queue.allFiles')"
+        [disabled]="disabled()"
+        [checked]="selectedCount === files().length"
+        [indeterminate]="selectedCount > 0 && selectedCount < files().length"
+        (change)="select(files(), all.checked)"
+      />
+    </th>
+    <td mat-cell *matCellDef="let file">
+      <input
+        #choice
+        type="checkbox"
+        [attr.aria-label]="file.name"
+        [checked]="file.selected"
+        [disabled]="disabled()"
+        (change)="select([file], choice.checked)"
+      />
+    </td>
+  </ng-container>
+
+  <ng-container matColumnDef="name">
+    <th mat-header-cell *matHeaderCellDef mat-sort-header>{{ i18n.t('queue.file') }}</th>
+    <td mat-cell *matCellDef="let file" class="filename">
+      <span>{{ file.name }}</span>
+      @if (file.selected && imported(); as results) {
+        @let success = results.includes(file.edit.fileId);
+        <div role="status" [class.problem]="!success">{{ i18n.t(success ? 'queue.success' : 'queue.unconfirmed') }}</div>
       }
-    </tr>
-  </thead>
-  <tbody>
-    @for (file of files(); track file.edit.fileId) {
-      <tr [class.selected]="file.selected">
-        <td class="select">
-          <input
-            #choice
-            type="checkbox"
-            [attr.aria-label]="file.name"
-            [checked]="file.selected"
-            [disabled]="disabled()"
-            (change)="select([file], choice.checked)"
-          />
-        </td>
-        <td class="filename">
-          <span>{{ file.name }}</span>
-          @if (file.reasons.length) {
-            <app-info-icon iconName="warning" tone="warning" iconSize="16px" [messageText]="file.reasons.join('\n')" [wide]="true" />
-          }
-          @if (file.selected && imported(); as results) {
-            @let success = results.includes(file.edit.fileId);
-            <div role="status" [class.problem]="!success">{{ i18n.t(success ? 'queue.success' : 'queue.unconfirmed') }}</div>
-          }
-        </td>
-        @for (column of columns(); track column) {
-          @let loading = column === 'episodeIds' && file.loadingEpisodes;
-          @let text = loading ? i18n.t('common.loading') : value(file, column);
-          <td class="assignment">
-            <span class="field-label">{{ label(column) }}</span>
-            <button
-              type="button"
-              [attr.aria-label]="label(column) + ' · ' + (text || i18n.t('queue.assign'))"
-              [disabled]="disabled() || loading || (column === 'episodeIds' && !file.edit.mediaId)"
-              (click)="edit([file], column)"
-              [class.unassigned]="!text"
-            >
-              <span [class.badge]="column === 'qualityId' && text">{{ text || i18n.t('queue.assign') }}</span>
-              <span class="material-symbols-outlined" aria-hidden="true">edit</span>
-            </button>
-          </td>
-        }
-      </tr>
-    }
-  </tbody>
+    </td>
+  </ng-container>
+
+  @for (column of editableColumns(); track column) {
+    <ng-container [matColumnDef]="column">
+      <th mat-header-cell *matHeaderCellDef mat-sort-header>{{ label(column) }}</th>
+      <td mat-cell *matCellDef="let file" class="assignment">
+        @let loading = column === 'episodeIds' && file.loadingEpisodes;
+        @let text = loading ? i18n.t('common.loading') : value(file, column);
+        <button
+          type="button"
+          [attr.aria-label]="label(column) + ' · ' + (text || i18n.t('queue.assign'))"
+          [disabled]="disabled() || loading || (column === 'episodeIds' && !file.edit.mediaId)"
+          (click)="edit([file], column)"
+          [class.unassigned]="!text"
+        >
+          <span [class.badge]="column === 'qualityId' && text">{{ text || i18n.t('queue.assign') }}</span>
+          <span class="material-symbols-outlined" aria-hidden="true">edit</span>
+        </button>
+      </td>
+    </ng-container>
+  }
+
+  @for (column of metadata; track column.id) {
+    <ng-container [matColumnDef]="column.id">
+      <th mat-header-cell *matHeaderCellDef mat-sort-header>{{ i18n.t(column.label) }}</th>
+      <td mat-cell *matCellDef="let file" class="metadata">
+        @let amount = file[column.id] ?? null;
+        {{ amount === null ? i18n.t('common.na') : column.id === 'size' ? fileSize.format(amount) : amount }}
+      </td>
+    </ng-container>
+  }
+
+  <ng-container matColumnDef="warnings">
+    <th mat-header-cell *matHeaderCellDef></th>
+    <td mat-cell *matCellDef="let file">
+      @if (file.reasons.length) {
+        <app-info-icon iconName="warning" tone="warning" iconSize="16px" [messageText]="file.reasons.join('\n')" [wide]="true" />
+      }
+    </td>
+  </ng-container>
+
+  <tr mat-header-row *matHeaderRowDef="displayedColumns()"></tr>
+  <tr mat-row *matRowDef="let file; columns: displayedColumns()" [class.selected]="file.selected"></tr>
 </table>

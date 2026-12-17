@@ -1,13 +1,13 @@
 @let removing = !importing && running;
 <h2 mat-dialog-title class="dialog-title">
   @if (importing) {
-    {{ i18n.t('queue.importTitle') }}
+    {{ i18n.t('queue.import') }}
     <span class="instance">{{ instanceNames }}</span>
   } @else {
     {{ i18n.t('queue.removeTitle', { names: instanceNames }) }}
   }
 </h2>
-<mat-dialog-content>
+<mat-dialog-content [class.import-content]="importing">
   @if (!importing && (!submitted || removing)) {
     <p class="question">{{ i18n.t('queue.removeQuestion') }}</p>
   }
@@ -118,7 +118,7 @@
         (change)="table.editSelected(bulk.value); bulk.value = ''"
       >
         <option value="" disabled selected>{{ i18n.t('queue.bulkEdit') }}</option>
-        @for (column of table.columns(); track column) {
+        @for (column of table.editableColumns(); track column) {
           <option [value]="column" [disabled]="!table.canEditSelected(column)">{{ table.label(column) }}</option>
         }
       </select>
@@ -127,15 +127,20 @@
   @if (expired && !running) {
     <button type="button" mat-stroked-button class="secondary-button" (click)="refresh()">{{ i18n.t('queue.refresh') }}</button>
   }
-  <button type="button" mat-button class="cancel-button" mat-dialog-close [disabled]="sending">
-    {{ i18n.t(importing || (submitted && !removing) ? 'queue.close' : 'common.cancel') }}
-  </button>
-  @if (!submitted || removing) {
-    @if (importing) {
+  @if (importing) {
+    @if (!submitted) {
       <button type="button" mat-flat-button class="primary-button" [disabled]="!canConfirm()" (click)="confirm()">
         {{ i18n.t(importGroup?.checking ? 'queue.running' : 'queue.start') }}
       </button>
-    } @else {
+    }
+    <button type="button" mat-button class="cancel-button" mat-dialog-close [disabled]="sending">
+      {{ i18n.t('queue.close') }}
+    </button>
+  } @else {
+    <button type="button" mat-button class="cancel-button" mat-dialog-close [disabled]="sending">
+      {{ i18n.t(submitted && !removing ? 'queue.close' : 'common.cancel') }}
+    </button>
+    @if (!submitted || removing) {
       <button type="button" mat-flat-button class="danger-button" [disabled]="!canConfirm()" (click)="confirm()">
         {{ i18n.t(removing ? 'queue.running' : 'queue.confirm') }}
       </button>

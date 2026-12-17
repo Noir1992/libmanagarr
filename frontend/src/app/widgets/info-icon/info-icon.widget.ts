@@ -51,6 +51,7 @@ export class InfoIconWidget {
   protected readonly isOpen = signal(false);
   protected readonly placement = signal<InfoIconPlacement>('right');
   protected readonly arrowOffset = signal(POPOVER_ARROW_INSET);
+  protected readonly panelWidth = signal(0);
   private readonly panelOffset = signal({ x: 0, y: 0 });
   private readonly origin = viewChild.required<CdkOverlayOrigin>('origin');
   private readonly measurePanel = viewChild.required<ElementRef<HTMLElement>>('measurePanel');
@@ -80,11 +81,14 @@ export class InfoIconWidget {
       return;
     }
     const iconRect = this.origin().elementRef.nativeElement.getBoundingClientRect();
+    const panelSize = this.measurePanelSize();
     const layout = this.computeLayout(
       { left: iconRect.left, right: iconRect.right, top: iconRect.top, bottom: iconRect.bottom },
-      this.measurePanelSize(),
+      panelSize,
       { width: window.innerWidth, height: window.innerHeight },
     );
+    // The overlay must keep the measured width when the panel opens on the left or wraps below.
+    this.panelWidth.set(panelSize.width);
     this.placement.set(layout.placement);
     this.arrowOffset.set(layout.arrowOffset);
     this.panelOffset.set({ x: layout.panelX - iconRect.left, y: layout.panelY - iconRect.top });

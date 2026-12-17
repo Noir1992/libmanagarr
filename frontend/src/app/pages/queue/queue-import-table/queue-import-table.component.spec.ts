@@ -37,7 +37,7 @@ describe('QueueImportTableComponent', () => {
   });
 
   function select(index: number): void {
-    root.querySelectorAll<HTMLInputElement>('tbody input')[index].click();
+    root.querySelector<HTMLInputElement>(`tbody input[aria-label="${files[index].name}"]`)!.click();
     fixture.detectChanges();
   }
 
@@ -45,8 +45,10 @@ describe('QueueImportTableComponent', () => {
     open.mockReturnValue({ beforeClosed: () => of(ids) });
   }
 
-  it('renders one warning icon per rejected file with all reasons and a singular episode header', () => {
+  it('puts read-only metadata and a warning cell after the editable columns', () => {
     files[0].reasons.push('Too small');
+    files[0].size = 512;
+    files[0].customFormatScore = 0;
     files[1].reasons = [];
     fixture.componentRef.setInput('files', [...files]);
     fixture.detectChanges();
@@ -56,7 +58,13 @@ describe('QueueImportTableComponent', () => {
     expect(warning.iconName()).toBe('warning');
     expect(warning.tone()).toBe('warning');
     expect(warning.messageText()).toBe('Not a Custom Format\nToo small');
-    expect(root.querySelector('td.filename > span')?.textContent).toBe('one.mkv');
+    const first = root.querySelector('tbody tr')!;
+    expect(first.querySelector('td.filename > span')?.textContent).toBe('one.mkv');
+    expect(first.querySelector('.mat-column-size')?.textContent?.trim()).toBe('512 B');
+    expect(first.querySelector('.mat-column-customFormatScore')?.textContent?.trim()).toBe('0');
+    expect(first.querySelector('.metadata button')).toBeNull();
+    expect(first.lastElementChild?.querySelector('app-info-icon')).toBeTruthy();
+    expect(root.querySelector('th.mat-column-warnings')?.classList.contains('mat-sort-header')).toBe(false);
     expect(Array.from(root.querySelectorAll('th'), (th) => th.textContent?.trim())).toEqual([
       '',
       'File',
@@ -64,7 +72,42 @@ describe('QueueImportTableComponent', () => {
       'Episode',
       'Quality',
       'Languages',
+      'Size',
+      'Custom Format Score',
+      '',
     ]);
+  });
+
+  function names(): string[] {
+    return Array.from(root.querySelectorAll('td.filename > span'), (cell) => cell.textContent ?? '');
+  }
+
+  function sortBy(column: string): void {
+    root.querySelector<HTMLElement>(`th.mat-column-${column} [role="button"]`)!.click();
+    fixture.detectChanges();
+  }
+
+  it('sorts by natural filename order initially, with numeric sorts and selection by file', () => {
+    files[0].name = 'file10.mkv';
+    files[1].name = 'file2.mkv';
+    files[2].name = 'file1.mkv';
+    files[0].size = 900;
+    files[1].size = 100;
+    files[0].customFormatScore = -5;
+    files[1].customFormatScore = 0;
+    fixture.componentRef.setInput('files', [...files]);
+    fixture.detectChanges();
+
+    expect(root.querySelector('th.mat-column-name')?.getAttribute('aria-sort')).toBe('ascending');
+    expect(names()).toEqual(['file1.mkv', 'file2.mkv', 'file10.mkv']);
+    select(0);
+    sortBy('size');
+    expect(names()).toEqual(['file2.mkv', 'file10.mkv', 'file1.mkv']);
+    expect(root.querySelector('input:checked')?.getAttribute('aria-label')).toBe('file10.mkv');
+    sortBy('customFormatScore');
+    expect(names()).toEqual(['file10.mkv', 'file2.mkv', 'file1.mkv']);
+    sortBy('customFormatScore');
+    expect(names()).toEqual(['file2.mkv', 'file10.mkv', 'file1.mkv']);
   });
 
   it('tracks the select-all checkbox and prevents edits while locked', () => {
@@ -86,7 +129,7 @@ describe('QueueImportTableComponent', () => {
   it('edits a single movie without selecting it or changing other files', () => {
     fixture.componentRef.setInput('series', false);
     fixture.detectChanges();
-    expect(table.columns()).toEqual(['mediaId', 'qualityId', 'languageIds']);
+    expect(table.editableColumns()).toEqual(['mediaId', 'qualityId', 'languageIds']);
     expect(root.querySelector('th:nth-child(3)')?.textContent).toBe('Movie');
     returnValues([8]);
     root.querySelector<HTMLButtonElement>('.assignment button')!.click();
@@ -101,6 +144,8 @@ describe('QueueImportTableComponent', () => {
     table.editSelected('qualityId');
     select(0);
     table.editSelected('fileId');
+    table.editSelected('size');
+    table.editSelected('customFormatScore');
     expect(open).not.toHaveBeenCalled();
   });
 
@@ -121,14 +166,15 @@ describe('QueueImportTableComponent', () => {
   it('splits episodes in table order and ignores partial groups', () => {
     select(2);
     select(0);
+    sortBy('name');
     changed.mockClear();
     returnValues([11, 12, 21]);
     table.editSelected('episodeIds');
     expect(changed).not.toHaveBeenCalled();
-    expect(open.mock.calls[0][1].data.episodeFiles).toEqual(['one.mkv', 'three.mkv']);
+    expect(open.mock.calls[0][1].data.episodeFiles).toEqual(['three.mkv', 'one.mkv']);
     returnValues([11, 12, 21, 22]);
     table.editSelected('episodeIds');
-    expect(files.map((f) => f.edit.episodeIds)).toEqual([[11, 12], [11], [21, 22]]);
+    expect(files.map((f) => f.edit.episodeIds)).toEqual([[21, 22], [11], [11, 12]]);
   });
 
   it('only reloads episodes for files whose series actually changed', () => {
