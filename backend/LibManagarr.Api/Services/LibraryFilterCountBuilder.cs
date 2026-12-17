@@ -38,7 +38,7 @@ public static class LibraryFilterCountBuilder
         AddMedia(counts, episodes.Where(episode => episode.HasFile).Select(episode => LibraryMediaDetailsResponse.From(episode.File, true)!));
         counts["upgrade-target-filter"] = Count(series.SelectMany(item => item.Seasons
             .SelectMany(season => season.Episodes).Select(episode => UpgradeValues(episode.File, item.Profile, episode.HasFile))));
-        counts["file-status-filter"] = Count(series.Select(item => new[] { LibraryAvailability.GetStatus(item).ToWireValue() }));
+        counts["file-status-filter"] = Count(series.Select(item => new[] { LibraryAvailability.GetStatus(item, now).ToWireValue() }));
         counts["episode-monitored-filter"] = Count(episodes.Select(episode => new[] { episode.Monitored ? "monitored" : "notMonitored" }));
         counts["episode-type-filter"] = Count(series.SelectMany(item => item.Seasons.SelectMany(season => season.Episodes.Select(_ => new[] { season.SeasonNumber > 0 ? "regular" : "special" }))));
         counts["aired-filter"] = Count(episodes.Select(episode => new[]

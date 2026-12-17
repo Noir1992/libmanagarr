@@ -137,7 +137,7 @@ public sealed class LibraryFileStatusTests
     }
 
     [Fact]
-    public async Task Availability_ShouldReportPresentOnlyForCompleteSeriesAndPartialForPendingOrMissingEpisodes()
+    public async Task Availability_ShouldCountPendingEpisodesOnlyAfterTheSeasonPremiere()
     {
         AppSettings settings = await Settings();
         SonarrSeriesSnapshot incomplete = settings.SonarrSnapshots[0].Series[0];
@@ -160,11 +160,25 @@ public sealed class LibraryFileStatusTests
                 new() { EpisodeNumber = 0, Title = "Unmonitored special", HasFile = false, Monitored = false, AirDateUtc = DateTimeOffset.UtcNow.AddDays(-1) }
             ] }]
         });
+        settings.SonarrSnapshots[0].Series.Add(new SonarrSeriesSnapshot
+        {
+            SeriesId = 4, Title = "Between seasons", Status = "continuing",
+            Seasons = [
+                new() { SeasonNumber = 1, Episodes = [
+                    new() { EpisodeNumber = 1, Title = "Downloaded", HasFile = true, Monitored = true, AirDateUtc = DateTimeOffset.UtcNow.AddDays(-30) }
+                ] },
+                new() { SeasonNumber = 2, Episodes = [
+                    new() { EpisodeNumber = 1, Title = "Premiere", HasFile = false, Monitored = true, AirDateUtc = DateTimeOffset.UtcNow.AddDays(1) }
+                ] }
+            ]
+        });
         JsonElement present = await Query(true, settings, new() { FileStatusFilter = "present" });
-        JsonElement completeSeries = Assert.Single(present.GetProperty("Instances")[0].GetProperty("Rows").EnumerateArray());
-        Assert.Equal("Complete", completeSeries.GetProperty("SeriesTitle").GetString());
-        Assert.Equal("present", completeSeries.GetProperty("LibraryStatus").GetString());
-        Assert.Equal(2, Entries(true, present).Length);
+        JsonElement[] availableSeries = present.GetProperty("Instances")[0].GetProperty("Rows").EnumerateArray().ToArray();
+        Assert.Equal(new[] { "Between seasons", "Complete" }, availableSeries.Select(row => row.GetProperty("SeriesTitle").GetString()));
+        Assert.Equal("continuing", availableSeries[0].GetProperty("Status").GetString());
+        Assert.All(availableSeries, row => Assert.Equal("present", row.GetProperty("LibraryStatus").GetString()));
+        Assert.Equal(2, present.GetProperty("Counts").GetProperty("file-status-filter").GetProperty("present").GetInt32());
+        Assert.Equal(4, Entries(true, present).Length);
         JsonElement partial = await Query(true, settings, new() { FileStatusFilter = "partial" });
         Assert.Equal(new[] { "Pending", "Series" }, partial.GetProperty("Instances")[0].GetProperty("Rows")
             .EnumerateArray().Select(row => row.GetProperty("SeriesTitle").GetString()));
@@ -172,10 +186,10 @@ public sealed class LibraryFileStatusTests
         Assert.Empty(Entries(true, await Query(true, settings, new() { FileStatusFilter = "missing" })));
         Assert.Empty(Entries(true, await Query(true, settings, new() { FileStatusFilter = "missing", VideoCodecs = ["HEVC"] })));
         JsonElement excluded = await Query(true, settings, new() { FileStatusFilter = "missing", ExcludedFilters = ["file-status-filter"] });
-        Assert.Equal(3, excluded.GetProperty("Instances")[0].GetProperty("Rows").EnumerateArray().Count());
+        Assert.Equal(4, excluded.GetProperty("Instances")[0].GetProperty("Rows").EnumerateArray().Count());
         Dictionary<string, int> counts = LibraryFilterCountBuilder.Build(settings.SonarrSnapshots[0])["file-status-filter"];
-        Assert.Equal(3, counts["__all__"]);
-        Assert.Equal(1, counts["present"]);
+        Assert.Equal(4, counts["__all__"]);
+        Assert.Equal(2, counts["present"]);
         Assert.Equal(2, counts["partial"]);
         Assert.False(counts.ContainsKey("missing"));
         JsonElement futureMovie = await Query(false, settings, new() { FileStatusFilter = "missing", AiredFilter = "notAired" });

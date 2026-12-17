@@ -39,6 +39,7 @@ import { RadarrLibraryMovieTable } from '../../interfaces/library/radarr-library
 import { RadarrLibraryTable } from '../../interfaces/library/radarr-library-table';
 import { SonarrLibraryBatchResponse, SonarrLibraryInstanceResult } from '../../interfaces/library/sonarr-library-batch-response';
 import { SonarrLibraryEntryResponse } from '../../interfaces/library/sonarr-library-entry-response';
+import { SonarrLibraryEpisodeTable } from '../../interfaces/library/sonarr-library-episode-table';
 import { SonarrLibrarySeasonTable } from '../../interfaces/library/sonarr-library-season-table';
 import { SonarrLibrarySeriesTable } from '../../interfaces/library/sonarr-library-series-table';
 import { SonarrLibraryTable } from '../../interfaces/library/sonarr-library-table';
@@ -1230,7 +1231,24 @@ export class LibraryPage implements OnInit, OnDestroy {
     if (series.libraryStatus) return series.libraryStatus;
     const episodes = series.seasons.flatMap((season) => season.episodes);
     if ((series.fileCount ?? episodes.filter((episode) => episode.hasFile).length) === 0) return 'missing';
-    return episodes.some((episode) => episode.hasFile === false && episode.monitored !== false) ? 'partial' : 'present';
+
+    const status = series.status.toLowerCase();
+    const hasGap = (episode: SonarrLibraryEpisodeTable) => episode.hasFile === false && episode.monitored !== false;
+    if (status !== 'continuing' && status !== 'running') return episodes.some(hasGap) ? 'partial' : 'present';
+
+    const now = Date.now();
+    const hasAired = (episode: SonarrLibraryEpisodeTable) =>
+      episode.hasAired ?? (episode.airDateUtc !== null && Date.parse(episode.airDateUtc) <= now);
+    const latestAiredSeason = Math.max(
+      0,
+      ...series.seasons.filter((season) => season.episodes.some(hasAired)).map((season) => season.number),
+    );
+    const hasAiredSeasonGap = series.seasons.some((season) =>
+      season.number > 0
+        ? season.number <= latestAiredSeason && season.episodes.some(hasGap)
+        : season.episodes.some((episode) => hasAired(episode) && hasGap(episode)),
+    );
+    return hasAiredSeasonGap ? 'partial' : 'present';
   }
 
   protected readonly airStatusTone = airStatusTone;

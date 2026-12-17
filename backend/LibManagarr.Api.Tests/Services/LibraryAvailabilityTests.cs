@@ -25,7 +25,7 @@ public sealed class LibraryAvailabilityTests
             }] }]
         };
 
-        Assert.Equal(expected, LibraryAvailability.GetStatus(series));
+        Assert.Equal(expected, LibraryAvailability.GetStatus(series, now));
     }
 
     [Theory]
@@ -44,7 +44,32 @@ public sealed class LibraryAvailabilityTests
             ] }]
         };
 
-        Assert.Equal(expected, LibraryAvailability.GetStatus(series));
+        Assert.Equal(expected, LibraryAvailability.GetStatus(series, now));
+    }
+
+    [Theory]
+    [InlineData(1, LibraryStatus.Present)]
+    [InlineData(null, LibraryStatus.Present)]
+    [InlineData(0, LibraryStatus.Partial)]
+    [InlineData(-1, LibraryStatus.Partial)]
+    public void ContinuingSeries_ShouldCountNextSeasonStartingAtItsPremiere(int? premiereDays, LibraryStatus expected)
+    {
+        DateTimeOffset now = new(2026, 10, 19, 12, 0, 0, TimeSpan.Zero);
+        SonarrSeriesSnapshot series = new()
+        {
+            Status = "continuing",
+            Seasons = [
+                new() { SeasonNumber = 1, Episodes = [
+                    new() { EpisodeNumber = 1, HasFile = true, Monitored = true, AirDateUtc = now.AddDays(-30) }
+                ] },
+                new() { SeasonNumber = 2, Episodes = [
+                    new() { EpisodeNumber = 1, HasFile = false, Monitored = true, AirDateUtc = premiereDays.HasValue ? now.AddDays(premiereDays.Value) : null },
+                    new() { EpisodeNumber = 2, HasFile = false, Monitored = true, AirDateUtc = now.AddDays(7) }
+                ] }
+            ]
+        };
+
+        Assert.Equal(expected, LibraryAvailability.GetStatus(series, now));
     }
 
     [Theory]

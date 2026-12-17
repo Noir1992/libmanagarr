@@ -11,12 +11,26 @@ public enum LibraryStatus
 
 public static class LibraryAvailability
 {
-    // Present requires a file for every monitored episode, so a series with pending or unfinished seasons is only Partial.
-    public static LibraryStatus GetStatus(SonarrSeriesSnapshot series)
+    public static LibraryStatus GetStatus(SonarrSeriesSnapshot series, DateTimeOffset now)
     {
-        List<SonarrEpisodeSnapshot> episodes = series.Seasons.SelectMany(season => season.Episodes).ToList();
+        IEnumerable<SonarrEpisodeSnapshot> episodes = series.Seasons.SelectMany(season => season.Episodes);
         if (!episodes.Any(episode => episode.HasFile))
             return LibraryStatus.Missing;
+
+        if (string.Equals(series.Status, SeriesAirStatus.Continuing, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(series.Status, SeriesAirStatus.Running, StringComparison.OrdinalIgnoreCase))
+        {
+            // Count regular seasons from their premiere. Specials have individual air dates.
+            int latestAiredSeason = series.Seasons
+                .Where(season => season.Episodes.Any(episode => episode.AirDateUtc <= now))
+                .Max(season => (int?)season.SeasonNumber) ?? 0;
+            episodes = series.Seasons
+                .Where(season => season.SeasonNumber <= latestAiredSeason)
+                .SelectMany(season => season.SeasonNumber > 0
+                    ? season.Episodes
+                    : season.Episodes.Where(episode => episode.AirDateUtc <= now));
+        }
+
         return episodes.Any(episode => episode.Monitored && !episode.HasFile) ? LibraryStatus.Partial : LibraryStatus.Present;
     }
 

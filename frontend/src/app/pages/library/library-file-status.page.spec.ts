@@ -378,7 +378,11 @@ describe('LibraryPage file status', () => {
     expect(page['gridItems']()[0].seriesData?.libraryStatus).toBe('partial');
   });
 
-  it('computes partially available locally when a monitored episode lacks a file and the backend sends no status', () => {
+  it.each([
+    { status: 'continuing', premiere: '2099-01-01T00:00:00Z', value: 'Available', tone: 'success' },
+    { status: 'continuing', premiere: null, value: 'Available', tone: 'success' },
+    { status: 'running', premiere: '2021-01-01T00:00:00Z', value: 'Partially available', tone: 'warning' },
+  ])('shows $value for a $status series with next premiere $premiere when the backend sends no status', (scenario) => {
     page['upsertSonarrInstanceTable']({
       instanceId: 's',
       instanceName: 'Sonarr',
@@ -389,10 +393,10 @@ describe('LibraryPage file status', () => {
           seriesTitle: 'Series',
           seriesTitleSlug: 'series',
           qualityProfileName: 'HD',
-          status: 'continuing',
+          status: scenario.status,
           monitored: true,
           totalEpisodes: 2,
-          airedEpisodes: 1,
+          airedEpisodes: scenario.status === 'running' ? 2 : 1,
           seasons: [
             {
               number: 1,
@@ -406,10 +410,16 @@ describe('LibraryPage file status', () => {
                   monitored: true,
                   customFormatScore: null,
                 },
+              ],
+            },
+            {
+              number: 2,
+              monitored: true,
+              episodes: [
                 {
-                  number: 2,
-                  title: 'Pending',
-                  airDateUtc: '2099-01-01T00:00:00Z',
+                  number: 1,
+                  title: 'Premiere',
+                  airDateUtc: scenario.premiere,
                   hasFile: false,
                   monitored: true,
                   customFormatScore: null,
@@ -424,8 +434,8 @@ describe('LibraryPage file status', () => {
     expect(page['gridItems']()[0].detailRows).toContainEqual({
       key: 'libraryStatus',
       label: 'Library status',
-      value: 'Partially available',
-      tone: 'warning',
+      value: scenario.value,
+      tone: scenario.tone,
     });
   });
 
