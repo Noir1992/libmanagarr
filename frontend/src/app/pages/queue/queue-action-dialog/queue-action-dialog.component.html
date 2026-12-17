@@ -73,9 +73,6 @@
           @if (group.error; as error) {
             <p class="problem" role="alert">{{ i18n.t(`queue.${error}`) }}</p>
           }
-          @if (importing && group.outcome?.state === 'running') {
-            <p role="status">{{ i18n.t('queue.running') }} {{ group.outcome.commandId }}</p>
-          }
         </article>
       }
     </section>
@@ -111,39 +108,38 @@
 <mat-dialog-actions align="end" [class.import-actions]="importing">
   @if (importTable(); as table) {
     @if (!submitted && importGroup?.token) {
-      <select
+      <mat-select
         #bulk
-        [attr.aria-label]="i18n.t('queue.bulkEdit')"
+        class="bulk-edit"
+        hideSingleSelectionIndicator
+        [aria-label]="i18n.t('queue.bulkEdit')"
+        [placeholder]="i18n.t('queue.bulkEdit')"
         [disabled]="!table.selectedCount || importGroup.checking"
-        (change)="table.editSelected(bulk.value); bulk.value = ''"
+        (selectionChange)="bulk.value = null; table.editSelected($event.value)"
       >
-        <option value="" disabled selected>{{ i18n.t('queue.bulkEdit') }}</option>
         @for (column of table.editableColumns(); track column) {
-          <option [value]="column" [disabled]="!table.canEditSelected(column)">{{ table.label(column) }}</option>
+          <mat-option [value]="column" [disabled]="!table.canEditSelected(column)">{{ table.label(column) }}</mat-option>
         }
-      </select>
+      </mat-select>
     }
   }
   @if (expired && !running) {
     <button type="button" mat-stroked-button class="secondary-button" (click)="refresh()">{{ i18n.t('queue.refresh') }}</button>
   }
+  <button type="button" mat-button class="cancel-button" mat-dialog-close [disabled]="sending">
+    {{ i18n.t(importing || (submitted && !removing) ? 'queue.close' : 'common.cancel') }}
+  </button>
   @if (importing) {
-    @if (!submitted) {
-      <button type="button" mat-flat-button class="primary-button" [disabled]="!canConfirm()" (click)="confirm()">
-        {{ i18n.t(importGroup?.checking ? 'queue.running' : 'queue.start') }}
-      </button>
-    }
-    <button type="button" mat-button class="cancel-button" mat-dialog-close [disabled]="sending">
-      {{ i18n.t('queue.close') }}
+    @let busy = running || importGroup?.checking === true;
+    <button type="button" mat-flat-button class="primary-button" [disabled]="!canConfirm()" [attr.aria-busy]="busy" (click)="confirm()">
+      <span class="button-content">
+        <span>{{ i18n.t('queue.start') }}</span>
+        <app-feedback-icon [state]="busy ? 'loading' : null" variant="inline" />
+      </span>
     </button>
-  } @else {
-    <button type="button" mat-button class="cancel-button" mat-dialog-close [disabled]="sending">
-      {{ i18n.t(submitted && !removing ? 'queue.close' : 'common.cancel') }}
+  } @else if (!submitted || removing) {
+    <button type="button" mat-flat-button class="danger-button" [disabled]="!canConfirm()" (click)="confirm()">
+      {{ i18n.t(removing ? 'queue.running' : 'queue.confirm') }}
     </button>
-    @if (!submitted || removing) {
-      <button type="button" mat-flat-button class="danger-button" [disabled]="!canConfirm()" (click)="confirm()">
-        {{ i18n.t(removing ? 'queue.running' : 'queue.confirm') }}
-      </button>
-    }
   }
 </mat-dialog-actions>

@@ -294,6 +294,8 @@ test('one Import click checks the selected files, starts the command and closes 
   await page.setViewportSize({ width: 390, height: 844 });
   await open.tap();
   const start = dialog.getByRole('button', { name: 'Import', exact: true });
+  await expect(dialog.locator('mat-dialog-actions button').last()).toHaveText('Import');
+  await expect(start).toBeVisible();
   await expect(start).toBeDisabled();
   await dialog.getByRole('checkbox', { name: 'double.mkv' }).tap();
   await dialog.getByRole('button', { name: 'Episode · Pilot' }).tap();
@@ -310,7 +312,9 @@ test('one Import click checks the selected files, starts the command and closes 
   const request = page.waitForRequest((req) => req.url().endsWith('/confirm'));
   await start.tap();
   expect((await request).postDataJSON().importMode).toBe('auto');
-  await expect(dialog.getByRole('status')).toContainText('In progress');
+  await expect(start).toBeDisabled();
+  await expect(start.locator('app-feedback-icon .spinning')).toBeVisible();
+  await expect(dialog.getByText('In progress', { exact: false })).toBeHidden();
   await expect(dialog.getByRole('button', { name: 'Reviewed' })).toBeVisible();
   expect(checks).toEqual([[expect.objectContaining({ episodeIds: [11, 12] })]]);
   await expect(dialog).toBeHidden();
@@ -326,16 +330,20 @@ test('bulk editing updates only the selected files and distributes episodes in f
   await expect(bulk).toBeDisabled();
   await dialog.getByRole('checkbox', { name: 'double.mkv' }).check();
   await dialog.getByRole('checkbox', { name: 'second.mkv' }).check();
-  await bulk.selectOption({ label: 'Quality' });
+  await bulk.click();
+  await page.getByRole('option', { name: 'Quality', exact: true }).click();
   await page.getByRole('button', { name: 'WEBDL-1080p' }).click();
   await expect(dialog.getByText('WEBDL-1080p')).toHaveCount(2);
+  await expect(bulk).toHaveText('Edit selected files…');
   await expect(dialog.locator('tbody tr').last().getByText('HD')).toBeVisible();
-  await bulk.selectOption({ label: 'Languages' });
+  await bulk.click();
+  await page.getByRole('option', { name: 'Languages', exact: true }).click();
   const languages = page.getByRole('dialog', { name: 'Languages' });
   await languages.getByRole('checkbox', { name: 'German' }).check();
   await languages.getByRole('button', { name: 'Apply' }).click();
   await expect(dialog.getByText('English, German')).toHaveCount(2);
-  await bulk.selectOption({ label: 'Episode' });
+  await bulk.click();
+  await page.getByRole('option', { name: 'Episode', exact: true }).click();
   const episodes = page.getByRole('dialog', { name: 'Episodes' });
   await episodes.getByRole('checkbox', { name: 'Part Two' }).check();
   const apply = episodes.getByRole('button', { name: 'Apply' });
@@ -355,7 +363,8 @@ test('bulk editing updates only the selected files and distributes episodes in f
   ]);
 });
 
-test('bulk series changes clear episodes only for the selected files', async ({ page }) => {
+test('bulk series changes clear episodes only for the selected files on mobile', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
   const { confirmations } = await setup(page, undefined, ['second.mkv', 'skip.mkv']);
   await page.locator('tbody tr').filter({ hasText: 'Beta' }).first().getByRole('button', { name: 'Adjust for import' }).click();
   const dialog = page.getByRole('dialog', { name: /Adjust for import/ });
@@ -363,7 +372,8 @@ test('bulk series changes clear episodes only for the selected files', async ({ 
   await dialog.getByRole('checkbox', { name: 'second.mkv' }).check();
   const bulk = dialog.getByRole('combobox', { name: 'Edit selected files…' });
   const start = dialog.getByRole('button', { name: 'Import', exact: true });
-  await bulk.selectOption({ label: 'Series' });
+  await bulk.tap();
+  await page.getByRole('option', { name: 'Series', exact: true }).tap();
   await page.getByRole('button', { name: 'Alpha (2020)' }).click();
   await expect(start).toBeDisabled();
   await expect(dialog.getByRole('button', { name: /Episode.*Choose/ })).toHaveCount(2);
@@ -430,8 +440,10 @@ test('closing the dialog while the file check is pending never submits a command
   await page.locator('tbody tr').filter({ hasText: 'Beta' }).first().getByRole('button', { name: 'Adjust for import' }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('checkbox', { name: 'double.mkv' }).check();
-  await dialog.getByRole('button', { name: 'Import', exact: true }).click();
-  await expect(dialog.getByRole('button', { name: /In progress/ })).toBeDisabled();
+  const start = dialog.getByRole('button', { name: 'Import', exact: true });
+  await start.click();
+  await expect(start).toBeDisabled();
+  await expect(start.locator('app-feedback-icon .spinning')).toBeVisible();
   await dialog.getByRole('button', { name: 'Close' }).click();
   await expect(dialog).toBeHidden();
   const response = page.waitForResponse((r) => r.url().endsWith('/check'));
@@ -462,7 +474,9 @@ test('switching series clears episodes and a failed import stays visible', async
   await picker.getByRole('button', { name: 'Apply' }).click();
   await dialog.getByRole('button', { name: 'Import', exact: true }).click();
   await expect(dialog.getByRole('alert')).toHaveText('Action failed.');
-  await expect(dialog.getByRole('button', { name: 'Import', exact: true })).toHaveCount(0);
+  const start = dialog.getByRole('button', { name: 'Import', exact: true });
+  await expect(start).toBeDisabled();
+  await expect(start.locator('app-feedback-icon .spinning')).toBeHidden();
 });
 
 test('an unconfirmed result stays open and confirmation uses the new preview token', async ({ page }) => {
@@ -502,8 +516,11 @@ test('closing a running import keeps the affected row locked until the result ar
   await open.click();
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('checkbox', { name: 'double.mkv' }).check();
-  await dialog.getByRole('button', { name: 'Import', exact: true }).click();
-  await expect(dialog.getByRole('status')).toContainText('In progress');
+  const confirmed = page.waitForResponse((response) => response.url().endsWith('/confirm'));
+  const start = dialog.getByRole('button', { name: 'Import', exact: true });
+  await start.click();
+  await confirmed;
+  await expect(start.locator('app-feedback-icon .spinning')).toBeVisible();
   await dialog.getByRole('button', { name: 'Close' }).click();
   await expect(open).toBeDisabled();
   await expect(row.getByRole('status')).toContainText('In progress');

@@ -42,34 +42,38 @@ mat-dialog-actions {
 .import-actions {
   border-top: 1px solid var(--theme-border-color);
 
-  select {
-    margin-inline-end: auto;
-    background: var(--theme-input);
-    color: var(--theme-text);
-    border: 1px solid var(--theme-border-color);
-    border-radius: var(--theme-border-radius);
-    min-height: 32px;
-    font: inherit;
-    font-size: 0.9rem;
-    padding: 0.2rem 0.45rem;
-  }
-
-  :disabled {
+  .cancel-button:disabled {
     opacity: 0.5;
   }
+
+  .primary-button:disabled {
+    background: var(--theme-input-disabled);
+    color: var(--theme-muted);
+  }
+}
+
+.bulk-edit {
+  --mat-select-placeholder-text-color: var(--theme-text);
+  --mat-select-disabled-trigger-text-color: var(--theme-muted);
+  --mat-select-disabled-arrow-color: var(--theme-muted);
+  width: auto;
+  min-width: min(13rem, 100%);
+  margin-inline-end: auto;
+  text-align: start;
 }
 
 @media (max-width: 46rem) {
   .import-actions {
     gap: 0.35rem;
-    select {
-      flex-basis: 100%;
-    }
 
     button {
       font-size: 0.825rem;
       margin: 0;
     }
+  }
+
+  .bulk-edit {
+    flex-basis: 100%;
   }
 }
 

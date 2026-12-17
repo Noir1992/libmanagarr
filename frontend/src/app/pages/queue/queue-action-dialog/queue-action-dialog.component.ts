@@ -1,6 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, DestroyRef, inject, OnInit, viewChild } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
+import { MatSelectModule } from '@angular/material/select';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef, MatDialogState } from '@angular/material/dialog';
 import { firstValueFrom, timer } from 'rxjs';
@@ -16,6 +17,7 @@ import {
 } from '../../../interfaces/queue/queue-action';
 import { AppI18nService } from '../../../services/app-i18n.service';
 import { QueueApiService } from '../../../services/queue-api.service';
+import { FeedbackIconWidget } from '../../../widgets/feedback-icon/feedback-icon.widget';
 import { InfoIconWidget } from '../../../widgets/info-icon/info-icon.widget';
 import { FileChoice, QueueImportTableComponent } from '../queue-import-table/queue-import-table.component';
 import { episodeCode } from '../queue.utils';
@@ -44,7 +46,15 @@ function issue(error: unknown): QueueIssue {
 
 @Component({
   selector: 'app-queue-action-dialog',
-  imports: [MatDialogModule, MatButtonModule, MatSlideToggleModule, InfoIconWidget, QueueImportTableComponent],
+  imports: [
+    MatDialogModule,
+    MatButtonModule,
+    MatSelectModule,
+    MatSlideToggleModule,
+    InfoIconWidget,
+    FeedbackIconWidget,
+    QueueImportTableComponent,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './queue-action-dialog.component.html',
   styleUrl: './queue-action-dialog.component.scss',
