@@ -26,6 +26,7 @@ import { SymlinkLiveService } from './services/symlink-live.service';
 import { SymlinkService } from './services/symlink.service';
 import { RequestLiveService } from './services/request-live.service';
 import { QueueLiveService } from './services/queue-live.service';
+import { bindFavicon } from './utils/favicon';
 
 const NARROW_VIEWPORT_QUERY: string = '(max-width: 820px)';
 const SCROLL_TO_TOP_THRESHOLD: number = 300;
@@ -148,6 +149,8 @@ export class App implements OnInit, OnDestroy {
   });
 
   constructor() {
+    bindFavicon(() => this.authService.state() === 'authenticated', this.updateAvailable, this.navigationBadge);
+
     effect((onCleanup) => {
       if (this.authService.state() !== 'authenticated') return;
       this.symlinkLive.start();
