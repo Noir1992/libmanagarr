@@ -89,6 +89,6 @@
     color: var(--theme-text);
     font-size: 0.82rem;
     white-space: nowrap;
-    box-shadow: 0 6px 20px rgb(0 0 0 / 20%);
+    box-shadow: var(--theme-elevated-shadow);
   }
 }

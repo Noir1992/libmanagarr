@@ -107,7 +107,7 @@ button {
   border-radius: var(--theme-border-radius);
   background: var(--theme-panel-bg);
   color: var(--theme-text);
-  box-shadow: 0 10px 30px rgb(0 0 0 / 18%);
+  box-shadow: var(--theme-elevated-shadow);
 }
 .filter-editor-toolbar {
   display: flex;
@@ -183,7 +183,7 @@ button {
     &[aria-pressed='true'] {
       color: var(--theme-accent);
       background: var(--theme-input);
-      box-shadow: 0 1px 3px #00000012;
+      box-shadow: 0 1px 3px var(--theme-shadow-color);
       font-weight: 600;
     }
   }

@@ -104,7 +104,7 @@
           border: 1px solid var(--theme-border-color);
           border-radius: 6px;
           background: var(--theme-panel-bg);
-          box-shadow: 0 8px 24px rgb(0 0 0 / 24%);
+          box-shadow: var(--theme-elevated-shadow);
           overflow: hidden;
 
           .tree-context-item {

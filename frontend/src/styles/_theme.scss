@@ -76,7 +76,8 @@ $dark-accents: (
   --theme-scrollbar-thumb-hover: rgb(22 32 42 / 38%);
   --theme-interactive-hover-bg: rgb(22 32 42 / 8%);
   --theme-elevated-border-color: var(--theme-border-color);
-  --theme-elevated-shadow: 0 6px 16px rgb(22 32 42 / 18%), 0 2px 6px rgb(22 32 42 / 12%);
+  --theme-shadow-color: color-mix(in srgb, var(--theme-accent) 26%, transparent);
+  --theme-elevated-shadow: 0 0 14px var(--theme-shadow-color), 0 8px 24px -6px var(--theme-shadow-color);
   --theme-default-gap: 16px;
   --theme-default-gap-small: 8px;
 }
@@ -126,5 +127,5 @@ html[data-theme='dark'] {
   --theme-scrollbar-thumb-hover: rgb(220 232 242 / 36%);
   --theme-interactive-hover-bg: rgb(47 53 58);
   --theme-elevated-border-color: color-mix(in srgb, var(--theme-muted) 60%, var(--theme-panel-bg));
-  --theme-elevated-shadow: 0 8px 20px rgb(0 0 0 / 55%), 0 2px 8px rgb(0 0 0 / 40%);
+  --theme-shadow-color: color-mix(in srgb, var(--theme-accent) 20%, transparent);
 }
