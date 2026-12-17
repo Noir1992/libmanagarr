@@ -41,6 +41,9 @@ export async function configureLibrary(request: APIRequestContext, sync = true) 
 export async function configureSeerr(request: APIRequestContext) {
   await mutation(request, 'put', '/api/settings/seerr', { baseUrl: 'http://seerr:5055', apiKey: readSeerrKey() });
 }
+export function libraryTitleCell(page: Page, title: string) {
+  return page.getByRole('cell').filter({ has: page.getByText(title, { exact: true }) });
+}
 export async function assertTitles(page: Page, titles: string[]) {
   const links = page.getByRole('article').getByRole('link').filter({ hasText: /\S/ });
   await expect(links).toHaveText(titles);

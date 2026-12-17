@@ -198,6 +198,7 @@ public sealed class QueueActionTests
 
     private sealed class FakeArr : HttpMessageHandler
     {
+        private static readonly int[] EpisodeIds = [11, 12];
         public int Count = 3;
         public bool Pending;
         public bool LoseResponse;
@@ -242,7 +243,7 @@ public sealed class QueueActionTests
                 case "series" or "movie": response = new[] { new { id = 8, title = "Test", year = 2020 } }; break;
                 case "qualitydefinition": response = new[] { new { quality = new { id = 4, name = "HD" } } }; break;
                 case "language": response = new[] { new { id = 2, name = "English" } }; break;
-                case "episode": response = new[] { 11, 12 }.Select(id => new { id, seasonNumber = 1, episodeNumber = id - 10 }); break;
+                case "episode": response = EpisodeIds.Select(id => new { id, seasonNumber = 1, episodeNumber = id - 10 }); break;
                 case "command" when request.Method == HttpMethod.Get:
                     response = new[] { new { id = 99, name = "ManualImport", body = Command } };
                     break;

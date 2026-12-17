@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { prepareAccount, login } from '../fixtures/app.js';
-import { configureLibrary, expected, assertTitles } from '../fixtures/library.js';
+import { configureLibrary, expected, assertTitles, libraryTitleCell } from '../fixtures/library.js';
 import { selectFilter, clearFilters } from '../fixtures/filters.js';
 
 test('E05: include, exclude, search and sorting agree across both library views', async ({ request, page }) => {
@@ -17,8 +17,10 @@ test('E05: include, exclude, search and sorting agree across both library views'
   await page.getByRole('searchbox', { name: /Search/ }).fill(expected.series[0].title);
   await assertTitles(page, [expected.series[0].title]);
   await page.getByRole('button', { name: 'Toggle view', exact: true }).click();
-  await expect(page.getByRole('link', { name: expected.series[0].title, exact: true })).toBeVisible();
-  await expect(page.getByRole('link', { name: expected.movies[0].title, exact: true })).toBeHidden();
+  const series = libraryTitleCell(page, expected.series[0].title);
+  await expect(series).toBeVisible();
+  await expect(series.getByRole('link', { name: 'Open in E2E Sonarr', exact: true })).toBeVisible();
+  await expect(libraryTitleCell(page, expected.movies[0].title)).toHaveCount(0);
   await page.getByRole('button', { name: 'Toggle view', exact: true }).click();
   await clearFilters(page);
   await page.getByRole('searchbox', { name: /Search/ }).fill('');

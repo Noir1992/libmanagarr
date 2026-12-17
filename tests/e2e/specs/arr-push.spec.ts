@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { instanceSettings, instanceSection, login, mutation, prepareAccount } from '../fixtures/app.js';
-import { arrRequest, configureLibrary, expected } from '../fixtures/library.js';
+import { arrRequest, configureLibrary, expected, libraryTitleCell } from '../fixtures/library.js';
 import { agents, deliver, payload, secret, setupWebhook } from '../fixtures/arr-push.js';
 
 test('E19: browser webhook setup, live library activity, retries and explicit removal', async ({ request, page }) => {
@@ -177,10 +177,11 @@ test('E19: browser webhook setup, live library activity, retries and explicit re
   await expect(movie.locator('app-download-activity')).toHaveCount(0);
   await page.getByRole('button', { name: 'Toggle view', exact: true }).click();
   await expect(page.getByRole('columnheader', { name: 'Download', exact: true })).toHaveCount(0);
-  await expect(
-    page.getByRole('link', { name: 'My Neighbor Totoro', exact: true }).locator('..').locator('app-download-activity'),
-  ).toHaveCount(0);
-  await expect(page.getByRole('link', { name: 'Death Note', exact: true }).locator('..').locator('app-download-activity')).toHaveCount(0);
+  for (const title of ['My Neighbor Totoro', 'Death Note']) {
+    const cell = libraryTitleCell(page, title);
+    await expect(cell).toBeVisible();
+    await expect(cell.locator('app-download-activity')).toHaveCount(0);
+  }
   // ARR exposes no cancellation webhook. These known ids are absent from its real queue;
   // the queue worker must clear them through the normal grace/recheck path.
   for (const kind of ['sonarr', 'radarr'] as const) {

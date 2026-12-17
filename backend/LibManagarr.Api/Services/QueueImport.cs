@@ -10,6 +10,9 @@ namespace LibManagarr.Api.Services;
 internal sealed class QueueImport(ArrQueueClient client, ArrInstanceSettings instance, string downloadId,
     bool series, ImportOptions options, JsonObject[] items)
 {
+    private static readonly string[] ProposalFields =
+        [ "path", "size", "quality", "languages", "releaseGroup", "indexerFlags", "releaseType", "rejections" ];
+
     private readonly Dictionary<Guid, JsonObject> originals = items.ToDictionary(_ => Guid.NewGuid());
     private readonly ConcurrentDictionary<int, QueueOption[]> episodes = new();
     private readonly Dictionary<Guid, JsonObject> suggestions = [];
@@ -44,8 +47,7 @@ internal sealed class QueueImport(ArrQueueClient client, ArrInstanceSettings ins
     }
 
     private static bool SameProposal(JsonObject a, JsonObject b) =>
-        new[] { "path", "size", "quality", "languages", "releaseGroup", "indexerFlags", "releaseType", "rejections" }
-            .All(key => JsonNode.DeepEquals(a[key], b[key]))
+        ProposalFields.All(key => JsonNode.DeepEquals(a[key], b[key]))
         && JsonNode.DeepEquals(a["movie"]?["id"], b["movie"]?["id"])
         && JsonNode.DeepEquals(a["series"]?["id"], b["series"]?["id"])
         && Ids(a["episodes"]).SequenceEqual(Ids(b["episodes"]));

@@ -1,5 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
+import { MatDialog } from '@angular/material/dialog';
 import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { Subject, throwError } from 'rxjs';
@@ -12,6 +13,7 @@ import { AppSettingsService } from '../../services/app-settings.service';
 import { QueueApiService } from '../../services/queue-api.service';
 import { QueueRefreshService } from '../../services/queue-refresh.service';
 import { InfoIconWidget } from '../../widgets/info-icon/info-icon.widget';
+import { QueueActionDialog, QueueDialogData } from './queue-action-dialog';
 import { QueuePage } from './queue.page';
 import { queueComparator } from './queue-sort';
 
@@ -101,6 +103,7 @@ describe('QueuePage', () => {
   let api: { fetchQueue: MockInstance };
   let current: Subject<QueueResponse>;
   let visibility: string;
+  const openDialog = vi.fn<(component: typeof QueueActionDialog, config: { data: QueueDialogData }) => void>();
 
   function sortBy(section: 'Radarr' | 'Sonarr', column: string): void {
     const header = fixture.nativeElement.querySelector(`[data-application="${section}"] th.mat-column-${column}`);
@@ -144,6 +147,7 @@ describe('QueuePage', () => {
   }
 
   beforeEach(async () => {
+    openDialog.mockClear();
     visibility = 'visible';
     Object.defineProperty(document, 'visibilityState', { configurable: true, get: (): string => visibility });
     current = new Subject<QueueResponse>();
@@ -172,6 +176,7 @@ describe('QueuePage', () => {
       imports: [QueuePage],
       providers: [
         { provide: QueueApiService, useValue: api },
+        { provide: MatDialog, useValue: { open: openDialog } },
         { provide: AppSettingsService, useValue: appSettingsService },
         { provide: AppI18nService, useValue: appI18nService },
         provideRouter([]),
@@ -179,6 +184,50 @@ describe('QueuePage', () => {
     }).compileComponents();
 
     fixture = TestBed.createComponent(QueuePage);
+  });
+
+  it('groups selected queue IDs by instance, locks running rows and keeps failed rows selected', async () => {
+    const first = sonarr([entry(), entry({ queueId: 2 })]);
+    const second = instance({ instanceId: 'sonarr-2', application: 'Sonarr', entries: [entry()] });
+    await render([first, second]);
+    const table: HTMLElement = fixture.nativeElement.querySelector('[data-application="Sonarr"]');
+    const all = table.querySelector<HTMLInputElement>('th input')!;
+    all.click();
+    fixture.detectChanges();
+    const cancel: HTMLButtonElement = fixture.nativeElement.querySelector('.bulk button:last-child');
+    cancel.click();
+    const data = openDialog.mock.calls[0][1].data;
+    expect(data.action).toBe('cancel');
+    expect(data.selections).toEqual([
+      { instance: first, queueIds: [1, 2] },
+      { instance: second, queueIds: [1] },
+    ]);
+    data.report({ instance: first, queueIds: [1], issue: 'running' });
+    data.report({ instance: first, queueIds: [2], issue: null });
+    data.report({ instance: second, queueIds: [1], issue: 'changed' });
+    fixture.detectChanges();
+    expect(all.indeterminate).toBe(true);
+    expect(table.querySelectorAll('tbody input:checked')).toHaveLength(2);
+    expect(table.querySelectorAll('td.mat-column-actions button:disabled')).toHaveLength(2);
+    expect(table.querySelector('[role=status].running')?.textContent).toContain('queue.running');
+    cancel.click();
+    expect(openDialog.mock.calls[1][1].data.selections).toEqual([{ instance: second, queueIds: [1] }]);
+    data.report({ instance: first, queueIds: [1], issue: null });
+    fixture.detectChanges();
+    expect(table.querySelectorAll('td.mat-column-actions button:disabled')).toHaveLength(0);
+    expect(table.querySelectorAll('tbody input:checked')).toHaveLength(1);
+  });
+
+  it('opens a row import independently of the current selection', async () => {
+    const movies = instance({ entries: [entry()] });
+    await render([movies, sonarr([entry()])]);
+    rows('Sonarr')[0].querySelector('input')!.click();
+    fixture.detectChanges();
+    rows('Radarr')[0].querySelector<HTMLButtonElement>('.mat-column-actions button')!.click();
+    const data = openDialog.mock.calls[0][1].data;
+    expect(data.action).toBe('import');
+    expect(data.selections).toEqual([{ instance: movies, queueIds: [1] }]);
+    expect(rows('Sonarr')[0].querySelector('input')!.checked).toBe(true);
   });
 
   it('answers the first read with the loading section', async () => {
