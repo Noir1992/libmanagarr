@@ -25,12 +25,9 @@
   </tr>
 </table>
 
-LibManagarr is a companion web app for [Sonarr](https://sonarr.tv) and [Radarr](https://radarr.video).
-It sits beside your existing *arr installation, reads their libraries through the public APIs and adds
+LibManagarr is a companion web app for your existing *arr stack. It reads their libraries through the public APIs and adds
 the cross-instance features they don't offer themselves — all in one small container, no changes to
 Sonarr or Radarr required.
-
-Not affiliated with the Sonarr or Radarr projects.
 
 >## AI disclosure
 >
