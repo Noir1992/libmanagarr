@@ -95,8 +95,13 @@ export class RequestsPage implements OnInit, OnDestroy {
   ]);
   protected readonly isFiltered: Signal<boolean> = computed((): boolean => this.statusFilter() !== null);
   protected readonly totalPages: Signal<number> = computed((): number =>
-    Math.max(1, Math.ceil(this.requestsService.total() / Math.max(1, this.requestsService.limit()))),
+    Math.max(1, Math.ceil(this.requestsService.pageableTotal() / Math.max(1, this.requestsService.limit()))),
   );
+  protected readonly paginationLimit: Signal<string | null> = computed((): string | null => {
+    const total = this.requestsService.total();
+    const count = this.requestsService.pageableTotal();
+    return count < total ? this.i18n.t('requests.paginationLimit', { count: String(count), total: String(total) }) : null;
+  });
   protected readonly canGoPrevious: Signal<boolean> = computed((): boolean => this.requestsService.page() > 1);
   protected readonly canGoNext: Signal<boolean> = computed((): boolean => this.requestsService.page() < this.totalPages());
   protected readonly paginationInfo: Signal<string> = computed((): string =>

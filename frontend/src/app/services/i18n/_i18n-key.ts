@@ -330,6 +330,7 @@ export type TranslationKey =
   | 'requests.next'
   | 'requests.notConfigured'
   | 'requests.paginationInfo'
+  | 'requests.paginationLimit'
   | 'requests.previous'
   | 'requests.requestedAt'
   | 'requests.requestedBy'

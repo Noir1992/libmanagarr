@@ -31,6 +31,7 @@ export class RequestsService {
   private readonly i18n: AppI18nService = inject(AppI18nService);
   private readonly apiUrl: string = '/api/requests/';
   private readonly requestsState: WritableSignal<readonly SeerrRequest[]> = signal<readonly SeerrRequest[]>([]);
+  private readonly pageableTotalState: WritableSignal<number> = signal<number>(0);
   private readonly totalState: WritableSignal<number> = signal<number>(0);
   private readonly pageState: WritableSignal<number> = signal<number>(DEFAULT_PAGE);
   private readonly limitState: WritableSignal<number> = signal<number>(DEFAULT_LIMIT);
@@ -42,6 +43,7 @@ export class RequestsService {
   private readonly loadErrorState: WritableSignal<string | null> = signal<string | null>(null);
   private readonly notConfiguredState: WritableSignal<boolean> = signal<boolean>(false);
   readonly requests: Signal<readonly SeerrRequest[]> = computed((): readonly SeerrRequest[] => this.requestsState());
+  readonly pageableTotal: Signal<number> = this.pageableTotalState.asReadonly();
   readonly total: Signal<number> = computed((): number => this.totalState());
   readonly page: Signal<number> = computed((): number => this.pageState());
   readonly limit: Signal<number> = computed((): number => this.limitState());
@@ -76,12 +78,14 @@ export class RequestsService {
 
       this.requestsState.set(response.requests ?? []);
       this.totalState.set(response.total ?? 0);
+      this.pageableTotalState.set(response.pageableTotal ?? response.total ?? 0);
       this.pageState.set(response.page ?? this.pageState());
       this.limitState.set(response.limit ?? this.limitState());
     } catch (error: unknown) {
       if (version !== this.readVersion) return;
       this.requestsState.set([]);
       this.totalState.set(0);
+      this.pageableTotalState.set(0);
 
       if (this.isNotConfiguredError(error)) {
         this.notConfiguredState.set(true);

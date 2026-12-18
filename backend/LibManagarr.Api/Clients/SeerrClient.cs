@@ -42,10 +42,13 @@ public sealed class SeerrClient(HttpClient httpClient, IMemoryCache? cache = nul
     // Seerr returns the head of the result set. Bound both deep paging and local sorting.
     public const int MaxRequestWindow = 1000;
 
-    // Shared across typed clients. The same media always takes the same slot, so a
-    // concurrent reader can reuse the first lookup without sharing its cancellation token.
-    private static readonly SemaphoreSlim[] MetadataSlots =
-        [.. Enumerable.Range(0, 8).Select(_ => new SemaphoreSlim(1, 1))];
+    // Reserve half of the eight shared lookup slots for visible pages. A large title
+    // sort cannot queue ahead of them, but both groups reuse successful cache entries.
+    private static readonly SemaphoreSlim[] PageMetadataSlots = CreateMetadataSlots();
+    private static readonly SemaphoreSlim[] TitleMetadataSlots = CreateMetadataSlots();
+
+    private static SemaphoreSlim[] CreateMetadataSlots() =>
+        [.. Enumerable.Range(0, 4).Select(_ => new SemaphoreSlim(1, 1))];
 
     // Overseerr sends the request status as a numeric enum; the plan's names map by position.
     private static readonly IReadOnlyDictionary<string, string> StatusByWireValue = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -129,7 +132,8 @@ public sealed class SeerrClient(HttpClient httpClient, IMemoryCache? cache = nul
         // Only title sorting needs the resolved media names before pagination.
         List<SeerrRequestResource> window = byTitle ? rows : [.. ordered.Skip(offset).Take(limit)];
         List<SeerrRequest> requests = [.. window.Select(MapRequest)];
-        await EnrichWithMediaMetadataAsync(instance, window, requests, cancellationToken);
+        await EnrichWithMediaMetadataAsync(instance, window, requests,
+            byTitle ? TitleMetadataSlots : PageMetadataSlots, cancellationToken);
 
         if (byTitle)
         {
@@ -139,10 +143,15 @@ public sealed class SeerrClient(HttpClient httpClient, IMemoryCache? cache = nul
             requests = [.. SortByText(requests, TitleKey, descending).Skip(offset).Take(limit)];
         }
 
+        int total = resource?.PageInfo?.TotalResults ?? (localSort ? rows.Count : offset + requests.Count);
+        // The endpoint accepts only pages whose full page * limit fits the upstream window.
+        int maxPageable = MaxRequestWindow / limit * limit;
+        if (localSort) maxPageable = Math.Min(maxPageable, rows.Count);
         return new SeerrRequestsResponse
         {
             Requests = requests,
-            Total = localSort ? rows.Count : resource?.PageInfo?.TotalResults ?? offset + requests.Count,
+            Total = total,
+            PageableTotal = Math.Min(total, maxPageable),
             Page = page,
             Limit = limit,
         };
@@ -253,6 +262,7 @@ public sealed class SeerrClient(HttpClient httpClient, IMemoryCache? cache = nul
         SeerrInstanceSettings instance,
         IReadOnlyList<SeerrRequestResource> window,
         IReadOnlyList<SeerrRequest> requests,
+        SemaphoreSlim[] slots,
         CancellationToken cancellationToken)
     {
         await Task.WhenAll(Enumerable.Range(0, window.Count).Select(async index =>
@@ -264,19 +274,19 @@ public sealed class SeerrClient(HttpClient httpClient, IMemoryCache? cache = nul
                 return;
             }
 
-            var metadata = await GetListMetadataAsync(instance, request.Type, tmdbId, cancellationToken);
+            var metadata = await GetListMetadataAsync(instance, request.Type, tmdbId, slots, cancellationToken);
             ApplyMetadata(request, metadata, tmdbId);
         }));
     }
 
     private async Task<SeerrMediaMetadataResource?> GetListMetadataAsync(
-        SeerrInstanceSettings instance, string type, int tmdbId, CancellationToken token)
+        SeerrInstanceSettings instance, string type, int tmdbId, SemaphoreSlim[] slots, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         var key = (instance.BaseUrl, instance.Id, type, tmdbId);
         if (cache is not null && cache.TryGetValue(key, out SeerrMediaMetadataResource? cached)) return cached;
 
-        var slot = MetadataSlots[(uint)key.GetHashCode() % MetadataSlots.Length];
+        var slot = slots[(uint)key.GetHashCode() % slots.Length];
         await slot.WaitAsync(token);
         try
         {
@@ -291,11 +301,10 @@ public sealed class SeerrClient(HttpClient httpClient, IMemoryCache? cache = nul
             {
                 token.ThrowIfCancellationRequested();
                 // A failed metadata lookup must not discard the request list or its fallback titles.
-                metadata = null;
+                return null;
             }
 
-            var lifetime = metadata is null ? TimeSpan.FromSeconds(15) : TimeSpan.FromMinutes(10);
-            cache?.Set(key, metadata, lifetime);
+            if (metadata is not null) cache?.Set(key, metadata, TimeSpan.FromMinutes(10));
             return metadata;
         }
         finally

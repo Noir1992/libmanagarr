@@ -57,11 +57,21 @@ describe('RequestsService', () => {
 
     expect(service.requests()).toHaveLength(1);
     expect(service.total()).toBe(12);
+    expect(service.pageableTotal()).toBe(12);
     expect(service.page()).toBe(2);
     expect(service.limit()).toBe(10);
     expect(service.loading()).toBe(false);
     expect(service.notConfigured()).toBe(false);
     expect(service.loadError()).toBeNull();
+  });
+
+  it('keeps the full match count separate from the number of reachable requests', async () => {
+    const load = service.loadAsync();
+    httpMock.expectOne((req) => req.url === '/api/requests/').flush({ ...pagedResponse, total: 1200, pageableTotal: 1000 });
+    await load;
+
+    expect(service.total()).toBe(1200);
+    expect(service.pageableTotal()).toBe(1000);
   });
 
   it('resets paging on a new field, coalesces the ascending reset and supports reversing the order', async () => {

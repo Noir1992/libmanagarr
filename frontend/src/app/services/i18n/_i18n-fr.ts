@@ -351,6 +351,7 @@ export const i18nFr: Record<TranslationKey, string> = {
   'requests.next': 'Suivante',
   'requests.notConfigured': "Seerr n'est pas configuré.",
   'requests.paginationInfo': 'Page {page} sur {totalPages}',
+  'requests.paginationLimit': 'Seules {count} demandes sur {total} peuvent être affichées.',
   'requests.previous': 'Précédente',
   'requests.requestedAt': 'Demandée',
   'requests.requestedBy': 'Demandée par',

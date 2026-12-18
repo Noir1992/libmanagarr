@@ -349,6 +349,7 @@ export const i18nDe: Record<TranslationKey, string> = {
   'requests.next': 'Weiter',
   'requests.notConfigured': 'Seerr ist nicht konfiguriert.',
   'requests.paginationInfo': 'Seite {page} von {totalPages}',
+  'requests.paginationLimit': 'Nur {count} von {total} Anfragen können angezeigt werden.',
   'requests.previous': 'Zurück',
   'requests.requestedAt': 'Angefragt',
   'requests.requestedBy': 'Angefragt von',

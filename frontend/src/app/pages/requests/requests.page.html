@@ -181,6 +181,9 @@
             <mat-icon class="material-symbols-outlined" aria-hidden="true">chevron_right</mat-icon>
           </button>
         </div>
+        @if (paginationLimit(); as notice) {
+          <div class="requests-pagination-limit">{{ notice }}</div>
+        }
       }
     }
   </section>

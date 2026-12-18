@@ -24,6 +24,7 @@ type RequestsServiceStub = Pick<
   RequestsService,
   | 'requests'
   | 'total'
+  | 'pageableTotal'
   | 'page'
   | 'limit'
   | 'sortField'
@@ -74,6 +75,7 @@ describe('RequestsPage', () => {
   let stub: RequestsServiceStub & {
     requests: WritableSignal<readonly SeerrRequest[]>;
     total: WritableSignal<number>;
+    pageableTotal: WritableSignal<number>;
     page: WritableSignal<number>;
     limit: WritableSignal<number>;
     statusFilter: WritableSignal<string | null>;
@@ -98,6 +100,7 @@ describe('RequestsPage', () => {
     stub = {
       requests: signal<readonly SeerrRequest[]>([]),
       total: signal<number>(0),
+      pageableTotal: signal<number>(0),
       page: signal<number>(1),
       limit: signal<number>(20),
       sortField: signal<RequestSortField>('createdAt'),
@@ -309,6 +312,7 @@ describe('RequestsPage', () => {
   it('pages forward and backward through the results', () => {
     stub.requests.set([createRequest()]);
     stub.total.set(60);
+    stub.pageableTotal.set(60);
     stub.page.set(2);
     fixture.detectChanges();
 
@@ -324,6 +328,7 @@ describe('RequestsPage', () => {
     expect(nextButton.disabled).toBe(false);
     expect(element.querySelector('.requests-pagination-info')?.textContent?.trim()).toBe('Page 2 of 3');
 
+    expect(element.querySelector('.requests-pagination-limit')).toBeNull();
     nextButton.click();
     expect(stub.setPageAsync).toHaveBeenCalledWith(3);
 
@@ -331,9 +336,24 @@ describe('RequestsPage', () => {
     expect(stub.setPageAsync).toHaveBeenCalledWith(1);
   });
 
+  it('shows the match count and stops at the last reachable page when results are capped', () => {
+    stub.requests.set([createRequest()]);
+    stub.total.set(1200);
+    stub.pageableTotal.set(1000);
+    stub.page.set(50);
+    fixture.detectChanges();
+
+    const element = fixture.nativeElement as HTMLElement;
+    const buttons = element.querySelectorAll<HTMLButtonElement>('.requests-pagination-button');
+    expect(buttons[1].disabled).toBe(true);
+    expect(element.querySelector('.requests-pagination-info')?.textContent?.trim()).toBe('Page 50 of 50');
+    expect(element.querySelector('.requests-pagination-limit')?.textContent?.trim()).toBe('Only 1000 of 1200 requests can be displayed.');
+  });
+
   it('disables pagination buttons at the first and last page', () => {
     stub.requests.set([createRequest()]);
     stub.total.set(20);
+    stub.pageableTotal.set(20);
     stub.page.set(1);
     fixture.detectChanges();
 

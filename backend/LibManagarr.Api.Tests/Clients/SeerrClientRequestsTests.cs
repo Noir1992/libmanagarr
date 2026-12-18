@@ -415,7 +415,64 @@ public sealed class SeerrClientRequestsTests
 
         Assert.Equal("Alpha", Assert.Single(first.Requests).Title);
         Assert.Equal("Zulu", Assert.Single(second.Requests).Title);
-        Assert.Single(handler.MetadataPaths);
+        Assert.Equal(2, handler.MetadataPaths.Count);
+
+        StubMetadataHandler recovered = new(TitleCandidates, """{ "title": "Arrival" }""");
+        SeerrClient retry = new(new HttpClient(recovered), cache);
+        var page = await retry.GetRequestsAsync(CreateInstance(), 2, 1, "title", "asc", null, CancellationToken.None);
+        Assert.Equal("Arrival", Assert.Single(page.Requests).Title);
+        Assert.Single(recovered.MetadataPaths);
+    }
+
+    [Fact]
+    public async Task VisiblePage_DoesNotWaitForAnUncachedTitleSort()
+    {
+        TaskCompletionSource started = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        StubMetadataHandler slow = new(TitleCandidates, "{}", lookup: token =>
+        {
+            started.SetResult();
+            return release.Task.WaitAsync(token);
+        });
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        SeerrClient titles = new(new HttpClient(slow), cache);
+        SeerrClient visible = new(new HttpClient(new StubMetadataHandler(TitleCandidates, """{ "title": "Arrival" }""")), cache);
+
+        var sort = titles.GetRequestsAsync(CreateInstance(), 1, 1, "title", "desc", null, timeout.Token);
+        try
+        {
+            await started.Task.WaitAsync(timeout.Token);
+            var page = await visible.GetRequestsAsync(CreateInstance(), 2, 1, "createdAt", "desc", null, timeout.Token);
+            Assert.Equal("Arrival", Assert.Single(page.Requests).Title);
+            Assert.False(sort.IsCompleted);
+        }
+        finally
+        {
+            release.TrySetResult();
+            await sort;
+        }
+    }
+
+    [Theory]
+    [InlineData("updatedAt", 20, 1000)]
+    [InlineData("requestedBy", 20, 1000)]
+    [InlineData("title", 20, 1000)]
+    [InlineData("createdAt", 30, 990)]
+    public async Task GetRequests_ReportsAllMatchesAndLimitsReachablePages(string field, int limit, int pageable)
+    {
+        var json = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            pageInfo = new { results = 1200 },
+            results = Enumerable.Range(1, SeerrClient.MaxRequestWindow).Select(id => new { id })
+        });
+        SeerrClient client = new(new HttpClient(new StubJsonHandler(json)));
+
+        var result = await client.GetRequestsAsync(CreateInstance(), 1, limit, field, "asc", null, CancellationToken.None);
+
+        Assert.Equal(1200, result.Total);
+        Assert.Equal(pageable, result.PageableTotal);
+        Assert.Equal(limit, result.Requests.Count);
     }
 
     [Fact]
