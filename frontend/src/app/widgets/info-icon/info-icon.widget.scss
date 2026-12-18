@@ -7,6 +7,8 @@ button.warning {
 .info-popover-ghost {
   position: relative;
   box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
   min-width: 200px;
   max-width: 280px;
   overflow-wrap: anywhere;
@@ -21,10 +23,13 @@ button.warning {
     color: var(--theme-muted);
     font-size: 13px;
     white-space: pre-line;
-    /* Scroll long messages instead of overflowing the viewport; the arrow sits outside this box. */
-    max-height: min(50vh, 20rem);
-    overflow-y: auto;
   }
+}
+
+/* Only the content scrolls so the arrow can extend outside the panel. */
+.info-popover-content {
+  max-height: min(50vh, 20rem);
+  overflow-y: auto;
 }
 
 .info-popover {

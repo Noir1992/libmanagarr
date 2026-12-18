@@ -11,25 +11,16 @@
 >
   <ng-container matColumnDef="select">
     <th mat-header-cell *matHeaderCellDef>
-      <input
-        type="checkbox"
-        #all
-        [attr.aria-label]="i18n.t('queue.allFiles')"
+      <mat-checkbox
+        [aria-label]="i18n.t('queue.allFiles')"
         [disabled]="disabled()"
         [checked]="selectedCount === files().length"
         [indeterminate]="selectedCount > 0 && selectedCount < files().length"
-        (change)="select(files(), all.checked)"
+        (change)="select(files(), $event.checked)"
       />
     </th>
     <td mat-cell *matCellDef="let file">
-      <input
-        #choice
-        type="checkbox"
-        [attr.aria-label]="file.name"
-        [checked]="file.selected"
-        [disabled]="disabled()"
-        (change)="select([file], choice.checked)"
-      />
+      <mat-checkbox [aria-label]="file.name" [checked]="file.selected" [disabled]="disabled()" (change)="select([file], $event.checked)" />
     </td>
   </ng-container>
 
@@ -54,7 +45,7 @@
           type="button"
           [attr.aria-label]="label(column) + ' · ' + (text || i18n.t('queue.assign'))"
           [disabled]="disabled() || loading || (column === 'episodeIds' && !file.edit.mediaId)"
-          (click)="edit([file], column)"
+          (click)="edit([file], column, 'cell')"
           [class.unassigned]="!text"
         >
           @if (column === 'languageIds' && text) {
@@ -64,7 +55,9 @@
               }
             </span>
           } @else {
-            <span [class.badge]="column === 'qualityId' && text" [class.quality]="column === 'qualityId'">{{ text || i18n.t('queue.assign') }}</span>
+            <span [class.badge]="column === 'qualityId' && text" [class.quality]="column === 'qualityId'">{{
+              text || i18n.t('queue.assign')
+            }}</span>
           }
         </button>
       </td>

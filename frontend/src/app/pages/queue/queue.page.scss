@@ -179,16 +179,6 @@
   width: 1em;
   height: 1em;
 }
-input[type='checkbox'] {
-  accent-color: var(--theme-accent);
-  width: 16px;
-  height: 16px;
-  cursor: pointer;
-
-  &:disabled {
-    cursor: default;
-  }
-}
 button.remove:not(:disabled) {
   --mat-icon-button-icon-color: var(--theme-danger-color);
 }

@@ -57,8 +57,8 @@ const translations: Record<string, string> = {
 
 const MEDIA: number = 1;
 const YEAR_OR_EPISODE: number = 2;
-const LANGUAGES: number = 3;
-const QUALITY: number = 4;
+const QUALITY: number = 3;
+const LANGUAGES: number = 4;
 const SCORE: number = 5;
 const PROGRESS: number = 6;
 
@@ -237,6 +237,7 @@ describe('QueuePage', () => {
     expect(api.grab).toHaveBeenCalledExactlyOnceWith({
       application,
       instanceId: delayed.instanceId,
+      connectionId: delayed.connectionId,
       queueId: 1,
       releaseTitle: 'Sample.Release.2026',
     });
@@ -329,8 +330,8 @@ describe('QueuePage', () => {
       'Status',
       'Movie',
       'Year',
-      'Languages',
       'Quality',
+      'Languages',
       'Custom Format Score',
       'Progress',
       'Actions',
@@ -340,8 +341,8 @@ describe('QueuePage', () => {
       'Status',
       'Series',
       'Episode',
-      'Languages',
       'Quality',
+      'Languages',
       'Custom Format Score',
       'Progress',
       'Actions',
@@ -450,22 +451,22 @@ describe('QueuePage', () => {
     expect(cellText('Radarr', 0, MEDIA)).toBe('Sample Movie');
   });
 
-  it('names every instance of the same kind below the title', async () => {
+  it('shows the instance column for multiple instances of the same kind', async () => {
     await render([
       instance({ instanceId: 'radarr-1', name: 'Movies One', entries: [entry({ queueId: 1 })] }),
       instance({ instanceId: 'radarr-2', name: 'Movies Two', entries: [entry({ queueId: 2 })] }),
     ]);
 
     const names: NodeListOf<Element> = (fixture.nativeElement as HTMLElement).querySelectorAll(
-      '.queue-section[data-application="Radarr"] .queue-media-instance',
+      '.queue-section[data-application="Radarr"] td.mat-column-instance',
     );
     expect([...names].map((name: Element): string => name.textContent?.trim())).toEqual(['Movies One', 'Movies Two']);
   });
 
-  it('leaves the instance name away for a single instance', async () => {
+  it('hides the instance column for a single instance', async () => {
     await render([instance({ entries: [entry()] })]);
 
-    expect((fixture.nativeElement as HTMLElement).querySelectorAll('.queue-media-instance')).toHaveLength(0);
+    expect((fixture.nativeElement as HTMLElement).querySelectorAll('.mat-column-instance')).toHaveLength(0);
   });
 
   it('keeps a scored zero and a negative score apart from an unreported score', async () => {

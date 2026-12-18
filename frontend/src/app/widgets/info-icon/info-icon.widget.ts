@@ -26,6 +26,7 @@ interface PopoverLayout {
   placement: InfoIconPlacement;
   panelX: number;
   panelY: number;
+  maxHeight: number;
   arrowOffset: number;
 }
 
@@ -52,6 +53,7 @@ export class InfoIconWidget {
   protected readonly placement = signal<InfoIconPlacement>('right');
   protected readonly arrowOffset = signal(POPOVER_ARROW_INSET);
   protected readonly panelWidth = signal(0);
+  protected readonly panelMaxHeight = signal(0);
   private readonly panelOffset = signal({ x: 0, y: 0 });
   private readonly origin = viewChild.required<CdkOverlayOrigin>('origin');
   private readonly measurePanel = viewChild.required<ElementRef<HTMLElement>>('measurePanel');
@@ -89,6 +91,7 @@ export class InfoIconWidget {
     );
     // The overlay must keep the measured width when the panel opens on the left or wraps below.
     this.panelWidth.set(panelSize.width);
+    this.panelMaxHeight.set(layout.maxHeight);
     this.placement.set(layout.placement);
     this.arrowOffset.set(layout.arrowOffset);
     this.panelOffset.set({ x: layout.panelX - iconRect.left, y: layout.panelY - iconRect.top });
@@ -132,26 +135,28 @@ export class InfoIconWidget {
     if (spaceRight >= sideNeeded || spaceLeft >= sideNeeded) {
       const placement: InfoIconPlacement = spaceRight >= sideNeeded ? 'right' : 'left';
       const panelX = placement === 'right' ? icon.right + POPOVER_GAP : icon.left - POPOVER_GAP - panel.width;
-      const panelY = clamp(
-        iconCenterY - panel.height / 2,
-        POPOVER_VIEWPORT_MARGIN,
-        viewport.height - POPOVER_VIEWPORT_MARGIN - panel.height,
-      );
+      const maxHeight = viewport.height - 2 * POPOVER_VIEWPORT_MARGIN;
+      const height = Math.min(panel.height, maxHeight);
+      const panelY = clamp(iconCenterY - height / 2, POPOVER_VIEWPORT_MARGIN, viewport.height - POPOVER_VIEWPORT_MARGIN - height);
       return {
         placement,
         panelX,
         panelY,
-        arrowOffset: clamp(iconCenterY - panelY, POPOVER_ARROW_INSET, panel.height - POPOVER_ARROW_INSET),
+        maxHeight,
+        arrowOffset: clamp(iconCenterY - panelY, POPOVER_ARROW_INSET, height - POPOVER_ARROW_INSET),
       };
     }
 
     const placement: InfoIconPlacement = viewport.height - icon.bottom >= icon.top ? 'below' : 'above';
     const panelX = clamp(iconCenterX - panel.width / 2, POPOVER_VIEWPORT_MARGIN, viewport.width - POPOVER_VIEWPORT_MARGIN - panel.width);
-    const panelY = placement === 'below' ? icon.bottom + POPOVER_GAP : icon.top - POPOVER_GAP - panel.height;
+    const available = placement === 'below' ? viewport.height - icon.bottom : icon.top;
+    const maxHeight = Math.max(0, available - POPOVER_GAP - POPOVER_VIEWPORT_MARGIN);
+    const panelY = placement === 'below' ? icon.bottom + POPOVER_GAP : icon.top - POPOVER_GAP - Math.min(panel.height, maxHeight);
     return {
       placement,
       panelX,
       panelY,
+      maxHeight,
       arrowOffset: clamp(iconCenterX - panelX, POPOVER_ARROW_INSET, panel.width - POPOVER_ARROW_INSET),
     };
   }

@@ -101,6 +101,7 @@ public static class QueueEndpoints
     private static QueueInstanceStatus Status(ArrApplicationKind kind, ArrInstanceSettings instance, QueueInstanceState? state) => new()
     {
         InstanceId = instance.Id,
+        ConnectionId = state?.Connection.Id,
         Name = instance.Name,
         Application = kind,
         Loaded = state is not null && state.Error is null,

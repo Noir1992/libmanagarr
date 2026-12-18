@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Net;
 using LibManagarr.Api.Clients;
 using LibManagarr.Api.Models;
 using Microsoft.Extensions.Caching.Memory;
@@ -62,7 +63,9 @@ public sealed class QueueActions(ArrQueueClient client, ISettingsService setting
     {
         var kind = request.Application;
         var instance = await ResolveAsync(kind, request.InstanceId, token);
-        var row = cache.StateFor(kind, instance)?.Entries.SingleOrDefault(r => r.QueueId == request.QueueId);
+        var state = cache.StateFor(kind, instance);
+        if (state is null || state.Connection.Id != request.ConnectionId) throw new QueueActionException("changed");
+        var row = state.Entries.SingleOrDefault(r => r.QueueId == request.QueueId);
         if (row is not { PendingRelease: true, State: "delayed", ReleaseTitle: not null } || row.ReleaseTitle != request.ReleaseTitle)
             throw new QueueActionException("changed");
 
@@ -71,10 +74,11 @@ public sealed class QueueActions(ArrQueueClient client, ISettingsService setting
         try
         {
             // ARR may still list the pending release briefly after accepting a grab.
-            var key = ("grab", draft.Key);
+            var key = ("grab", state.Connection.Id, row.QueueId);
+            if (state.Connection.IsUncertain(row)) throw new QueueActionException("grabFailed");
             if (memory.Get<QueueEntry>(key) is { } previous && SameRow(previous, row))
                 throw new QueueActionException("busy");
-            await ValidateAsync(draft, token);
+            var before = await ValidateAsync(draft, token);
             Invalidate(draft);
             try
             {
@@ -82,10 +86,17 @@ public sealed class QueueActions(ArrQueueClient client, ISettingsService setting
             }
             catch (Exception ex) when (ex is OperationCanceledException or HttpRequestException)
             {
-                // Never resend an uncertain grab. Look for its transition to a tracked download.
+                // A definite client error rejected the request. A lost response may have started it.
+                if (ex is HttpRequestException { StatusCode: >= HttpStatusCode.BadRequest and < HttpStatusCode.InternalServerError
+                    and not HttpStatusCode.RequestTimeout })
+                    throw new QueueActionException("grabFailed");
+                state.Connection.MarkUncertain(row);
                 var fresh = await client.GetQueueAsync(kind, instance, CancellationToken.None);
-                if (fresh.Entries.Any(r => SameRow(r, row)) || !fresh.Entries.Any(r => r.DownloadId is not null
-                    && r.ReleaseTitle == row.ReleaseTitle && r.MediaId == row.MediaId && r.EpisodeId == row.EpisodeId))
+                // A matching title alone can belong to a different grab. Require the exact row to
+                // have transitioned to a download that was absent immediately before our POST.
+                var tracked = fresh.Entries.SingleOrDefault(r => r.QueueId == row.QueueId);
+                if (tracked?.DownloadId is null || tracked.ReleaseTitle != row.ReleaseTitle || tracked.MediaId != row.MediaId
+                    || tracked.EpisodeId != row.EpisodeId || before.Downloads.ContainsKey(tracked.DownloadId))
                     throw new QueueActionException("grabFailed");
             }
             memory.Set(key, row, TimeSpan.FromSeconds(30));
@@ -210,7 +221,7 @@ public sealed class QueueActions(ArrQueueClient client, ISettingsService setting
             throw new QueueActionException("changed");
     }
 
-    private async Task ValidateAsync(Draft draft, CancellationToken token)
+    private async Task<ArrQueueSnapshot> ValidateAsync(Draft draft, CancellationToken token)
     {
         await ValidateConnectionAsync(draft, token);
         var instance = draft.Instance;
@@ -221,6 +232,7 @@ public sealed class QueueActions(ArrQueueClient client, ISettingsService setting
             signals.Request(draft.Kind, instance.Id);
             throw new QueueActionException("changed");
         }
+        return snapshot;
     }
 
     public async Task<QueuePreview> RecheckAsync(Guid id, ImportEdit[] edits, CancellationToken token)

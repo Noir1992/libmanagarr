@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, computed, inject, input, output, signal } from '@angular/core';
+import { MatCheckbox } from '@angular/material/checkbox';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSortModule, Sort } from '@angular/material/sort';
 import { MatTableModule } from '@angular/material/table';
@@ -21,7 +22,7 @@ type Metadata = 'size' | 'customFormatScore';
 
 @Component({
   selector: 'app-queue-import-table',
-  imports: [InfoIconWidget, MatSortModule, MatTableModule],
+  imports: [InfoIconWidget, MatCheckbox, MatSortModule, MatTableModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './queue-import-table.component.html',
   styleUrl: './queue-import-table.component.scss',
@@ -149,10 +150,11 @@ export class QueueImportTableComponent {
       this.edit(
         this.sortedFiles().filter((file) => file.selected),
         field,
+        'bulk',
       );
   }
 
-  protected edit(files: FileChoice[], field: Field): void {
+  protected edit(files: FileChoice[], field: Field, source: 'cell' | 'bulk'): void {
     if (!files.length || this.disabled()) return;
     if (field === 'releaseGroup') {
       this.editText(files);
@@ -170,8 +172,7 @@ export class QueueImportTableComponent {
         label: field === 'episodeIds' ? this.i18n.t('queue.episodes') : this.label(field),
         options: this.choices(files[0], field),
         selected,
-        // A single file maps to exactly one episode; only the mass update distributes several.
-        multiple: Array.isArray(current) && !(field === 'episodeIds' && files.length === 1),
+        multiple: field === 'languageIds' || (field === 'episodeIds' && source === 'bulk'),
         episodeFiles: distribute ? files.map((file) => file.name) : undefined,
       },
     });

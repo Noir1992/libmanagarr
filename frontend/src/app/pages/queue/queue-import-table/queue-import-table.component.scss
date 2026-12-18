@@ -22,7 +22,6 @@ th {
   word-break: normal;
 }
 
-
 .mat-column-qualityId {
   white-space: nowrap;
 }
@@ -30,16 +29,6 @@ th {
 .metadata {
   font-variant-numeric: tabular-nums;
 }
-
-input {
-  width: 16px;
-  height: 16px;
-  margin: 0;
-  accent-color: var(--theme-accent);
-  vertical-align: middle;
-  cursor: pointer;
-}
-
 
 .filename {
   font-weight: 600;

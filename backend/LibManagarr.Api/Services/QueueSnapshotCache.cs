@@ -20,7 +20,10 @@ public sealed class QueueSnapshotCache(TimeProvider clock, SymlinkChangeHub? cha
     {
         ArrInstanceEvent key = new(kind, instance.Id);
         states.TryGetValue(key, out InstanceState? previous);
-        var current = new InstanceState(ConnectionKey(instance), entries, clock.GetUtcNow(), false, null,
+        var fingerprint = ConnectionKey(instance);
+        var connection = previous?.Fingerprint == fingerprint ? previous.Connection : new QueueConnection();
+        connection.Reconcile(entries);
+        var current = new InstanceState(fingerprint, connection, entries, clock.GetUtcNow(), false, null,
             webhookConfigured ? instance.WebhookVerifiedAt : null);
         states[key] = current;
         if (previous is null || previous.Fingerprint != current.Fingerprint || previous.Stale || previous.Error is not null
@@ -50,9 +53,10 @@ public sealed class QueueSnapshotCache(TimeProvider clock, SymlinkChangeHub? cha
     {
         ArrInstanceEvent key = new(kind, instance.Id);
         states.TryGetValue(key, out InstanceState? previous);
-        InstanceState current = previous?.FetchedAt is not null && previous.Fingerprint == ConnectionKey(instance)
-            ? previous with { Stale = true }
-            : new InstanceState(ConnectionKey(instance), [], null, false, error, null);
+        var fingerprint = ConnectionKey(instance);
+        InstanceState current = previous?.Fingerprint != fingerprint
+            ? new InstanceState(fingerprint, new QueueConnection(), [], null, false, error, null)
+            : previous.FetchedAt is null ? previous with { Error = error } : previous with { Stale = true };
         if (previous == current) return;
         states[key] = current;
         changes?.Publish("queue");
@@ -63,7 +67,7 @@ public sealed class QueueSnapshotCache(TimeProvider clock, SymlinkChangeHub? cha
     {
         ArrInstanceEvent key = new(kind, instance.Id);
         if (states.TryGetValue(key, out InstanceState? stored) && stored.Fingerprint == ConnectionKey(instance))
-            return new QueueInstanceState(stored.Entries, stored.FetchedAt, stored.Stale, stored.Error);
+            return new QueueInstanceState(stored.Connection, stored.Entries, stored.FetchedAt, stored.Stale, stored.Error);
 
         if (stored is not null) states.TryRemove(new KeyValuePair<ArrInstanceEvent, InstanceState>(key, stored));
         return null;
@@ -80,8 +84,31 @@ public sealed class QueueSnapshotCache(TimeProvider clock, SymlinkChangeHub? cha
 
     private static string ConnectionKey(ArrInstanceSettings instance) => $"{instance.BaseUrl.TrimEnd('/')}|{instance.ApiKey}";
 
-    private sealed record InstanceState(string Fingerprint, IReadOnlyList<QueueEntry> Entries, DateTimeOffset? FetchedAt, bool Stale,
-        string? Error, DateTimeOffset? VerifiedAt);
+    private sealed record InstanceState(string Fingerprint, QueueConnection Connection, IReadOnlyList<QueueEntry> Entries,
+        DateTimeOffset? FetchedAt, bool Stale, string? Error, DateTimeOffset? VerifiedAt);
 }
 
-public sealed record QueueInstanceState(IReadOnlyList<QueueEntry> Entries, DateTimeOffset? FetchedAt, bool Stale, string? Error);
+// Shared across reads of one connection only. A failed read cannot clear an uncertain submission.
+public sealed class QueueConnection
+{
+    public Guid Id { get; } = Guid.NewGuid();
+    private readonly ConcurrentDictionary<int, QueueEntry> uncertain = new();
+
+    internal void MarkUncertain(QueueEntry row) => uncertain[row.QueueId] = row;
+
+    internal bool IsUncertain(QueueEntry row) =>
+        uncertain.TryGetValue(row.QueueId, out var previous) && SameRelease(previous, row);
+
+    internal void Reconcile(IReadOnlyList<QueueEntry> entries)
+    {
+        foreach (var pair in uncertain)
+            if (!entries.Any(row => SameRelease(pair.Value, row))) uncertain.TryRemove(pair);
+    }
+
+    private static bool SameRelease(QueueEntry previous, QueueEntry row) =>
+        row.PendingRelease && previous.QueueId == row.QueueId && previous.ReleaseTitle == row.ReleaseTitle
+        && previous.MediaId == row.MediaId && previous.EpisodeId == row.EpisodeId;
+}
+
+public sealed record QueueInstanceState(QueueConnection Connection, IReadOnlyList<QueueEntry> Entries,
+    DateTimeOffset? FetchedAt, bool Stale, string? Error);

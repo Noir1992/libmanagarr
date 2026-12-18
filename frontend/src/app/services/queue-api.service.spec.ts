@@ -30,6 +30,7 @@ describe('QueueApiService', () => {
     const instance = {
       application: 'Sonarr' as const,
       instanceId: 'sonarr',
+      connectionId: 'connection-1',
       name: 'Display name',
       entries: [],
       loaded: true,
@@ -44,7 +45,13 @@ describe('QueueApiService', () => {
   });
 
   it('addresses a delayed release by its queue id and release title', () => {
-    const grab = { application: 'Radarr' as const, instanceId: 'movies', queueId: 42, releaseTitle: 'Example.Release' };
+    const grab = {
+      application: 'Radarr' as const,
+      instanceId: 'movies',
+      connectionId: 'connection-1',
+      queueId: 42,
+      releaseTitle: 'Example.Release',
+    };
     api.grab(grab).subscribe();
     const request = http.expectOne({ method: 'POST', url: '/api/queue/actions/grab' });
     expect(request.request.body).toEqual(grab);

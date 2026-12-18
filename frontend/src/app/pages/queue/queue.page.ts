@@ -4,6 +4,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatSortModule, Sort } from '@angular/material/sort';
 import { MatTableModule } from '@angular/material/table';
+import { MatCheckbox } from '@angular/material/checkbox';
 import { MatDialog } from '@angular/material/dialog';
 import { QueueAction, QueueGrab, QueueIssue, QueueRowResult } from '../../interfaces/queue/queue-action';
 import { QueueActionDialogComponent, QueueDialogData } from './queue-action-dialog/queue-action-dialog.component';
@@ -80,6 +81,7 @@ interface QueueTable {
   imports: [
     NgTemplateOutlet,
     MatButtonModule,
+    MatCheckbox,
     MatIconModule,
     MatSortModule,
     MatTableModule,
@@ -283,10 +285,11 @@ export class QueuePage implements OnInit, OnDestroy {
     return {
       key: rowKey(instance, entry.queueId),
       grab:
-        entry.state === 'delayed'
+        entry.state === 'delayed' && instance.connectionId
           ? {
               application: instance.application,
               instanceId: instance.instanceId,
+              connectionId: instance.connectionId,
               queueId: entry.queueId,
               releaseTitle: entry.releaseTitle,
             }

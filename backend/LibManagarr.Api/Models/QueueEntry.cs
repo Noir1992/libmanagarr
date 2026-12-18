@@ -47,6 +47,8 @@ public sealed class QueueInstanceStatus
 {
     public required string InstanceId { get; init; }
 
+    public Guid? ConnectionId { get; init; }
+
     public required string Name { get; init; }
 
     public required ArrApplicationKind Application { get; init; }

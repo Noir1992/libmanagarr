@@ -77,6 +77,8 @@ public sealed class QueueEndpointTests
         JsonElement movies = body.RootElement.GetProperty("instances")[0];
         Assert.Equal("Radarr", movies.GetProperty("application").GetString());
         Assert.Equal("Movies", movies.GetProperty("name").GetString());
+        var connection = factory.Services.GetRequiredService<QueueSnapshotCache>().StateFor(ArrApplicationKind.Radarr, stored)!.Connection;
+        Assert.Equal(connection.Id, movies.GetProperty("connectionId").GetGuid());
         Assert.True(movies.GetProperty("loaded").GetBoolean());
         Assert.False(movies.GetProperty("stale").GetBoolean());
         JsonElement entry = movies.GetProperty("entries")[0];
@@ -90,6 +92,7 @@ public sealed class QueueEndpointTests
         // The instance nobody read yet is still loading; that is not an error and not an empty queue.
         JsonElement series = body.RootElement.GetProperty("instances")[1];
         Assert.False(series.GetProperty("loaded").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, series.GetProperty("connectionId").ValueKind);
         Assert.Equal(JsonValueKind.Null, series.GetProperty("error").ValueKind);
         Assert.Empty(series.GetProperty("entries").EnumerateArray());
         // The browser gets rows only: the api key never leaves the backend.

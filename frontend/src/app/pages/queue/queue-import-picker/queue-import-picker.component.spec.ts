@@ -1,5 +1,7 @@
+import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
+import { MatSelectHarness } from '@angular/material/select/testing';
 import { episodes, options } from '../testing/queue.fixtures';
 import { QueueImportPickerComponent, QueuePickerData } from './queue-import-picker.component';
 
@@ -77,14 +79,17 @@ describe('QueueImportPickerComponent', () => {
   it('keeps hidden selections when filtering by season and episode title', async () => {
     render({ selected: [11] });
     await fixture.whenStable();
-    const season = root.querySelector('select')!;
-    season.selectedIndex = 2;
-    season.dispatchEvent(new Event('change'));
-    fixture.detectChanges();
-    expect(root.querySelectorAll('label')).toHaveLength(2);
+    const season = await TestbedHarnessEnvironment.loader(fixture).getHarness(MatSelectHarness);
+    expect(await season.getValueText()).toBe('All seasons');
+    await season.clickOptions({ text: 'Season 2' });
+    expect(root.querySelectorAll('mat-checkbox')).toHaveLength(2);
     search('fin');
-    expect(root.querySelector('label')?.textContent).toContain('Finale');
+    expect(root.querySelector('mat-checkbox')?.textContent).toContain('Finale');
     choose(0);
+    await season.clickOptions({ text: 'All seasons' });
+    root.querySelector<HTMLButtonElement>('app-search-clear button')!.click();
+    fixture.detectChanges();
+    expect(root.querySelectorAll('mat-checkbox')).toHaveLength(4);
     root.querySelector<HTMLButtonElement>('.primary-button')!.click();
     expect(close).toHaveBeenCalledExactlyOnceWith([11, 22]);
   });

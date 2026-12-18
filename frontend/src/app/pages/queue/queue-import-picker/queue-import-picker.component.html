@@ -2,6 +2,7 @@
 @if (data.text !== undefined) {
   <div class="filters">
     <input
+      matInput
       type="text"
       maxlength="200"
       [attr.aria-label]="data.label"
@@ -12,14 +13,27 @@
   </div>
 } @else if (data.options.length > 8 || seasons.length > 1) {
   <div class="filters">
-    <input type="search" [placeholder]="i18n.t('queue.find')" [attr.aria-label]="i18n.t('queue.find')" [(ngModel)]="query" />
+    <div class="picker-search">
+      <span class="material-symbols-outlined" aria-hidden="true">search</span>
+      <input
+        matInput
+        #search
+        type="search"
+        [placeholder]="i18n.t('queue.find')"
+        [attr.aria-label]="i18n.t('queue.find')"
+        [(ngModel)]="query"
+      />
+      @if (query()) {
+        <app-search-clear (cleared)="query.set(''); search.focus()" />
+      }
+    </div>
     @if (seasons.length > 1) {
-      <select [attr.aria-label]="i18n.t('common.column.season')" [(ngModel)]="season">
-        <option [ngValue]="null">{{ i18n.t('queue.allSeasons') }}</option>
+      <mat-select [aria-label]="i18n.t('common.column.season')" [canSelectNullableOptions]="true" [(ngModel)]="season">
+        <mat-option [value]="null">{{ i18n.t('queue.allSeasons') }}</mat-option>
         @for (number of seasons; track number) {
-          <option [ngValue]="number">{{ i18n.t('common.column.season') }} {{ number }}</option>
+          <mat-option [value]="number">{{ i18n.t('common.column.season') }} {{ number }}</mat-option>
         }
-      </select>
+      </mat-select>
     }
   </div>
 }
@@ -39,10 +53,9 @@
     @for (option of filtered().slice(0, limit()); track option.id) {
       @let active = selected().has(option.id);
       @if (data.multiple) {
-        <label class="choice" [class.active]="active">
-          <input type="checkbox" [checked]="active" (change)="toggle(option.id)" />
+        <mat-checkbox class="choice" [class.active]="active" [checked]="active" (change)="toggle(option.id)">
           {{ option.name }}
-        </label>
+        </mat-checkbox>
       } @else {
         <button type="button" class="choice" [class.active]="active" [attr.aria-pressed]="active" [mat-dialog-close]="[option.id]">
           {{ option.name }}

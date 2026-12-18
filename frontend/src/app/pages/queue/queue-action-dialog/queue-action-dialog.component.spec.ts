@@ -138,7 +138,10 @@ describe('QueueActionDialogComponent', () => {
   it('checks only the selected movie file and uses the replacement token exactly once', async () => {
     const file = importFile();
     file.edit.episodeIds = [];
-    api.preview.mockReturnValue(of({ groups: [preview({ files: [file, importFile('sample')] })], options }));
+    const sample = importFile('sample');
+    api.preview
+      .mockReturnValueOnce(of({ groups: [preview({ files: [file, sample] })], options }))
+      .mockReturnValueOnce(of({ groups: [preview({ files: [sample], token: 'refreshed' })], options }));
     const check = new Subject<QueuePreview>();
     api.check.mockReturnValue(check);
     await render('import', [movie]);
@@ -160,7 +163,10 @@ describe('QueueActionDialogComponent', () => {
       removeFromClient: false,
     });
     expect(report.mock.calls.map(([r]) => r.issue)).toEqual(['running', null]);
-    expect(dialog.close).toHaveBeenCalledOnce();
+    expect(dialog.close).not.toHaveBeenCalled();
+    expect(api.preview).toHaveBeenNthCalledWith(2, 'import', movie);
+    expect(Array.from(root.querySelectorAll('td.filename > span'), (cell) => cell.textContent)).toEqual(['sample.mkv']);
+    expect(button().disabled).toBe(true);
   });
 
   it('does not send a command if the user closed the dialog during validation', async () => {

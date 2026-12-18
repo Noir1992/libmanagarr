@@ -73,6 +73,18 @@ describe('InfoIconWidget', () => {
     expect(layout.arrowOffset).toBe(45);
   });
 
+  it.each([
+    { top: 288, bottom: 312, placement: 'below', y: 324, maxHeight: 271 },
+    { top: 300, bottom: 324, placement: 'above', y: 5, maxHeight: 283 },
+  ])('fits a long panel $placement the trigger on mobile', ({ top, bottom, placement, y, maxHeight }) => {
+    const layout = fixture.componentInstance['computeLayout'](
+      { left: 180, right: 204, top, bottom },
+      { width: 380, height: 318 },
+      { width: 390, height: 600 },
+    );
+    expect(layout).toMatchObject({ placement, panelY: y, maxHeight });
+  });
+
   it('keeps the panel five pixels from the viewport edge and tracks the arrow along the panel', () => {
     const component = fixture.componentInstance;
 

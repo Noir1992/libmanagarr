@@ -1,10 +1,11 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 
 test.use({ hasTouch: true, serviceWorkers: 'block' });
 
 function pack(instanceId: string, title: string) {
   return {
     instanceId,
+    connectionId: 'connection-' + instanceId,
     application: 'Sonarr',
     name: instanceId,
     loaded: true,
@@ -21,7 +22,7 @@ function pack(instanceId: string, title: string) {
       languages: [],
       quality: 'HD',
       customFormatScore: 0,
-      customFormatNames: [],
+      customFormatNames: [] as string[],
       size: 12500,
       sizeLeft: null as number | null,
       details: { status: 'completed', messages: [] },
@@ -66,7 +67,7 @@ async function setup(page: Page, fileNames = ['Part.One.mkv', 'Part.Two.mkv'], e
       const movie = instance.application === 'Radarr';
       const file = {
         name: 'double.mkv',
-        edit: { fileId: 'file', mediaId: 1, episodeIds: movie ? [] : [11], qualityId: 2, languageIds: [3] },
+        edit: { fileId: 'file', mediaId: 1, episodeIds: movie ? [] : [11], qualityId: 2, languageIds: [3], releaseGroup: '' },
         reasons: [warningReason],
         size: 800,
         customFormatScore: -10,
@@ -81,7 +82,7 @@ async function setup(page: Page, fileNames = ['Part.One.mkv', 'Part.Two.mkv'], e
         selected: payload?.queueIds,
         rows: instance.entries,
         pending: false,
-        files: payload?.action === 'cancel' ? [] : files,
+        files: payload?.action === 'cancel' ? [] : files.filter((item) => !imported.includes(item.edit.fileId)),
         fileNames,
         error: null,
       };
@@ -101,6 +102,7 @@ async function setup(page: Page, fileNames = ['Part.One.mkv', 'Part.Two.mkv'], e
             languages: [
               { id: 3, name: 'English' },
               { id: 4, name: 'German' },
+              ...Array.from({ length: 7 }, (_, i) => ({ id: i + 5, name: 'Language ' + i })),
             ],
           },
         });
@@ -248,6 +250,22 @@ test('the import table sorts files and keeps the selected file and warnings with
   await expect(table.getByRole('columnheader').last()).toBeEmpty();
 });
 
+test('long custom format lists scroll to the last badge within a mobile viewport', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 600 });
+  const { instances } = await setup(page);
+  instances[0].entries[0].customFormatNames = Array.from({ length: 60 }, (_, i) => 'Custom Format ' + i);
+  await page.evaluate(() => window.dispatchEvent(new Event('queue-snapshot')));
+  await page.locator('.queue-score button').tap();
+  const panel = page.getByRole('tooltip');
+  const last = panel.getByText('Custom Format 59');
+  await expect(last).not.toBeInViewport();
+  await panel.locator('.info-popover-content').evaluate((element) => (element.scrollTop = element.scrollHeight));
+  await expect(last).toBeInViewport({ ratio: 1 });
+  const bounds = (await panel.boundingBox())!;
+  expect(bounds.y).toBeGreaterThanOrEqual(5);
+  expect(bounds.y + bounds.height).toBeLessThanOrEqual(595);
+});
+
 test('long import warnings open at the triangle on desktop and in the scrolled mobile table', async ({ page }) => {
   const reason =
     'Not a Custom Format. This episode could not be matched automatically. Review the selected series and episode before importing this file.';
@@ -300,12 +318,13 @@ test('one Import click checks the selected files, starts the command and closes 
   await dialog.getByRole('checkbox', { name: 'double.mkv' }).tap();
   await dialog.getByRole('button', { name: 'Episode · Pilot' }).tap();
   const picker = page.getByRole('dialog', { name: 'Episodes' });
-  await picker.getByLabel('Season', { exact: true }).selectOption({ label: 'Season 1' });
+  await picker.getByRole('combobox', { name: 'Season', exact: true }).tap();
+  await page.getByRole('option', { name: 'Season 1', exact: true }).tap();
   await expect(picker.getByText('Return')).toHaveCount(0);
-  await expect(picker.getByRole('checkbox', { name: 'Pilot' })).toBeChecked();
-  await picker.getByRole('checkbox', { name: 'Part Two' }).tap();
-  await picker.getByRole('button', { name: 'Apply' }).tap();
-  await expect(dialog.getByRole('button', { name: /Pilot, Part Two/ })).toBeVisible();
+  await expect(picker.getByRole('button', { name: 'Pilot', pressed: true })).toBeVisible();
+  await picker.getByRole('button', { name: 'Part Two' }).tap();
+  await expect(picker).toBeHidden();
+  await expect(dialog.getByRole('button', { name: 'Episode · Part Two' })).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Check selected files' })).toHaveCount(0);
   expect(checks).toEqual([]);
   expect(confirmations).toEqual([]);
@@ -316,7 +335,7 @@ test('one Import click checks the selected files, starts the command and closes 
   await expect(start.locator('app-feedback-icon .spinning')).toBeVisible();
   await expect(dialog.getByText('In progress', { exact: false })).toBeHidden();
   await expect(dialog.getByRole('button', { name: 'Reviewed' })).toBeVisible();
-  expect(checks).toEqual([[expect.objectContaining({ episodeIds: [11, 12] })]]);
+  expect(checks).toEqual([[expect.objectContaining({ episodeIds: [12] })]]);
   await expect(dialog).toBeHidden();
   expect(confirmations).toEqual(['first']);
 });
@@ -325,7 +344,7 @@ test('bulk editing updates only the selected files and distributes episodes in f
   const { checks, confirmations } = await setup(page, undefined, ['second.mkv', 'skip.mkv']);
   await page.locator('tbody tr').filter({ hasText: 'Beta' }).first().getByRole('button', { name: 'Adjust for import' }).click();
   const dialog = page.getByRole('dialog', { name: /Adjust for import/ });
-  await expect(dialog.getByLabel('Import mode')).toHaveCount(0);
+  await expect(dialog.getByText('Automatic import. Sonarr decides whether to copy or move files.')).toBeVisible();
   const bulk = dialog.getByRole('combobox', { name: 'Edit selected files…' });
   await expect(bulk).toBeDisabled();
   await dialog.getByRole('checkbox', { name: 'double.mkv' }).check();
@@ -341,7 +360,10 @@ test('bulk editing updates only the selected files and distributes episodes in f
   const languages = page.getByRole('dialog', { name: 'Languages' });
   await languages.getByRole('checkbox', { name: 'German' }).check();
   await languages.getByRole('button', { name: 'Apply' }).click();
-  await expect(dialog.getByText('English, German')).toHaveCount(2);
+  for (const name of ['double.mkv', 'second.mkv']) {
+    const row = dialog.getByRole('row').filter({ hasText: name });
+    await expect(row.locator('.badges .badge')).toHaveText(['English', 'German']);
+  }
   await bulk.click();
   await page.getByRole('option', { name: 'Episode', exact: true }).click();
   const episodes = page.getByRole('dialog', { name: 'Episodes' });
@@ -353,12 +375,14 @@ test('bulk editing updates only the selected files and distributes episodes in f
   await expect(episodes.getByRole('status')).toContainText('second.mkv → Part Two');
   await apply.click();
   await dialog.getByRole('button', { name: 'Import', exact: true }).click();
-  await expect(dialog).toBeHidden();
+  await expect(dialog.locator('tbody td.filename')).toHaveText(['skip.mkv']);
+  await expect(dialog.getByRole('checkbox', { name: 'skip.mkv' })).not.toBeChecked();
+  await expect(dialog.getByRole('button', { name: 'Import', exact: true })).toBeDisabled();
   expect(confirmations).toEqual(['first']);
   expect(checks).toEqual([
     [
-      { fileId: 'file', mediaId: 1, episodeIds: [11], qualityId: 5, languageIds: [3, 4] },
-      { fileId: 'second.mkv', mediaId: 1, episodeIds: [12], qualityId: 5, languageIds: [3, 4] },
+      { fileId: 'file', mediaId: 1, episodeIds: [11], qualityId: 5, languageIds: [3, 4], releaseGroup: '' },
+      { fileId: 'second.mkv', mediaId: 1, episodeIds: [12], qualityId: 5, languageIds: [3, 4], releaseGroup: '' },
     ],
   ]);
 });
@@ -403,13 +427,23 @@ test('movie import checks only selected files with their latest assignments', as
   await page.getByRole('button', { name: 'WEBDL-1080p' }).click();
   await file.getByRole('button', { name: /Languages/ }).click();
   const languages = page.getByRole('dialog', { name: 'Languages' });
+  await languages.getByRole('searchbox').fill('germ');
   await languages.getByRole('checkbox', { name: 'German' }).check();
+  await languages.getByRole('button', { name: 'Clear search' }).click();
+  await expect(languages.getByRole('checkbox', { name: 'English' })).toBeChecked();
   await languages.getByRole('button', { name: 'Apply' }).click();
-  await expect(file.getByText('English, German')).toBeVisible();
+  await expect(file.locator('.badges .badge')).toHaveText(['English', 'German']);
+  await file.getByRole('button', { name: /Release Group/ }).click();
+  const group = page.getByRole('dialog', { name: 'Release Group', exact: true });
+  await group.getByRole('textbox', { name: 'Release Group' }).fill('  Example  ');
+  await group.getByRole('button', { name: 'Apply' }).click();
+  await expect(file.getByRole('button', { name: 'Release Group · Example' })).toBeVisible();
   expect(checks).toEqual([]);
   await dialog.getByRole('button', { name: 'Import', exact: true }).click();
-  await expect(dialog).toBeHidden();
-  expect(checks).toEqual([[{ fileId: 'file', mediaId: 2, episodeIds: [], qualityId: 5, languageIds: [3, 4] }]]);
+  await expect(dialog.locator('tbody td.filename')).toHaveText(['sample.mkv']);
+  await expect(dialog.getByRole('checkbox', { name: 'sample.mkv' })).not.toBeChecked();
+  await expect(dialog.getByRole('button', { name: 'Import', exact: true })).toBeDisabled();
+  expect(checks).toEqual([[{ fileId: 'file', mediaId: 2, episodeIds: [], qualityId: 5, languageIds: [3, 4], releaseGroup: 'Example' }]]);
   expect(confirmations).toEqual(['first']);
 });
 
@@ -470,8 +504,8 @@ test('switching series clears episodes and a failed import stays visible', async
   await dialog.getByRole('button', { name: /Episode.*Choose/ }).click();
   const picker = page.getByRole('dialog', { name: 'Episodes' });
   await expect(picker.getByText('Pilot')).toHaveCount(0);
-  await picker.getByRole('checkbox', { name: /Premiere/ }).check();
-  await picker.getByRole('button', { name: 'Apply' }).click();
+  await picker.getByRole('button', { name: /Premiere/ }).click();
+  await expect(picker).toBeHidden();
   await dialog.getByRole('button', { name: 'Import', exact: true }).click();
   await expect(dialog.getByRole('alert')).toHaveText('Action failed.');
   const start = dialog.getByRole('button', { name: 'Import', exact: true });
@@ -668,7 +702,9 @@ test('delayed rows start the selected release directly and switch back to edit o
   await all.uncheck();
   await expect(page.locator('tbody input:checked')).toHaveCount(0);
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect.poll(() => grabs).toEqual([{ application: 'Sonarr', instanceId: 'first', queueId: 2, releaseTitle: 'Beta.Pack' }]);
+  await expect
+    .poll(() => grabs)
+    .toEqual([{ application: 'Sonarr', instanceId: 'first', connectionId: 'connection-first', queueId: 2, releaseTitle: 'Beta.Pack' }]);
   entry.state = 'downloading';
   entry.details.status = 'downloading';
   await refresh();

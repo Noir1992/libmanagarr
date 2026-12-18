@@ -23,6 +23,7 @@ export function entry(overrides: Partial<QueueEntry> = {}): QueueEntry {
 export function instance(overrides: Partial<QueueInstanceStatus> = {}): QueueInstanceStatus {
   return {
     instanceId: 'radarr-1',
+    connectionId: 'connection-1',
     name: 'Radarr Main',
     application: 'Radarr',
     loaded: true,

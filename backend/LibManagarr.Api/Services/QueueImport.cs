@@ -68,15 +68,18 @@ internal sealed class QueueImport(ArrQueueClient client, ArrInstanceSettings ins
     {
         if (!originals.TryGetValue(edit.FileId, out var source) || options.Media.All(m => m.Id != edit.MediaId)
             || edit.LanguageIds is not { Length: > 0 } || edit.EpisodeIds is null || edit.QualityId <= 0
-            || edit.ReleaseGroup is not { Length: <= 200 })
+            || edit.ReleaseGroup is { Length: > 200 })
             throw new QueueActionException("invalid");
         JsonObject file = new();
         foreach (string key in new[] { "path", "releaseGroup", "indexerFlags", "releaseType", "quality" })
             if (source[key] is { } value) file[key] = value.DeepClone();
         file["downloadId"] = downloadId;
-        string releaseGroup = edit.ReleaseGroup.Trim();
-        if (releaseGroup.Length > 0) file["releaseGroup"] = releaseGroup;
-        else file.Remove("releaseGroup");
+        // Older clients omit the field. Only a supplied blank value clears the proposal.
+        if (edit.ReleaseGroup?.Trim() is { } releaseGroup)
+        {
+            if (releaseGroup.Length > 0) file["releaseGroup"] = releaseGroup;
+            else file.Remove("releaseGroup");
+        }
         file["quality"] ??= new JsonObject();
         if (file["quality"]!["quality"]?["id"]?.GetValue<int>() != edit.QualityId)
             file["quality"]!["quality"] = Choice(options.Qualities, edit.QualityId);

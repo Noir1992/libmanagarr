@@ -60,6 +60,7 @@
             </div>
           }
           @if (importing && section.options && group.files.length) {
+            <p class="import-mode">{{ i18n.t('queue.automaticImport', { app: section.instance.application }) }}</p>
             <app-queue-import-table
               [files]="group.files"
               [series]="series"

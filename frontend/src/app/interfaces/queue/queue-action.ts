@@ -7,6 +7,7 @@ export type QueueIssue =
 export interface QueueGrab {
   application: QueueInstanceStatus['application'];
   instanceId: string;
+  connectionId: string;
   queueId: number;
   releaseTitle: string | null;
 }

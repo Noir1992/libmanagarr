@@ -72,6 +72,7 @@ describe('QueueImportTableComponent', () => {
       'Episode',
       'Quality',
       'Languages',
+      'Release Group',
       'Size',
       'Custom Format Score',
       '',
@@ -129,7 +130,7 @@ describe('QueueImportTableComponent', () => {
   it('edits a single movie without selecting it or changing other files', () => {
     fixture.componentRef.setInput('series', false);
     fixture.detectChanges();
-    expect(table.editableColumns()).toEqual(['mediaId', 'qualityId', 'languageIds']);
+    expect(table.editableColumns()).toEqual(['mediaId', 'qualityId', 'languageIds', 'releaseGroup']);
     expect(root.querySelector('th:nth-child(3)')?.textContent).toBe('Movie');
     returnValues([8]);
     root.querySelector<HTMLButtonElement>('.assignment button')!.click();
@@ -161,6 +162,24 @@ describe('QueueImportTableComponent', () => {
     files[1].episodes = [];
     table.editSelected('episodeIds');
     expect(open).not.toHaveBeenCalled();
+  });
+
+  it('replaces the episode assignment from a cell even when multiple files are selected', () => {
+    select(0);
+    select(1);
+    files[0].edit.episodeIds = [11, 12];
+    returnValues([12]);
+    root.querySelector<HTMLButtonElement>('td.mat-column-episodeIds button')!.click();
+    expect(open.mock.calls[0][1].data).toMatchObject({ multiple: false, episodeFiles: undefined });
+    expect(files.map((file) => file.edit.episodeIds)).toEqual([[12], [11], [11]]);
+  });
+
+  it('assigns multiple episodes to a single selected file without distributing them', () => {
+    select(0);
+    returnValues([11, 12]);
+    table.editSelected('episodeIds');
+    expect(open.mock.calls[0][1].data).toMatchObject({ multiple: true, selected: [11], episodeFiles: undefined });
+    expect(files.map((file) => file.edit.episodeIds)).toEqual([[11, 12], [11], [11]]);
   });
 
   it('splits episodes in table order and ignores partial groups', () => {

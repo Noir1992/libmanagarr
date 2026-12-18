@@ -97,9 +97,8 @@
           >
             <ng-container matColumnDef="select">
               <th mat-header-cell *matHeaderCellDef>
-                <input
-                  type="checkbox"
-                  [attr.aria-label]="i18n.t('queue.all') + ' · ' + table.heading"
+                <mat-checkbox
+                  [aria-label]="i18n.t('queue.all') + ' · ' + table.heading"
                   [disabled]="!table.selectable.length"
                   [checked]="table.selectable.length > 0 && table.selectable.length === table.selected.length"
                   [indeterminate]="table.selected.length > 0 && table.selected.length < table.selectable.length"
@@ -107,12 +106,11 @@
                 />
               </th>
               <td mat-cell *matCellDef="let row">
-                <input
-                  type="checkbox"
-                  [attr.aria-label]="row.title + ' · ' + row.episode + ' · ' + (row.instanceName || table.heading)"
+                <mat-checkbox
+                  [aria-label]="row.title + ' · ' + row.episode + ' · ' + (row.instanceName || table.heading)"
                   [disabled]="issues().get(row.key) === 'grabbing'"
                   [checked]="selection().has(row.key)"
-                  (change)="toggle([row.key], !selection().has(row.key))"
+                  (change)="toggle([row.key], $event.checked)"
                 />
               </td>
             </ng-container>

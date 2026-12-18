@@ -1,9 +1,13 @@
 import { ChangeDetectionStrategy, Component, computed, inject, linkedSignal, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
+import { MatCheckbox } from '@angular/material/checkbox';
 import { MAT_DIALOG_DATA, MatDialogModule } from '@angular/material/dialog';
+import { MatInput } from '@angular/material/input';
+import { MatSelectModule } from '@angular/material/select';
 import { QueueOption } from '../../../interfaces/queue/queue-action';
 import { AppI18nService } from '../../../services/app-i18n.service';
+import { SearchClearWidget } from '../../../widgets/search-clear/search-clear.widget';
 
 export interface QueuePickerData {
   label: string;
@@ -17,7 +21,7 @@ export interface QueuePickerData {
 
 @Component({
   selector: 'app-queue-import-picker',
-  imports: [FormsModule, MatButtonModule, MatDialogModule],
+  imports: [FormsModule, MatButtonModule, MatCheckbox, MatDialogModule, MatInput, MatSelectModule, SearchClearWidget],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './queue-import-picker.component.html',
   styleUrl: './queue-import-picker.component.scss',

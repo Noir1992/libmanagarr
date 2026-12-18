@@ -104,9 +104,7 @@ export class QueueActionDialogComponent implements OnInit {
     const pending = this.sections
       .map((section) => ({
         instance: section.instance,
-        queueIds: section.groups.flatMap((group) =>
-          group.selected.filter((id) => keepSucceeded || !group.outcome?.succeeded.includes(id)),
-        ),
+        queueIds: section.groups.flatMap((group) => group.selected.filter((id) => keepSucceeded || !group.outcome?.succeeded.includes(id))),
       }))
       .filter((selection) => selection.queueIds.length);
     this.sections = [];
