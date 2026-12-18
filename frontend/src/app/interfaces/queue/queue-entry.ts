@@ -18,12 +18,14 @@ export interface QueueEntry {
   readonly customFormatScore: number | null;
   readonly customFormatNames: readonly string[];
   readonly size: number | null;
+  readonly sizeLeft: number | null;
   readonly state: QueueState;
   readonly details: ArrQueueDetails;
 }
 
 export interface QueueInstanceStatus {
   readonly instanceId: string;
+  readonly connectionId: string | null;
   readonly name: string;
   readonly application: ArrApplicationKind;
   // Unloaded without an error means the background read of this instance has not landed yet.

@@ -148,7 +148,10 @@ describe('QueueLiveService', () => {
     updates.receive(['queue']);
     http.expectOne(COUNT_URL).flush(count({ count: 8 }));
     updates.disconnect();
-    vi.advanceTimersByTime(THIRTY_SECONDS);
+    vi.advanceTimersByTime(THIRTY_SECONDS / 2);
+    // A duplicate disconnect must not postpone the scheduled fallback.
+    updates.disconnect();
+    vi.advanceTimersByTime(THIRTY_SECONDS / 2);
     http.expectOne(COUNT_URL).flush(count({ count: 5 }));
     updates.receive(['queue']);
     http.expectOne(COUNT_URL).flush(count({ count: 0 }));

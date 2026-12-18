@@ -27,16 +27,22 @@ internal sealed class QueueImport(ArrQueueClient client, ArrInstanceSettings ins
 
     private static int[] Ids(JsonNode? list) => list?.AsArray().Select(i => i!["id"]!.GetValue<int>()).ToArray() ?? [];
 
+    private static T? Number<T>(JsonNode? node) where T : struct =>
+        node is JsonValue json && json.TryGetValue<T>(out var value) ? value : null;
+
     public ImportSuggestion[] Describe() => originals.Select(pair =>
     {
         JsonObject file = suggestions.GetValueOrDefault(pair.Key, pair.Value);
         var edit = new ImportEdit(pair.Key,
             (series ? file["seriesId"] ?? file["series"]?["id"] : file["movie"]?["id"] ?? file["movieId"])?.GetValue<int>() ?? 0,
-            Ids(file["episodes"]), file["quality"]?["quality"]?["id"]?.GetValue<int>() ?? 0, Ids(file["languages"]));
+            Ids(file["episodes"]), file["quality"]?["quality"]?["id"]?.GetValue<int>() ?? 0, Ids(file["languages"]),
+            file["releaseGroup"] is JsonValue group && group.TryGetValue<string>(out var text) ? text : "");
         string path = pair.Value["path"]!.ToString();
         string name = Path.GetFileName(path.Replace('\\', '/'));
         string[] reasons = file["rejections"]?.AsArray().Select(r => QueueText.Safe(r?["reason"]?.ToString() ?? "", instance.ApiKey)).ToArray() ?? [];
-        return new ImportSuggestion(edit, name, reasons);
+        long? size = Number<long>(file["size"] ?? pair.Value["size"]);
+        int? score = Number<int>(file["customFormatScore"] ?? pair.Value["customFormatScore"]);
+        return new ImportSuggestion(edit, name, reasons, size is >= 0 ? size : null, score);
     }).ToArray();
 
     public async Task EnsureCurrentAsync(CancellationToken token)
@@ -61,12 +67,19 @@ internal sealed class QueueImport(ArrQueueClient client, ArrInstanceSettings ins
     private async Task<JsonObject> PrepareAsync(ImportEdit edit, CancellationToken token)
     {
         if (!originals.TryGetValue(edit.FileId, out var source) || options.Media.All(m => m.Id != edit.MediaId)
-            || edit.LanguageIds is not { Length: > 0 } || edit.EpisodeIds is null || edit.QualityId <= 0)
+            || edit.LanguageIds is not { Length: > 0 } || edit.EpisodeIds is null || edit.QualityId <= 0
+            || edit.ReleaseGroup is { Length: > 200 })
             throw new QueueActionException("invalid");
         JsonObject file = new();
         foreach (string key in new[] { "path", "releaseGroup", "indexerFlags", "releaseType", "quality" })
             if (source[key] is { } value) file[key] = value.DeepClone();
         file["downloadId"] = downloadId;
+        // Older clients omit the field. Only a supplied blank value clears the proposal.
+        if (edit.ReleaseGroup?.Trim() is { } releaseGroup)
+        {
+            if (releaseGroup.Length > 0) file["releaseGroup"] = releaseGroup;
+            else file.Remove("releaseGroup");
+        }
         file["quality"] ??= new JsonObject();
         if (file["quality"]!["quality"]?["id"]?.GetValue<int>() != edit.QualityId)
             file["quality"]!["quality"] = Choice(options.Qualities, edit.QualityId);

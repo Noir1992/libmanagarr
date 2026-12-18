@@ -22,12 +22,17 @@
   }
 </button>
 
+<ng-template #panelContent>
+  <div class="info-popover-content">
+    @if (contentTemplate(); as content) {
+      <ng-container [ngTemplateOutlet]="content" />
+    } @else {
+      <p>{{ messageText() }}</p>
+    }
+  </div>
+</ng-template>
 <div class="info-popover-ghost" [class.info-popover--wide]="wide()" #measurePanel aria-hidden="true">
-  @if (contentTemplate(); as content) {
-    <ng-container [ngTemplateOutlet]="content" />
-  } @else {
-    <p>{{ messageText() }}</p>
-  }
+  <ng-container [ngTemplateOutlet]="panelContent" />
 </div>
 
 <ng-template
@@ -35,6 +40,7 @@
   [cdkConnectedOverlayOrigin]="origin"
   [cdkConnectedOverlayOpen]="isOpen()"
   [cdkConnectedOverlayPositions]="positions()"
+  [cdkConnectedOverlayWidth]="panelWidth()"
   [cdkConnectedOverlayFlexibleDimensions]="false"
   [cdkConnectedOverlayHasBackdrop]="true"
   cdkConnectedOverlayBackdropClass="cdk-overlay-transparent-backdrop"
@@ -44,6 +50,7 @@
   <div
     class="info-popover"
     role="tooltip"
+    [style.max-height.px]="panelMaxHeight()"
     [class.info-popover--wide]="wide()"
     [class.info-popover--right]="placement() === 'right'"
     [class.info-popover--left]="placement() === 'left'"
@@ -51,10 +58,6 @@
     [class.info-popover--above]="placement() === 'above'"
   >
     <span class="info-popover-arrow" aria-hidden="true" [style.top.px]="arrowTop()" [style.left.px]="arrowLeft()"></span>
-    @if (contentTemplate(); as content) {
-      <ng-container [ngTemplateOutlet]="content" />
-    } @else {
-      <p>{{ messageText() }}</p>
-    }
+    <ng-container [ngTemplateOutlet]="panelContent" />
   </div>
 </ng-template>

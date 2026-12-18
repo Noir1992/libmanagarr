@@ -1,0 +1,124 @@
+:host {
+  display: block;
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  font-size: 0.875rem;
+  color: var(--theme-text);
+  line-height: 1.4;
+}
+
+th,
+td {
+  text-align: start;
+}
+
+th {
+  font-size: 0.8rem;
+  color: var(--theme-muted);
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+.mat-column-qualityId {
+  white-space: nowrap;
+}
+
+.metadata {
+  font-variant-numeric: tabular-nums;
+}
+
+.filename {
+  font-weight: 600;
+}
+
+.selected {
+  background: var(--theme-accent-soft);
+}
+
+[role='status'] {
+  margin-top: 0.25rem;
+  font-weight: 400;
+  font-size: 0.8rem;
+  color: var(--theme-success-color);
+}
+
+.problem {
+  color: var(--theme-danger-color);
+}
+
+app-info-icon {
+  display: inline-flex;
+  vertical-align: middle;
+}
+
+.material-symbols-outlined {
+  font-size: 16px;
+  line-height: 1.1;
+}
+
+.assignment {
+  padding-inline: 0.15rem;
+}
+
+.assignment button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem;
+  width: 100%;
+  min-height: 36px;
+  padding: 0.35rem;
+  border: 0;
+  background: transparent;
+  border-radius: var(--theme-border-radius);
+  text-align: start;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+
+  .material-symbols-outlined {
+    color: var(--theme-muted);
+    opacity: 0.65;
+  }
+
+  &:hover:not(:disabled),
+  &:focus-visible {
+    color: var(--theme-link-hover);
+    background: var(--theme-interactive-hover-bg);
+  }
+
+  &:disabled {
+    cursor: default;
+    .material-symbols-outlined {
+      display: none;
+    }
+  }
+}
+
+.unassigned {
+  color: var(--theme-download-intervention);
+}
+
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.badge {
+  padding: 0.12rem 0.4rem;
+  border-radius: 4px;
+  font-size: 0.8rem;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--theme-language-badge);
+  background: var(--theme-language-badge-bg);
+
+  &.quality {
+    color: var(--theme-quality-badge);
+    background: var(--theme-quality-badge-bg);
+  }
+}

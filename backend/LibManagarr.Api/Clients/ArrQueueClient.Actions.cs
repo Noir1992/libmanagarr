@@ -7,6 +7,14 @@ namespace LibManagarr.Api.Clients;
 
 public sealed partial class ArrQueueClient
 {
+    internal async Task GrabAsync(ArrInstanceSettings instance, int queueId, CancellationToken token)
+    {
+        using HttpRequestMessage request = new(HttpMethod.Post, $"{instance.BaseUrl.TrimEnd('/')}/api/v3/queue/grab/{queueId}");
+        request.Headers.Add("X-Api-Key", instance.ApiKey);
+        using var response = await client.SendAsync(request, token);
+        response.EnsureSuccessStatusCode();
+    }
+
     internal async Task<JsonNode> SendAsync(ArrInstanceSettings instance, string route, CancellationToken token,
         object? body = null, bool delete = false)
     {
@@ -25,9 +33,10 @@ public sealed partial class ArrQueueClient
         object? body = null) =>
         (await SendAsync(instance, route, token, body)).AsArray().Select(item => item!.AsObject()).ToArray();
 
-    internal async Task<JsonObject[]> FilesAsync(ArrInstanceSettings instance, string downloadId, CancellationToken token)
+    internal async Task<JsonObject[]> FilesAsync(ArrInstanceSettings instance, string downloadId, CancellationToken token, bool includeExisting = false)
     {
-        var items = await ListAsync(instance, $"manualimport?downloadId={Uri.EscapeDataString(downloadId)}", token);
+        string route = $"manualimport?downloadId={Uri.EscapeDataString(downloadId)}";
+        var items = await ListAsync(instance, includeExisting ? route + "&filterExistingFiles=false" : route, token);
         if (items.Any(item => string.IsNullOrWhiteSpace(item["path"]?.ToString())
             || item["downloadId"] is { } id && !string.Equals(id.ToString(), downloadId, StringComparison.OrdinalIgnoreCase)))
             throw new JsonException();
@@ -47,8 +56,11 @@ public sealed partial class ArrQueueClient
     private static QueueOption Option(JsonNode item) => new(item["id"]!.GetValue<int>(), item["name"]!.ToString());
 
     internal async Task<QueueOption[]> EpisodesAsync(ArrInstanceSettings instance, int seriesId, CancellationToken token) =>
-        (await ListAsync(instance, $"episode?seriesId={seriesId}", token)).Select(e =>
-            new QueueOption(e["id"]!.GetValue<int>(), $"{e["seasonNumber"]}x{e["episodeNumber"]!.GetValue<int>():00} · {e["title"]}",
+        (await ListAsync(instance, $"episode?seriesId={seriesId}", token))
+            .OrderBy(e => e["seasonNumber"]!.GetValue<int>())
+            .ThenBy(e => e["episodeNumber"]!.GetValue<int>())
+            .Select(e => new QueueOption(e["id"]!.GetValue<int>(),
+                $"{e["seasonNumber"]}x{e["episodeNumber"]!.GetValue<int>():00} · {e["title"]}",
                 e["seasonNumber"]!.GetValue<int>())).ToArray();
 
     // A timed-out POST may have reached ARR. Match the complete file set, ignoring old attempts.
