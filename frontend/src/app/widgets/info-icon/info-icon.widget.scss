@@ -21,6 +21,9 @@ button.warning {
     color: var(--theme-muted);
     font-size: 13px;
     white-space: pre-line;
+    /* Scroll long messages instead of overflowing the viewport; the arrow sits outside this box. */
+    max-height: min(50vh, 20rem);
+    overflow-y: auto;
   }
 }
 

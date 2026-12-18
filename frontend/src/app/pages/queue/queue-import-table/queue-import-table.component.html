@@ -57,8 +57,15 @@
           (click)="edit([file], column)"
           [class.unassigned]="!text"
         >
-          <span [class.badge]="column === 'qualityId' && text">{{ text || i18n.t('queue.assign') }}</span>
-          <span class="material-symbols-outlined" aria-hidden="true">edit</span>
+          @if (column === 'languageIds' && text) {
+            <span class="badges">
+              @for (name of names(file, column); track name) {
+                <span class="badge">{{ name }}</span>
+              }
+            </span>
+          } @else {
+            <span [class.badge]="column === 'qualityId' && text" [class.quality]="column === 'qualityId'">{{ text || i18n.t('queue.assign') }}</span>
+          }
         </button>
       </td>
     </ng-container>

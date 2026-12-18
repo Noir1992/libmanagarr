@@ -41,7 +41,7 @@ export function sonarr(entries: readonly QueueEntry[]): QueueInstanceStatus {
 export function importFile(id = 'file-1') {
   return {
     name: id + '.mkv',
-    edit: { fileId: id, mediaId: 7, episodeIds: [11], qualityId: 4, languageIds: [1] },
+    edit: { fileId: id, mediaId: 7, episodeIds: [11], qualityId: 4, languageIds: [1], releaseGroup: '' },
     reasons: ['Not a Custom Format'],
     size: null,
     customFormatScore: null,

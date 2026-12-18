@@ -16,7 +16,7 @@ export interface FileChoice extends ImportSuggestion {
   loadingEpisodes?: boolean;
 }
 
-type Field = 'mediaId' | 'episodeIds' | 'qualityId' | 'languageIds';
+type Field = 'mediaId' | 'episodeIds' | 'qualityId' | 'languageIds' | 'releaseGroup';
 type Metadata = 'size' | 'customFormatScore';
 
 @Component({
@@ -38,7 +38,9 @@ export class QueueImportTableComponent {
   private readonly dialog = inject(MatDialog);
   private readonly changes = inject(ChangeDetectorRef);
   readonly editableColumns = computed<Field[]>(() =>
-    this.series() ? ['mediaId', 'episodeIds', 'qualityId', 'languageIds'] : ['mediaId', 'qualityId', 'languageIds'],
+    this.series()
+      ? ['mediaId', 'episodeIds', 'qualityId', 'languageIds', 'releaseGroup']
+      : ['mediaId', 'qualityId', 'languageIds', 'releaseGroup'],
   );
   private readonly mediaNames = computed(() => new Map(this.options().media.map((o) => [o.id, o.name])));
 
@@ -92,6 +94,8 @@ export class QueueImportTableComponent {
         return this.i18n.t('queue.column.quality');
       case 'languageIds':
         return this.i18n.t('queue.column.languages');
+      case 'releaseGroup':
+        return this.i18n.t('queue.column.releaseGroup');
     }
   }
 
@@ -105,16 +109,23 @@ export class QueueImportTableComponent {
         return this.options().qualities;
       case 'languageIds':
         return this.options().languages;
+      case 'releaseGroup':
+        return [];
     }
   }
 
   protected value(file: FileChoice, field: Field): string {
     if (field === 'mediaId') return this.mediaNames().get(file.edit.mediaId) ?? '';
+    return this.names(file, field).join(', ');
+  }
+
+  protected names(file: FileChoice, field: Field): string[] {
+    if (field === 'mediaId') return [this.mediaNames().get(file.edit.mediaId) ?? ''].filter(Boolean);
+    if (field === 'releaseGroup') return [file.edit.releaseGroup].filter(Boolean);
     const ids = file.edit[field];
     return this.choices(file, field)
       .filter((o) => (Array.isArray(ids) ? ids.includes(o.id) : ids === o.id))
-      .map((o) => o.name)
-      .join(', ');
+      .map((o) => o.name);
   }
 
   get selectedCount(): number {
@@ -143,6 +154,10 @@ export class QueueImportTableComponent {
 
   protected edit(files: FileChoice[], field: Field): void {
     if (!files.length || this.disabled()) return;
+    if (field === 'releaseGroup') {
+      this.editText(files);
+      return;
+    }
     const current = files[0].edit[field];
     const distribute = field === 'episodeIds' && files.length > 1;
     const initial = Array.isArray(current) ? current : [current];
@@ -155,7 +170,8 @@ export class QueueImportTableComponent {
         label: field === 'episodeIds' ? this.i18n.t('queue.episodes') : this.label(field),
         options: this.choices(files[0], field),
         selected,
-        multiple: Array.isArray(current),
+        // A single file maps to exactly one episode; only the mass update distributes several.
+        multiple: Array.isArray(current) && !(field === 'episodeIds' && files.length === 1),
         episodeFiles: distribute ? files.map((file) => file.name) : undefined,
       },
     });
@@ -177,7 +193,33 @@ export class QueueImportTableComponent {
     });
   }
 
-  private matches(file: FileChoice, field: Field, ids: number[]): boolean {
+  private editText(files: FileChoice[]): void {
+    const first = files[0].edit.releaseGroup;
+    const picker = this.dialog.open<QueueImportPickerComponent, QueuePickerData, string>(QueueImportPickerComponent, {
+      width: '31rem',
+      maxWidth: '94vw',
+      maxHeight: '90dvh',
+      data: {
+        label: this.label('releaseGroup'),
+        options: [],
+        selected: [],
+        multiple: false,
+        text: files.every((file) => file.edit.releaseGroup === first) ? first : '',
+      },
+    });
+    picker.beforeClosed().subscribe((value) => {
+      if (value === undefined || this.disabled()) return;
+      for (const file of files) {
+        if (file.edit.releaseGroup === value) continue;
+        file.edit.releaseGroup = value;
+        this.changed.emit();
+      }
+      this.edits.update((version) => version + 1);
+      this.changes.markForCheck();
+    });
+  }
+
+  private matches(file: FileChoice, field: Exclude<Field, 'releaseGroup'>, ids: number[]): boolean {
     const current = file.edit[field];
     return Array.isArray(current) ? current.length === ids.length && current.every((id) => ids.includes(id)) : current === ids[0];
   }

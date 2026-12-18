@@ -18,7 +18,7 @@ const options = {
   languages: [{ id: 4, name: 'English' }],
 };
 function file(fileId: string): ImportSuggestion {
-  return { name: fileId + '.mkv', reasons: [], edit: { fileId, mediaId: 1, episodeIds: [11], qualityId: 3, languageIds: [4] } };
+  return { name: fileId + '.mkv', reasons: [], edit: { fileId, mediaId: 1, episodeIds: [11], qualityId: 3, languageIds: [4], releaseGroup: '' } };
 }
 function group(overrides: Partial<QueuePreview> = {}): QueuePreview {
   return { token: 'preview', rows: [], selected: [1], files: [], pending: false, error: null, ...overrides };

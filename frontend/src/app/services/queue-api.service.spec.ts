@@ -54,7 +54,7 @@ describe('QueueApiService', () => {
   it('scopes episodes, checks, confirmations and status to their respective tokens', async () => {
     api.episodes('draft', 8).subscribe();
     http.expectOne({ method: 'GET', url: '/api/queue/actions/draft/episodes/8' }).flush([]);
-    const edit = { fileId: 'opaque-id', mediaId: 8, episodeIds: [2, 3], languageIds: [1], qualityId: 4 };
+    const edit = { fileId: 'opaque-id', mediaId: 8, episodeIds: [2, 3], languageIds: [1], qualityId: 4, releaseGroup: 'GRP' };
     const checked = firstValueFrom(api.check('draft', [edit]));
     const check = http.expectOne({ method: 'POST', url: '/api/queue/actions/draft/check' });
     expect(check.request.body).toEqual([edit]);

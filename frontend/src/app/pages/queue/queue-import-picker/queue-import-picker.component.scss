@@ -18,6 +18,7 @@
 }
 
 input[type='search'],
+input[type='text'],
 select {
   min-width: 0;
   font: inherit;
@@ -28,12 +29,19 @@ select {
   padding: 0.5rem;
 }
 
-input[type='search'] {
+input[type='search'],
+input[type='text'] {
   flex: 1;
 }
 
 mat-dialog-content {
   min-height: 0;
+}
+
+// Material would draw the disabled button transparent; keep it visible.
+.primary-button:disabled {
+  background: var(--theme-input-disabled);
+  color: var(--theme-muted);
 }
 
 .episode-plan {

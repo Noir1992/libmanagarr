@@ -69,6 +69,10 @@ $dark-accents: (
   --theme-type-tv-color: #1f6feb;
   --theme-version-entry: #1f5fb0;
   --theme-version-entry-soft: rgb(31 95 176 / 12%);
+  --theme-language-badge: #1b7a45;
+  --theme-language-badge-bg: rgb(27 122 69 / 13%);
+  --theme-quality-badge: #b35a00;
+  --theme-quality-badge-bg: rgb(179 90 0 / 13%);
   --theme-update-indicator: #8a6100;
   --theme-update-indicator-soft: rgb(250 204 21 / 22%);
   --theme-scrollbar-track: rgb(22 32 42 / 8%);
@@ -120,6 +124,10 @@ html[data-theme='dark'] {
   --theme-type-tv-color: #7cc4ff;
   --theme-version-entry: #8ab8f5;
   --theme-version-entry-soft: rgb(138 184 245 / 16%);
+  --theme-language-badge: #7fd9a3;
+  --theme-language-badge-bg: rgb(127 217 163 / 16%);
+  --theme-quality-badge: #f5c27a;
+  --theme-quality-badge-bg: rgb(245 194 122 / 16%);
   --theme-update-indicator: #ffd54f;
   --theme-update-indicator-soft: rgb(255 213 79 / 22%);
   --theme-scrollbar-track: rgb(220 232 242 / 8%);

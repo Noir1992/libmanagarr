@@ -247,7 +247,11 @@ export class QueuePage implements OnInit, OnDestroy {
       application,
       sort,
       heading,
-      columns: ['select', ...columns, 'actions'],
+      columns: [
+        'select',
+        ...(showInstanceName ? columns.flatMap((column) => (column === 'status' ? [column, 'instance'] : [column])) : columns),
+        'actions',
+      ],
       selectable,
       selected: selectable.filter((key) => this.selection().has(key)),
       notConfigured: !pageLoading && configured.length === 0,

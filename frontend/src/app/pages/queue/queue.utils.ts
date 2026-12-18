@@ -30,7 +30,7 @@ export const QUEUE_STATE_TONES: Readonly<Record<QueueState, QueueStateTone>> = {
   unknown: 'neutral',
 };
 
-const QUEUE_SHARED_COLUMNS: readonly string[] = ['languages', 'quality', 'score', 'size'];
+const QUEUE_SHARED_COLUMNS: readonly string[] = ['quality', 'languages', 'score', 'size'];
 export const QUEUE_MOVIE_COLUMNS: readonly string[] = ['status', 'movie', 'year', ...QUEUE_SHARED_COLUMNS];
 export const QUEUE_SERIES_COLUMNS: readonly string[] = ['status', 'series', 'episode', ...QUEUE_SHARED_COLUMNS];
 
@@ -44,6 +44,7 @@ export const QUEUE_COLUMN_LABEL_KEYS: Readonly<Record<string, TranslationKey>> =
   score: 'queue.column.customFormatScore',
   size: 'queue.column.progress',
   status: 'queue.column.status',
+  instance: 'queue.column.instance',
 };
 
 // A delayed release can report zero remaining bytes before it reaches the download client.

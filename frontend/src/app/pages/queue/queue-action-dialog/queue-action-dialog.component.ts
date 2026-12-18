@@ -98,13 +98,15 @@ export class QueueActionDialogComponent implements OnInit {
     return this.sections.some((section) => section.groups.some((group) => group.error === 'changed'));
   }
 
-  protected async refresh(): Promise<void> {
+  protected async refresh(keepSucceeded = false): Promise<void> {
     if (this.running || this.loading) return;
     this.loading = true;
     const pending = this.sections
       .map((section) => ({
         instance: section.instance,
-        queueIds: section.groups.flatMap((group) => group.selected.filter((id) => !group.outcome?.succeeded.includes(id))),
+        queueIds: section.groups.flatMap((group) =>
+          group.selected.filter((id) => keepSucceeded || !group.outcome?.succeeded.includes(id)),
+        ),
       }))
       .filter((selection) => selection.queueIds.length);
     this.sections = [];
@@ -268,6 +270,7 @@ export class QueueActionDialogComponent implements OnInit {
       // The user can close the preview while ARR is checking the selected files.
       if (this.data.lifetime.destroyed || this.dialog.getState() !== MatDialogState.OPEN) return;
     }
+    const chosenCount = this.importing && this.importGroup ? this.importGroup.files.length : 0;
     this.submitted = this.running = this.sending = this.dialog.disableClose = true;
     const monitors: Promise<boolean>[] = [];
     await Promise.all(
@@ -286,6 +289,15 @@ export class QueueActionDialogComponent implements OnInit {
     this.sending = this.dialog.disableClose = false;
     this.changes.markForCheck();
     const results = await Promise.all(monitors);
+    const importedCount = this.importGroup?.outcome?.imported?.length ?? 0;
+    if (this.importing && importedCount > 0 && importedCount < chosenCount && !this.data.lifetime.destroyed) {
+      // Partial import: keep the dialog open and reload so only the remaining files are listed.
+      this.running = false;
+      this.submitted = false;
+      // The queue item stays until its last file is imported, so it must be reloaded although it "succeeded".
+      await this.refresh(true);
+      return;
+    }
     if (results.length && results.every(Boolean)) {
       this.dialog.close();
       return;

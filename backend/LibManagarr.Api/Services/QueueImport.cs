@@ -35,7 +35,8 @@ internal sealed class QueueImport(ArrQueueClient client, ArrInstanceSettings ins
         JsonObject file = suggestions.GetValueOrDefault(pair.Key, pair.Value);
         var edit = new ImportEdit(pair.Key,
             (series ? file["seriesId"] ?? file["series"]?["id"] : file["movie"]?["id"] ?? file["movieId"])?.GetValue<int>() ?? 0,
-            Ids(file["episodes"]), file["quality"]?["quality"]?["id"]?.GetValue<int>() ?? 0, Ids(file["languages"]));
+            Ids(file["episodes"]), file["quality"]?["quality"]?["id"]?.GetValue<int>() ?? 0, Ids(file["languages"]),
+            file["releaseGroup"] is JsonValue group && group.TryGetValue<string>(out var text) ? text : "");
         string path = pair.Value["path"]!.ToString();
         string name = Path.GetFileName(path.Replace('\\', '/'));
         string[] reasons = file["rejections"]?.AsArray().Select(r => QueueText.Safe(r?["reason"]?.ToString() ?? "", instance.ApiKey)).ToArray() ?? [];
@@ -66,12 +67,16 @@ internal sealed class QueueImport(ArrQueueClient client, ArrInstanceSettings ins
     private async Task<JsonObject> PrepareAsync(ImportEdit edit, CancellationToken token)
     {
         if (!originals.TryGetValue(edit.FileId, out var source) || options.Media.All(m => m.Id != edit.MediaId)
-            || edit.LanguageIds is not { Length: > 0 } || edit.EpisodeIds is null || edit.QualityId <= 0)
+            || edit.LanguageIds is not { Length: > 0 } || edit.EpisodeIds is null || edit.QualityId <= 0
+            || edit.ReleaseGroup is not { Length: <= 200 })
             throw new QueueActionException("invalid");
         JsonObject file = new();
         foreach (string key in new[] { "path", "releaseGroup", "indexerFlags", "releaseType", "quality" })
             if (source[key] is { } value) file[key] = value.DeepClone();
         file["downloadId"] = downloadId;
+        string releaseGroup = edit.ReleaseGroup.Trim();
+        if (releaseGroup.Length > 0) file["releaseGroup"] = releaseGroup;
+        else file.Remove("releaseGroup");
         file["quality"] ??= new JsonObject();
         if (file["quality"]!["quality"]?["id"]?.GetValue<int>() != edit.QualityId)
             file["quality"]!["quality"] = Choice(options.Qualities, edit.QualityId);

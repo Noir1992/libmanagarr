@@ -26,6 +26,7 @@ export interface ImportEdit {
   episodeIds: number[];
   qualityId: number;
   languageIds: number[];
+  releaseGroup: string;
 }
 export interface ImportSuggestion {
   edit: ImportEdit;

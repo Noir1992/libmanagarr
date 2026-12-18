@@ -11,6 +11,8 @@ export interface QueuePickerData {
   selected: number[];
   multiple: boolean;
   episodeFiles?: string[];
+  // Free text instead of a list of options; the dialog then closes with the entered string.
+  text?: string;
 }
 
 @Component({
@@ -48,8 +50,9 @@ export class QueueImportPickerComponent {
     );
   });
   protected readonly seasons = [...new Set(this.data.options.flatMap((o) => (o.season == null ? [] : [o.season])))].sort((a, b) => a - b);
-  protected readonly season = signal<number | null>(null);
-  protected readonly query = signal('');
+  protected season = signal<number | null>(null);
+  protected query = signal('');
+  protected readonly textValue = signal(this.data.text ?? '');
   protected readonly filtered = computed(() => {
     const term = this.query().trim().toLowerCase();
     const season = this.season();
