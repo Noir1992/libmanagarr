@@ -155,7 +155,9 @@ public sealed class QueueActionTests
         Assert.Equal(99, outcome.CommandId);
         Assert.Equal(2, test.Arr.Writes.Count);
         if (result == "partial") Assert.Equal([1], outcome.Succeeded);
-        Assert.Single(test.Signals.Take());
+        // Finish publishes the outcome before it signals the queue refresh.
+        Assert.True(await test.Signals.WaitAsync(timeout.Token));
+        Assert.Equal(new ArrInstanceEvent(kind, test.Id), Assert.Single(test.Signals.Take()));
         await test.Actions.StopAsync(default);
     }
 

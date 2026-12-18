@@ -1,6 +1,7 @@
 import { HttpErrorResponse, provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { LibrarySortDirection } from '../enums/library-sort-direction';
 import { RequestsService } from './requests.service';
 
 describe('RequestsService', () => {
@@ -56,11 +57,39 @@ describe('RequestsService', () => {
 
     expect(service.requests()).toHaveLength(1);
     expect(service.total()).toBe(12);
+    expect(service.pageableTotal()).toBe(12);
     expect(service.page()).toBe(2);
     expect(service.limit()).toBe(10);
     expect(service.loading()).toBe(false);
     expect(service.notConfigured()).toBe(false);
     expect(service.loadError()).toBeNull();
+  });
+
+  it('keeps the full match count separate from the number of reachable requests', async () => {
+    const load = service.loadAsync();
+    httpMock.expectOne((req) => req.url === '/api/requests/').flush({ ...pagedResponse, total: 1200, pageableTotal: 1000 });
+    await load;
+
+    expect(service.total()).toBe(1200);
+    expect(service.pageableTotal()).toBe(1000);
+  });
+
+  it('resets paging on a new field, coalesces the ascending reset and supports reversing the order', async () => {
+    const initial = service.loadAsync();
+    httpMock.expectOne((req) => req.url === '/api/requests/').flush(pagedResponse);
+    await initial;
+    const change = service.setSortAsync('requestedBy');
+    await service.setSortAsync('requestedBy', LibrarySortDirection.ASCENDING);
+    const request = httpMock.expectOne((req) => req.url === '/api/requests/');
+    expect(request.request.params.get('page')).toBe('1');
+    expect(request.request.params.get('sortField')).toBe('requestedBy');
+    expect(request.request.params.get('sortOrder')).toBe('asc');
+    expect(request.request.params.get('status')).toBe('pending');
+    request.flush({ ...pagedResponse, page: 1 });
+    await change;
+    const reverse = service.setSortAsync('requestedBy', LibrarySortDirection.DESCENDING);
+    httpMock.expectOne((req) => req.params.get('sortOrder') === 'desc').flush({ ...pagedResponse, page: 1 });
+    await reverse;
   });
 
   it('keeps existing requests visible while a live refresh is in flight', async () => {
@@ -160,7 +189,7 @@ describe('RequestsService', () => {
     await expect(promise).resolves.toBeUndefined();
   });
 
-  it('declines with the trimmed reason and omits the body without one', async () => {
+  it('sends JSON with a trimmed or null reason when declining', async () => {
     const withReason: Promise<void> = service.declineAsync(12, '  not now  ');
     const reasonRequest = httpMock.expectOne('/api/requests/12/decline');
     expect(reasonRequest.request.method).toBe('POST');
@@ -170,7 +199,7 @@ describe('RequestsService', () => {
 
     const withoutReason: Promise<void> = service.declineAsync(12, null);
     const emptyRequest = httpMock.expectOne('/api/requests/12/decline');
-    expect(emptyRequest.request.body).toBeNull();
+    expect(emptyRequest.request.body).toEqual({ reason: null });
     emptyRequest.flush(null, { status: 204, statusText: 'No Content' });
     await withoutReason;
   });

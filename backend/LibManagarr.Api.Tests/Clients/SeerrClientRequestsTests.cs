@@ -2,11 +2,110 @@ using System.Net;
 using System.Text;
 using LibManagarr.Api.Clients;
 using LibManagarr.Api.Models;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace LibManagarr.Api.Tests.Clients;
 
 public sealed class SeerrClientRequestsTests
 {
+    [Fact]
+    public async Task GetRequests_OnlyReportsModificationsAfterCreation()
+    {
+        const string json = """
+            {
+              "results": [
+                { "id": 1, "createdAt": "2026-10-01T10:00:00Z", "updatedAt": "2026-10-01T12:00:00+02:00" },
+                { "id": 2, "createdAt": "2026-10-01T10:00:00Z", "updatedAt": "2026-10-02T10:00:00Z" },
+                { "id": 3, "createdAt": "2026-10-01T10:00:00Z" },
+                { "id": 4, "createdAt": "2026-10-01T10:00:00Z", "updatedAt": "invalid" }
+              ]
+            }
+            """;
+        SeerrClient client = new(new HttpClient(new StubJsonHandler(json)));
+
+        var result = await client.GetRequestsAsync(CreateInstance(), 1, 10, "createdAt", "desc", null, CancellationToken.None);
+
+        Assert.Null(result.Requests[0].ModifiedAt);
+        Assert.Equal(new DateTimeOffset(2026, 10, 2, 10, 0, 0, TimeSpan.Zero), result.Requests[1].ModifiedAt);
+        Assert.Null(result.Requests[2].ModifiedAt);
+        Assert.Null(result.Requests[3].ModifiedAt);
+    }
+
+    [Theory]
+    [InlineData("asc", "1", "3", "4", "2")]
+    [InlineData("desc", "2", "4", "1", "3")]
+    public async Task GetRequests_SortsByDisplayedModificationDateBeforePaging(
+        string direction, string first, string second, string third, string fourth)
+    {
+        StubJsonHandler handler = new("""
+            {
+              "results": [
+                { "id": 1, "createdAt": "2026-10-10T10:00:00Z", "updatedAt": "2026-10-10T12:00:00+02:00" },
+                { "id": 2, "createdAt": "2026-10-01T10:00:00Z", "updatedAt": "2026-10-05T10:00:00Z" },
+                { "id": 3, "createdAt": "2026-10-03T10:00:00Z" },
+                { "id": 4, "createdAt": "2026-10-01T10:00:00Z", "updatedAt": "2026-10-02T10:00:00Z" }
+              ]
+            }
+            """);
+        SeerrClient client = new(new HttpClient(handler));
+
+        var pageOne = await client.GetRequestsAsync(CreateInstance(), 1, 2, "updatedAt", direction, null, CancellationToken.None);
+        Assert.Contains($"take={SeerrClient.MaxRequestWindow}", handler.CapturedRequest!.RequestUri!.Query);
+        Assert.Contains($"sortDirection={direction}", handler.CapturedRequest.RequestUri.Query);
+        var pageTwo = await client.GetRequestsAsync(CreateInstance(), 2, 2, "updatedAt", direction, null, CancellationToken.None);
+
+        Assert.Equal([first, second], pageOne.Requests.Select(row => row.Id));
+        Assert.Equal([third, fourth], pageTwo.Requests.Select(row => row.Id));
+        Assert.Equal(4, pageOne.Total);
+    }
+
+    [Theory]
+    [InlineData("asc", "3", "2")]
+    [InlineData("desc", "2", "3")]
+    public async Task GetRequests_SortsByRequesterBeforePagingAndKeepsMissingNamesLast(string order, string first, string second)
+    {
+        StubJsonHandler handler = new("""
+            {
+              "results": [
+                { "id": 1 },
+                { "id": 2, "requestedBy": { "displayName": "Zoe" } },
+                { "id": 3, "requestedBy": { "displayName": "alice" } }
+              ]
+            }
+            """);
+        SeerrClient client = new(new HttpClient(handler));
+
+        var result = await client.GetRequestsAsync(CreateInstance(), 1, 2, "requestedBy", order, "pending", CancellationToken.None);
+
+        Assert.Contains("filter=pending", handler.CapturedRequest!.RequestUri!.Query);
+        Assert.Contains($"take={SeerrClient.MaxRequestWindow}", handler.CapturedRequest.RequestUri.Query);
+        Assert.Equal(3, result.Total);
+        Assert.Equal([first, second], result.Requests.Select(row => row.Id));
+    }
+
+    [Fact]
+    public async Task GetRequests_SortsResolvedTitlesAcrossPagesAndReusesMetadata()
+    {
+        StubMetadataHandler handler = new("""
+            {
+              "results": [
+                { "id": 1, "media": { "title": "Beta" } },
+                { "id": 2, "type": "movie", "media": { "tmdbId": 10, "title": "Zebra" } }
+              ]
+            }
+            """, """{ "title": "The Arrival" }""");
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        SeerrClient client = new(new HttpClient(handler), cache);
+        TitleSortingSettings settings = new() { Enabled = true, IgnoredLeadingWords = ["the"] };
+
+        var first = await client.GetRequestsAsync(CreateInstance(), 1, 1, "title", "asc", null, CancellationToken.None, settings);
+        var second = await client.GetRequestsAsync(CreateInstance(), 2, 1, "title", "asc", null, CancellationToken.None, settings);
+
+        Assert.Equal("The Arrival", Assert.Single(first.Requests).Title);
+        Assert.Equal("Beta", Assert.Single(second.Requests).Title);
+        Assert.Single(handler.MetadataPaths);
+    }
+
     [Fact]
     public async Task GetRequests_MapsPagedSeerrResponse()
     {
@@ -291,6 +390,131 @@ public sealed class SeerrClientRequestsTests
         Assert.DoesNotContain("filter=", query);
     }
 
+    private const string TitleCandidates = """
+        {
+          "results": [
+            { "id": 1, "media": { "title": "Alpha" } },
+            { "id": 2, "type": "movie", "media": { "tmdbId": 10, "externalServiceSlug": "zulu" } }
+          ]
+        }
+        """;
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task TitleSort_KeepsFallbacksWhenOffPageMetadataTimesOutOrIsMalformed(bool timeout)
+    {
+        StubMetadataHandler handler = new(TitleCandidates, "not json", lookup: timeout
+            ? _ => Task.FromException(new TaskCanceledException("Upstream timeout"))
+            : null);
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        SeerrClient client = new(new HttpClient(handler), cache);
+
+        var first = await client.GetRequestsAsync(CreateInstance(), 1, 1, "title", "asc", null, CancellationToken.None);
+        var second = await client.GetRequestsAsync(CreateInstance(), 2, 1, "title", "asc", null, CancellationToken.None);
+
+        Assert.Equal("Alpha", Assert.Single(first.Requests).Title);
+        Assert.Equal("Zulu", Assert.Single(second.Requests).Title);
+        Assert.Equal(2, handler.MetadataPaths.Count);
+
+        StubMetadataHandler recovered = new(TitleCandidates, """{ "title": "Arrival" }""");
+        SeerrClient retry = new(new HttpClient(recovered), cache);
+        var page = await retry.GetRequestsAsync(CreateInstance(), 2, 1, "title", "asc", null, CancellationToken.None);
+        Assert.Equal("Arrival", Assert.Single(page.Requests).Title);
+        Assert.Single(recovered.MetadataPaths);
+    }
+
+    [Fact]
+    public async Task VisiblePage_DoesNotWaitForAnUncachedTitleSort()
+    {
+        TaskCompletionSource started = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        StubMetadataHandler slow = new(TitleCandidates, "{}", lookup: token =>
+        {
+            started.SetResult();
+            return release.Task.WaitAsync(token);
+        });
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        SeerrClient titles = new(new HttpClient(slow), cache);
+        SeerrClient visible = new(new HttpClient(new StubMetadataHandler(TitleCandidates, """{ "title": "Arrival" }""")), cache);
+
+        var sort = titles.GetRequestsAsync(CreateInstance(), 1, 1, "title", "desc", null, timeout.Token);
+        try
+        {
+            await started.Task.WaitAsync(timeout.Token);
+            var page = await visible.GetRequestsAsync(CreateInstance(), 2, 1, "createdAt", "desc", null, timeout.Token);
+            Assert.Equal("Arrival", Assert.Single(page.Requests).Title);
+            Assert.False(sort.IsCompleted);
+        }
+        finally
+        {
+            release.TrySetResult();
+            await sort;
+        }
+    }
+
+    [Theory]
+    [InlineData("updatedAt", 20, 1000)]
+    [InlineData("requestedBy", 20, 1000)]
+    [InlineData("title", 20, 1000)]
+    [InlineData("createdAt", 30, 990)]
+    public async Task GetRequests_ReportsAllMatchesAndLimitsReachablePages(string field, int limit, int pageable)
+    {
+        var json = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            pageInfo = new { results = 1200 },
+            results = Enumerable.Range(1, SeerrClient.MaxRequestWindow).Select(id => new { id })
+        });
+        SeerrClient client = new(new HttpClient(new StubJsonHandler(json)));
+
+        var result = await client.GetRequestsAsync(CreateInstance(), 1, limit, field, "asc", null, CancellationToken.None);
+
+        Assert.Equal(1200, result.Total);
+        Assert.Equal(pageable, result.PageableTotal);
+        Assert.Equal(limit, result.Requests.Count);
+    }
+
+    [Fact]
+    public async Task TitleSort_PropagatesCallerCancellationDuringLookup()
+    {
+        using var caller = new CancellationTokenSource();
+        StubMetadataHandler handler = new(TitleCandidates, "{}", lookup: token =>
+        {
+            caller.Cancel();
+            return Task.FromCanceled(token);
+        });
+        SeerrClient client = new(new HttpClient(handler));
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            client.GetRequestsAsync(CreateInstance(), 1, 1, "title", "asc", null, caller.Token));
+    }
+
+    [Fact]
+    public async Task TitleSort_ConcurrentClientsShareTheSameLookup()
+    {
+        TaskCompletionSource started = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        StubMetadataHandler handler = new(TitleCandidates, """{ "title": "Arrival" }""", lookup: token =>
+        {
+            started.TrySetResult();
+            return release.Task.WaitAsync(token);
+        });
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        SeerrClient first = new(new HttpClient(handler), cache);
+        SeerrClient second = new(new HttpClient(handler), cache);
+
+        var one = first.GetRequestsAsync(CreateInstance(), 1, 1, "title", "desc", null, timeout.Token);
+        await started.Task.WaitAsync(timeout.Token);
+        var two = second.GetRequestsAsync(CreateInstance(), 1, 1, "title", "desc", null, timeout.Token);
+        release.SetResult();
+
+        foreach (var page in await Task.WhenAll(one, two))
+            Assert.Equal("Arrival", Assert.Single(page.Requests).Title);
+        Assert.Single(handler.MetadataPaths);
+    }
+
     [Fact]
     public async Task GetRequests_EnrichesMoviesFromTheMetadataProxy()
     {
@@ -487,11 +711,12 @@ public sealed class SeerrClientRequestsTests
     private sealed class StubMetadataHandler(
         string listJson,
         string metadataJson,
-        HttpStatusCode metadataStatusCode = HttpStatusCode.OK) : HttpMessageHandler
+        HttpStatusCode metadataStatusCode = HttpStatusCode.OK,
+        Func<CancellationToken, Task>? lookup = null) : HttpMessageHandler
     {
         public List<string> MetadataPaths { get; } = [];
 
-        protected override Task<HttpResponseMessage> SendAsync(
+        protected override async Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request,
             CancellationToken cancellationToken)
         {
@@ -499,7 +724,8 @@ public sealed class SeerrClientRequestsTests
             bool isListRequest = path == "/api/v1/request";
             if (!isListRequest)
             {
-                MetadataPaths.Add(path);
+                lock (MetadataPaths) MetadataPaths.Add(path);
+                if (lookup is not null) await lookup(cancellationToken);
             }
 
             HttpResponseMessage response = new(isListRequest ? HttpStatusCode.OK : metadataStatusCode)
@@ -511,7 +737,7 @@ public sealed class SeerrClientRequestsTests
                 RequestMessage = request
             };
 
-            return Task.FromResult(response);
+            return response;
         }
     }
 

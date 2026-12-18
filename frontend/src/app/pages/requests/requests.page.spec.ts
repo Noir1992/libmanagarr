@@ -1,3 +1,5 @@
+import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
+import { MatMenuHarness } from '@angular/material/menu/testing';
 import { HttpErrorResponse } from '@angular/common/http';
 import type { MockInstance } from 'vitest';
 import { userEvent } from 'vitest/browser';
@@ -7,7 +9,8 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
-import { SeerrRequest } from '../../interfaces/requests/seerr-request';
+import { LibrarySortDirection } from '../../enums/library-sort-direction';
+import { RequestSortField, SeerrRequest } from '../../interfaces/requests/seerr-request';
 import { SeerrRequestEditOptions } from '../../interfaces/requests/seerr-request-edit-options';
 import { SeerrRequestUpdate } from '../../interfaces/requests/seerr-request-update';
 import { RequestsService } from '../../services/requests.service';
@@ -21,8 +24,12 @@ type RequestsServiceStub = Pick<
   RequestsService,
   | 'requests'
   | 'total'
+  | 'pageableTotal'
   | 'page'
   | 'limit'
+  | 'sortField'
+  | 'sortDirection'
+  | 'setSortAsync'
   | 'statusFilter'
   | 'loading'
   | 'loadError'
@@ -54,6 +61,7 @@ function createRequest(overrides: Partial<SeerrRequest> = {}): SeerrRequest {
     type: 'movie',
     requestedBy: 'alice',
     requestedAt: '2026-10-01T12:30:00.000Z',
+    modifiedAt: null,
     title: 'Sample Movie',
     posterPath: 'https://seerr.example/posters/sample.jpg',
     year: 2011,
@@ -67,6 +75,7 @@ describe('RequestsPage', () => {
   let stub: RequestsServiceStub & {
     requests: WritableSignal<readonly SeerrRequest[]>;
     total: WritableSignal<number>;
+    pageableTotal: WritableSignal<number>;
     page: WritableSignal<number>;
     limit: WritableSignal<number>;
     statusFilter: WritableSignal<string | null>;
@@ -87,26 +96,16 @@ describe('RequestsPage', () => {
     return config.data;
   };
 
-  // The overflow trigger is css-hidden on wide viewports, so the tests open it through the dom.
-  async function openOverflowMenu(rowIndex: number): Promise<void> {
-    const triggers: NodeListOf<HTMLButtonElement> = (fixture.nativeElement as HTMLElement).querySelectorAll('.requests-more-trigger');
-    triggers[rowIndex].click();
-    fixture.detectChanges();
-    await fixture.whenStable();
-  }
-
-  function overflowItemTexts(): string[] {
-    return Array.from(document.querySelectorAll<HTMLElement>('.mat-mdc-menu-panel .mat-mdc-menu-item')).map(
-      (item: HTMLElement): string => item.textContent?.replace(/\s+/g, ' ').trim() ?? '',
-    );
-  }
-
   beforeEach(async () => {
     stub = {
       requests: signal<readonly SeerrRequest[]>([]),
       total: signal<number>(0),
+      pageableTotal: signal<number>(0),
       page: signal<number>(1),
       limit: signal<number>(20),
+      sortField: signal<RequestSortField>('createdAt'),
+      sortDirection: signal(LibrarySortDirection.DESCENDING),
+      setSortAsync: vi.fn().mockResolvedValue(undefined),
       statusFilter: signal<string | null>(null),
       loading: signal<boolean>(false),
       loadError: signal<string | null>(null),
@@ -313,6 +312,7 @@ describe('RequestsPage', () => {
   it('pages forward and backward through the results', () => {
     stub.requests.set([createRequest()]);
     stub.total.set(60);
+    stub.pageableTotal.set(60);
     stub.page.set(2);
     fixture.detectChanges();
 
@@ -320,10 +320,15 @@ describe('RequestsPage', () => {
     const previousButton: HTMLButtonElement = element.querySelector('.requests-pagination-button:not(:last-child)')!;
     const nextButton: HTMLButtonElement = element.querySelectorAll('.requests-pagination-button')[1] as HTMLButtonElement;
 
+    expect(previousButton.getAttribute('aria-label')).toBe('Previous');
+    expect(nextButton.getAttribute('aria-label')).toBe('Next');
+    expect(previousButton.textContent?.trim()).toBe('chevron_left');
+    expect(nextButton.textContent?.trim()).toBe('chevron_right');
     expect(previousButton.disabled).toBe(false);
     expect(nextButton.disabled).toBe(false);
     expect(element.querySelector('.requests-pagination-info')?.textContent?.trim()).toBe('Page 2 of 3');
 
+    expect(element.querySelector('.requests-pagination-limit')).toBeNull();
     nextButton.click();
     expect(stub.setPageAsync).toHaveBeenCalledWith(3);
 
@@ -331,9 +336,24 @@ describe('RequestsPage', () => {
     expect(stub.setPageAsync).toHaveBeenCalledWith(1);
   });
 
+  it('shows the match count and stops at the last reachable page when results are capped', () => {
+    stub.requests.set([createRequest()]);
+    stub.total.set(1200);
+    stub.pageableTotal.set(1000);
+    stub.page.set(50);
+    fixture.detectChanges();
+
+    const element = fixture.nativeElement as HTMLElement;
+    const buttons = element.querySelectorAll<HTMLButtonElement>('.requests-pagination-button');
+    expect(buttons[1].disabled).toBe(true);
+    expect(element.querySelector('.requests-pagination-info')?.textContent?.trim()).toBe('Page 50 of 50');
+    expect(element.querySelector('.requests-pagination-limit')?.textContent?.trim()).toBe('Only 1000 of 1200 requests can be displayed.');
+  });
+
   it('disables pagination buttons at the first and last page', () => {
     stub.requests.set([createRequest()]);
     stub.total.set(20);
+    stub.pageableTotal.set(20);
     stub.page.set(1);
     fixture.detectChanges();
 
@@ -344,7 +364,7 @@ describe('RequestsPage', () => {
     expect(element.querySelector('.requests-pagination-info')?.textContent?.trim()).toBe('Page 1 of 1');
   });
 
-  it('shows management actions by status and type while delete stays available', () => {
+  it('only allows deleting non-pending requests', () => {
     stub.requests.set([
       createRequest(),
       createRequest({ id: '2', status: 'approved', type: 'tv' }),
@@ -358,7 +378,7 @@ describe('RequestsPage', () => {
     expect(rows[0].querySelector('.requests-action-approve')).not.toBeNull();
     expect(rows[0].querySelector('.requests-action-decline')).not.toBeNull();
     expect(rows[0].querySelector('.requests-action-edit')).not.toBeNull();
-    expect(rows[0].querySelector('.requests-action-delete')).not.toBeNull();
+    expect(rows[0].querySelector('.requests-action-delete')).toBeNull();
 
     expect(rows[1].querySelector('.requests-action-approve')).toBeNull();
     expect(rows[1].querySelector('.requests-action-decline')).toBeNull();
@@ -373,40 +393,29 @@ describe('RequestsPage', () => {
     expect(rows[3].querySelectorAll('.requests-action-button')).toHaveLength(1);
   });
 
-  it('mirrors the inline actions in the overflow menu', async () => {
-    stub.requests.set([createRequest()]);
+  it('shows the modification date below the request date only when present', () => {
+    stub.requests.set([createRequest(), createRequest({ id: '2', modifiedAt: '2026-10-03T10:30:00Z' })]);
     fixture.detectChanges();
-
-    await openOverflowMenu(0);
-
-    const texts: string[] = overflowItemTexts();
-    expect(texts).toHaveLength(4);
-    expect(texts[0]).toContain('Approve');
-    expect(texts[1]).toContain('Decline');
-    expect(texts[2]).toContain('Edit');
-    expect(texts[3]).toContain('Delete');
+    const rows = (fixture.nativeElement as HTMLElement).querySelectorAll('.requests-list-item');
+    expect(rows[0].querySelectorAll('.requests-item-date')).toHaveLength(1);
+    const dates = rows[1].querySelectorAll('.requests-item-date');
+    expect(dates[0].textContent).toContain('Requested:');
+    expect(dates[1].textContent).toContain('Modified:');
   });
 
-  it('lists only the delete action in the overflow menu of a declined request', async () => {
-    stub.requests.set([createRequest({ id: '3', status: 'declined' })]);
+  it('offers the request sort fields in the library menu and switches to title', async () => {
     fixture.detectChanges();
-
-    await openOverflowMenu(0);
-
-    const texts: string[] = overflowItemTexts();
-    expect(texts).toHaveLength(1);
-    expect(texts[0]).toContain('Delete');
-  });
-
-  it('runs the approve action picked from the overflow menu', async () => {
-    stub.requests.set([createRequest()]);
-    fixture.detectChanges();
-
-    await openOverflowMenu(0);
-    const items: NodeListOf<HTMLElement> = document.querySelectorAll('.mat-mdc-menu-panel .mat-mdc-menu-item');
-    items[0].click();
-
-    expect(stub.approveAsync).toHaveBeenCalledExactlyOnceWith(1);
+    const menu = await TestbedHarnessEnvironment.loader(fixture).getHarness(MatMenuHarness);
+    await menu.open();
+    const items = await menu.getItems();
+    expect(await Promise.all(items.map((item) => item.getText()))).toEqual([
+      'Requestedarrow_downward',
+      'Requested by',
+      'Title',
+      'Last modified',
+    ]);
+    await items[2].click();
+    expect(stub.setSortAsync).toHaveBeenCalledWith('title');
   });
 
   it('approves the request, reloads and shows a success toast', async () => {
@@ -453,7 +462,7 @@ describe('RequestsPage', () => {
   });
 
   it('deletes after the confirmation dialog resolves with true', async () => {
-    const request: SeerrRequest = createRequest();
+    const request: SeerrRequest = createRequest({ status: 'declined' });
     dialog.open.mockReturnValue({ afterClosed: () => of(true) } as never);
 
     await fixture.componentInstance['deleteWithDialogAsync'](request);
@@ -466,7 +475,7 @@ describe('RequestsPage', () => {
   it('keeps the request when the delete dialog is cancelled', async () => {
     dialog.open.mockReturnValue({ afterClosed: () => of(false) } as never);
 
-    await fixture.componentInstance['deleteWithDialogAsync'](createRequest());
+    await fixture.componentInstance['deleteWithDialogAsync'](createRequest({ status: 'declined' }));
 
     expect(stub.deleteAsync).not.toHaveBeenCalled();
   });

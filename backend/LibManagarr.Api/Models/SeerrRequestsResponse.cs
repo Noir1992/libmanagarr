@@ -7,6 +7,8 @@ public sealed class SeerrRequestsResponse
 
     public int Total { get; set; }
 
+    public int PageableTotal { get; set; }
+
     public int Page { get; set; }
 
     public int Limit { get; set; }
