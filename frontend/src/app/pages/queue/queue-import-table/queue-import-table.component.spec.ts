@@ -174,11 +174,11 @@ describe('QueueImportTableComponent', () => {
     expect(files.map((file) => file.edit.episodeIds)).toEqual([[12], [11], [11]]);
   });
 
-  it('assigns multiple episodes to a single selected file without distributing them', () => {
+  it('assigns multiple episodes to a single selected file in the mass update', () => {
     select(0);
     returnValues([11, 12]);
     table.editSelected('episodeIds');
-    expect(open.mock.calls[0][1].data).toMatchObject({ multiple: true, selected: [11], episodeFiles: undefined });
+    expect(open.mock.calls[0][1].data).toMatchObject({ multiple: true, selected: [], episodeFiles: ['one.mkv'] });
     expect(files.map((file) => file.edit.episodeIds)).toEqual([[11, 12], [11], [11]]);
   });
 
