@@ -87,7 +87,7 @@ public sealed class QueueActionTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task LostResponseDoesNotClaimAnExistingDownloadOrAnotherRow(bool existing)
+    public async Task LostResponseDoesNotClaimAnExistingDownloadButAcceptsAChangedQueueId(bool existing)
     {
         using var test = new Scenario();
         test.Arr.Pending = test.Arr.StartOnGrab = test.Arr.LoseResponse = true;
@@ -95,8 +95,12 @@ public sealed class QueueActionTests
         test.Arr.DifferentQueueId = !existing;
         await test.Setup(Sonarr);
         QueueGrab grab = new(Sonarr, test.Id, 2, "Release", test.ConnectionId);
-        var error = await Assert.ThrowsAsync<QueueActionException>(() => test.Actions.GrabAsync(grab, default));
-        Assert.Equal("grabFailed", error.Message);
+        if (existing)
+        {
+            var error = await Assert.ThrowsAsync<QueueActionException>(() => test.Actions.GrabAsync(grab, default));
+            Assert.Equal("grabFailed", error.Message);
+        }
+        else await test.Actions.GrabAsync(grab, default);
         Assert.Single(test.Arr.Writes);
     }
 

@@ -161,7 +161,7 @@ export class QueueImportTableComponent {
       return;
     }
     const current = files[0].edit[field];
-    const distribute = field === 'episodeIds' && files.length > 1;
+    const distribute = field === 'episodeIds' && source === 'bulk';
     const initial = Array.isArray(current) ? current : [current];
     const selected = !distribute && files.every((file) => this.matches(file, field, initial)) ? initial : [];
     const picker = this.dialog.open<QueueImportPickerComponent, QueuePickerData, number[]>(QueueImportPickerComponent, {

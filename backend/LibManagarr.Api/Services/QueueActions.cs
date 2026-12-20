@@ -79,6 +79,8 @@ public sealed class QueueActions(ArrQueueClient client, ISettingsService setting
             if (memory.Get<QueueEntry>(key) is { } previous && SameRow(previous, row))
                 throw new QueueActionException("busy");
             var before = await ValidateAsync(draft, token);
+            // A settings save can repoint the instance while the queue GET was running.
+            await ValidateConnectionAsync(draft, token);
             Invalidate(draft);
             try
             {
@@ -92,12 +94,11 @@ public sealed class QueueActions(ArrQueueClient client, ISettingsService setting
                     throw new QueueActionException("grabFailed");
                 state.Connection.MarkUncertain(row);
                 var fresh = await client.GetQueueAsync(kind, instance, CancellationToken.None);
-                // A matching title alone can belong to a different grab. Require the exact row to
-                // have transitioned to a download that was absent immediately before our POST.
-                var tracked = fresh.Entries.SingleOrDefault(r => r.QueueId == row.QueueId);
-                if (tracked?.DownloadId is null || tracked.ReleaseTitle != row.ReleaseTitle || tracked.MediaId != row.MediaId
-                    || tracked.EpisodeId != row.EpisodeId || before.Downloads.ContainsKey(tracked.DownloadId))
-                    throw new QueueActionException("grabFailed");
+                // Sonarr and Radarr give a grabbed download a different queue ID than its pending release,
+                // so correlate by release and media instead. The download must be absent before our POST.
+                var tracked = fresh.Entries.Any(r => r.DownloadId is not null && r.ReleaseTitle == row.ReleaseTitle
+                    && r.MediaId == row.MediaId && r.EpisodeId == row.EpisodeId && !before.Downloads.ContainsKey(r.DownloadId));
+                if (!tracked) throw new QueueActionException("grabFailed");
             }
             memory.Set(key, row, TimeSpan.FromSeconds(30));
         }

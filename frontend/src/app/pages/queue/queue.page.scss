@@ -57,9 +57,17 @@
   min-width: 100%;
 }
 
+.queue-table .mat-column-select,
+.queue-table .mat-column-status,
+.queue-table .mat-column-score,
+.queue-table .mat-column-episode,
 .queue-table .mat-column-actions,
 .queue-table .mat-column-size {
   width: 0;
+}
+
+.queue-table .mat-column-status {
+  white-space: nowrap;
 }
 
 .queue-progress {
