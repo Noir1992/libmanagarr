@@ -159,7 +159,7 @@ the catalog order. Adding a writing case requires declaring its mutated resource
 The LibManagarr sync schedule is disabled by default. Preparation may use regular
 APIs; the user flow under test always happens in the browser.
 
-`npm run e2e` runs all 25 scenarios by default, exactly like the CI.
+`npm run e2e` runs all 26 scenarios by default, exactly like the CI.
 `--scenario E12` or `--scenario backup-restore` selects exactly one case locally,
 with the same fresh application state and verified service baseline. Unknown options, an empty selection, duplicate catalog
 entries and missing specs fail before anything is built. The binding catalog lives
@@ -181,6 +181,7 @@ Publishing on CI or release remains dependent on the entire E2E job succeeding.
 | E17–E18 | Localized cached titles and symlink live updates across browser clients                           | full  |
 | E19–E20 | Webhook setup/live download status/failure handling and encrypted webhook/download-state restore  | full  |
 | E21     | Central request polling, Seerr webhook setup/removal and the live pending request list            | full  |
+| E22     | Queue actions, import assignments and partial imports with simulated API responses                | full  |
 
 `full` contains every `core` case and is binding on PR, main and release. The 13
 cases of `--suite core` are purely an optional local selection; the CI offers no

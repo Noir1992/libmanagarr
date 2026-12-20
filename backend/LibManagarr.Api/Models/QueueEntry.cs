@@ -36,6 +36,8 @@ public sealed class QueueEntry
 
     public long? Size { get; init; }
 
+    public long? SizeLeft { get; init; }
+
     public required string State { get; init; }
 
     public required ArrQueueDetails Details { get; init; }
@@ -44,6 +46,8 @@ public sealed class QueueEntry
 public sealed class QueueInstanceStatus
 {
     public required string InstanceId { get; init; }
+
+    public Guid? ConnectionId { get; init; }
 
     public required string Name { get; init; }
 

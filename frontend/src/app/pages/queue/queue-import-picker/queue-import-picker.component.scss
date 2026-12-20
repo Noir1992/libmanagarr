@@ -1,0 +1,105 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  max-height: 90dvh;
+}
+
+.dialog-title {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--theme-default-gap-small);
+  padding: 0 24px 12px;
+
+  mat-select {
+    --mat-select-trigger-text-line-height: 28px;
+    flex: 1 1 9rem;
+    min-width: 0;
+  }
+}
+
+.picker-search {
+  position: relative;
+  flex: 2 1 10rem;
+  min-width: 0;
+
+  .material-symbols-outlined {
+    position: absolute;
+    top: 50%;
+    left: 10px;
+    transform: translateY(-50%);
+    pointer-events: none;
+    font-size: 18px;
+    color: var(--theme-muted);
+  }
+
+  input.mat-mdc-input-element {
+    padding-inline: 34px 36px;
+  }
+
+  input::-webkit-search-cancel-button {
+    display: none;
+  }
+}
+
+mat-dialog-content {
+  min-height: 0;
+}
+
+// Material would draw the disabled button transparent; keep it visible.
+.primary-button:disabled {
+  background: var(--theme-input-disabled);
+  color: var(--theme-muted);
+}
+
+.episode-plan {
+  margin-bottom: 0.5rem;
+  font-size: 0.85rem;
+  color: var(--theme-muted);
+  overflow-wrap: anywhere;
+}
+
+.choice {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  width: 100%;
+  min-height: 42px;
+  padding: 0.5rem;
+  border: 0;
+  border-bottom: 1px solid var(--theme-table-rule);
+  background: none;
+  color: var(--theme-text);
+  font: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  box-sizing: border-box;
+
+  &:hover,
+  &:focus-within {
+    background: var(--theme-input-hover);
+  }
+
+  &.active {
+    background: var(--theme-accent-soft);
+    color: var(--theme-link-hover);
+    font-weight: 600;
+  }
+
+  span {
+    margin-inline-start: auto;
+    font-size: 18px;
+  }
+}
+
+mat-checkbox.choice {
+  padding-block: 0;
+}

@@ -30,7 +30,7 @@ export const QUEUE_STATE_TONES: Readonly<Record<QueueState, QueueStateTone>> = {
   unknown: 'neutral',
 };
 
-const QUEUE_SHARED_COLUMNS: readonly string[] = ['languages', 'quality', 'score', 'size'];
+const QUEUE_SHARED_COLUMNS: readonly string[] = ['quality', 'languages', 'score', 'size'];
 export const QUEUE_MOVIE_COLUMNS: readonly string[] = ['status', 'movie', 'year', ...QUEUE_SHARED_COLUMNS];
 export const QUEUE_SERIES_COLUMNS: readonly string[] = ['status', 'series', 'episode', ...QUEUE_SHARED_COLUMNS];
 
@@ -42,9 +42,18 @@ export const QUEUE_COLUMN_LABEL_KEYS: Readonly<Record<string, TranslationKey>> =
   languages: 'queue.column.languages',
   quality: 'queue.column.quality',
   score: 'queue.column.customFormatScore',
-  size: 'queue.column.size',
+  size: 'queue.column.progress',
   status: 'queue.column.status',
+  instance: 'queue.column.instance',
 };
+
+// A delayed release can report zero remaining bytes before it reaches the download client.
+export function queueProgress(entry: QueueEntry): { downloaded: number; percent: number } | null {
+  const { size, sizeLeft } = entry;
+  if (entry.state === 'delayed' || size === null || size <= 0 || sizeLeft == null || sizeLeft < 0 || sizeLeft > size) return null;
+  const downloaded = size - sizeLeft;
+  return { downloaded, percent: (downloaded / size) * 100 };
+}
 
 // Specials of season 0 read as 0x03, keeping the padded episode number the library uses.
 export function episodeCode(entry: QueueEntry): string | null {

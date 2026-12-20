@@ -167,6 +167,27 @@ public sealed class ArrQueueClientTests
         await new ArrQueueClient(http).GetQueueAsync(kind, new() { BaseUrl = "http://arr.invalid" }, default);
     }
 
+    [Theory]
+    [InlineData(ArrApplicationKind.Sonarr)]
+    [InlineData(ArrApplicationKind.Radarr)]
+    public async Task ReadsRemainingBytesIncludingZeroAndKeepsMissingSizesUnknown(ArrApplicationKind kind)
+    {
+        using HttpClient http = new(new Handler(_ => Json("""
+            {"totalRecords":4,"records":[
+                {"id":1,"size":8589934592.0,"sizeleft":4294967296.0},
+                {"id":2,"size":100,"sizeLeft":0},
+                {"id":3,"size":100},
+                {"id":4,"size":-1,"sizeleft":"unknown"}]}
+            """)));
+        var snapshot = await new ArrQueueClient(http).GetQueueAsync(kind, new() { BaseUrl = "http://arr.invalid" }, default);
+        Assert.Equal(8589934592L, snapshot.Entries[0].Size);
+        Assert.Equal(4294967296L, snapshot.Entries[0].SizeLeft);
+        Assert.Equal(0L, snapshot.Entries[1].SizeLeft);
+        Assert.Null(snapshot.Entries[2].SizeLeft);
+        Assert.Null(snapshot.Entries[3].Size);
+        Assert.Null(snapshot.Entries[3].SizeLeft);
+    }
+
     [Fact]
     public async Task KeepsEveryRecordOnItsOwnListRowWhileTheLibraryStillGroupsOneDownload()
     {

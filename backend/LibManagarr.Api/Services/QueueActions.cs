@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Net;
 using LibManagarr.Api.Clients;
 using LibManagarr.Api.Models;
 using Microsoft.Extensions.Caching.Memory;
@@ -14,11 +15,13 @@ public sealed class QueueActions(ArrQueueClient client, ISettingsService setting
     private sealed record Draft(ArrApplicationKind Kind, ArrInstanceSettings Instance, QueueEntry[] Rows,
         QueueEntry[] Selected, QueueImport? Import)
     {
+        public string[] RemovalPaths { get; set; } = [];
         public Guid Generation { get; set; }
         public string? Download => Rows[0].DownloadId;
-        public string Key => $"{QueueSnapshotCache.Key(Kind, Instance)}:{(Download is null ? $"q{Rows[0].QueueId}" : $"d{Download.ToUpperInvariant()}")}";
+        public string Key => $"{Kind}:{Instance.Id}:{(Download is null ? $"q{Rows[0].QueueId}" : $"d{Download.ToUpperInvariant()}")}";
         public QueuePreview Preview(Guid token) => new(token, Selected.Select(r => r.QueueId).ToArray(),
-            Rows, Download is null, Import?.Describe() ?? []);
+            Rows, Download is null, Import?.Describe() ?? [],
+            FileNames: RemovalPaths.Select(path => Path.GetFileName(path.Replace('\\', '/'))).ToArray());
     }
 
     private sealed class Job(Draft draft, int? id, int baseline, DateTimeOffset started)
@@ -55,6 +58,56 @@ public sealed class QueueActions(ArrQueueClient client, ISettingsService setting
         && a.PendingRelease == b.PendingRelease && a.MediaId == b.MediaId && a.EpisodeId == b.EpisodeId
         && a.SeasonNumber == b.SeasonNumber && a.EpisodeNumber == b.EpisodeNumber && a.MediaTitle == b.MediaTitle
         && a.ReleaseTitle == b.ReleaseTitle && a.Size == b.Size && a.State == b.State && a.Details.Status == b.Details.Status;
+
+    public async Task GrabAsync(QueueGrab request, CancellationToken token)
+    {
+        var kind = request.Application;
+        var instance = await ResolveAsync(kind, request.InstanceId, token);
+        var state = cache.StateFor(kind, instance);
+        if (state is null || state.Connection.Id != request.ConnectionId) throw new QueueActionException("changed");
+        var row = state.Entries.SingleOrDefault(r => r.QueueId == request.QueueId);
+        if (row is not { PendingRelease: true, State: "delayed", ReleaseTitle: not null } || row.ReleaseTitle != request.ReleaseTitle)
+            throw new QueueActionException("changed");
+
+        Draft draft = new(kind, instance, [row], [row], null);
+        if (!busy.TryAdd(draft.Key, Guid.NewGuid())) throw new QueueActionException("busy");
+        try
+        {
+            // ARR may still list the pending release briefly after accepting a grab.
+            var key = ("grab", state.Connection.Id, row.QueueId);
+            if (state.Connection.IsUncertain(row)) throw new QueueActionException("grabFailed");
+            if (memory.Get<QueueEntry>(key) is { } previous && SameRow(previous, row))
+                throw new QueueActionException("busy");
+            var before = await ValidateAsync(draft, token);
+            // A settings save can repoint the instance while the queue GET was running.
+            await ValidateConnectionAsync(draft, token);
+            Invalidate(draft);
+            try
+            {
+                await client.GrabAsync(instance, row.QueueId, CancellationToken.None);
+            }
+            catch (Exception ex) when (ex is OperationCanceledException or HttpRequestException)
+            {
+                // A definite client error rejected the request. A lost response may have started it.
+                if (ex is HttpRequestException { StatusCode: >= HttpStatusCode.BadRequest and < HttpStatusCode.InternalServerError
+                    and not HttpStatusCode.RequestTimeout })
+                    throw new QueueActionException("grabFailed");
+                state.Connection.MarkUncertain(row);
+                var fresh = await client.GetQueueAsync(kind, instance, CancellationToken.None);
+                // Sonarr and Radarr give a grabbed download a different queue ID than its pending release,
+                // so correlate by release and media instead. The download must be absent before our POST.
+                var tracked = fresh.Entries.Any(r => r.DownloadId is not null && r.ReleaseTitle == row.ReleaseTitle
+                    && r.MediaId == row.MediaId && r.EpisodeId == row.EpisodeId && !before.Downloads.ContainsKey(r.DownloadId));
+                if (!tracked) throw new QueueActionException("grabFailed");
+            }
+            memory.Set(key, row, TimeSpan.FromSeconds(30));
+        }
+        finally
+        {
+            busy.TryRemove(draft.Key, out _);
+            signals.Request(kind, instance.Id);
+        }
+    }
 
     public async Task<InstancePreview> PreviewAsync(QueueSelection selection, CancellationToken token)
     {
@@ -108,6 +161,8 @@ public sealed class QueueActions(ArrQueueClient client, ISettingsService setting
                 Draft draft = new(kind, instance, rows, selected, import);
                 if (busy.ContainsKey(draft.Key)) throw new QueueActionException("busy");
                 draft.Generation = Generation(draft.Key);
+                if (import is null && row.DownloadId is not null && row.Details.Status == "completed")
+                    draft.RemovalPaths = await RemovalPathsAsync(instance, row.DownloadId, token);
                 groups.Add(Store(draft));
             }
             catch (Exception ex) when (!token.IsCancellationRequested)
@@ -117,6 +172,20 @@ public sealed class QueueActions(ArrQueueClient client, ISettingsService setting
             }
         }
         return new(groups.ToArray(), options);
+    }
+
+    // ARR only exposes individual file names once the download is readable. Otherwise show the queue release.
+    private async Task<string[]> RemovalPathsAsync(ArrInstanceSettings instance, string downloadId, CancellationToken token)
+    {
+        try
+        {
+            var files = await client.FilesAsync(instance, downloadId, token, includeExisting: true);
+            return files.Select(file => file["path"]!.ToString()).Order(StringComparer.Ordinal).ToArray();
+        }
+        catch (Exception ex) when (!token.IsCancellationRequested && ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
+        {
+            return [];
+        }
     }
 
     private QueuePreview Store(Draft draft)
@@ -153,7 +222,7 @@ public sealed class QueueActions(ArrQueueClient client, ISettingsService setting
             throw new QueueActionException("changed");
     }
 
-    private async Task ValidateAsync(Draft draft, CancellationToken token)
+    private async Task<ArrQueueSnapshot> ValidateAsync(Draft draft, CancellationToken token)
     {
         await ValidateConnectionAsync(draft, token);
         var instance = draft.Instance;
@@ -164,6 +233,7 @@ public sealed class QueueActions(ArrQueueClient client, ISettingsService setting
             signals.Request(draft.Kind, instance.Id);
             throw new QueueActionException("changed");
         }
+        return snapshot;
     }
 
     public async Task<QueuePreview> RecheckAsync(Guid id, ImportEdit[] edits, CancellationToken token)
@@ -198,6 +268,12 @@ public sealed class QueueActions(ArrQueueClient client, ISettingsService setting
             memory.Remove(id);
             if (draft.Import is null)
             {
+                if (confirmation.RemoveFromClient && draft.RemovalPaths.Length > 0)
+                {
+                    await ValidateConnectionAsync(draft, token);
+                    var current = await RemovalPathsAsync(draft.Instance, draft.Download!, token);
+                    if (!draft.RemovalPaths.SequenceEqual(current)) throw new QueueActionException("changed");
+                }
                 await ValidateAsync(draft, token);
                 Invalidate(draft);
                 return Save(id, await CancelAsync(draft, confirmation));
@@ -241,7 +317,7 @@ public sealed class QueueActions(ArrQueueClient client, ISettingsService setting
         bool clientDownload = draft.Download is not null;
         bool search = clientDownload && confirmation.Blocklist && confirmation.Search;
         static string Flag(bool value) => value ? "true" : "false";
-        string route = $"queue/{draft.Selected[0].QueueId}?removeFromClient={Flag(clientDownload)}"
+        string route = $"queue/{draft.Selected[0].QueueId}?removeFromClient={Flag(clientDownload && confirmation.RemoveFromClient)}"
             + $"&blocklist={Flag(confirmation.Blocklist)}&skipRedownload={Flag(!search)}";
         try
         {

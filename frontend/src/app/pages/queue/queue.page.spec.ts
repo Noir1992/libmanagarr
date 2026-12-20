@@ -3,7 +3,7 @@ import { signal } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
-import { Subject, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import type { MockInstance } from 'vitest';
 import { formatAppDate } from '../../utils/format-app-date';
 import { restoreMatSort } from '../../utils/table-sort-utils';
@@ -13,7 +13,8 @@ import { AppSettingsService } from '../../services/app-settings.service';
 import { QueueApiService } from '../../services/queue-api.service';
 import { QueueRefreshService } from '../../services/queue-refresh.service';
 import { InfoIconWidget } from '../../widgets/info-icon/info-icon.widget';
-import { QueueActionDialog, QueueDialogData } from './queue-action-dialog';
+import { QueueDialogData } from './queue-action-dialog/queue-action-dialog.component';
+import { entry, instance, sonarr } from './testing/queue.fixtures';
 import { QueuePage } from './queue.page';
 import { queueComparator } from './queue-sort';
 
@@ -30,7 +31,7 @@ const translations: Record<string, string> = {
   'queue.column.languages': 'Languages',
   'queue.column.quality': 'Quality',
   'queue.column.customFormatScore': 'Custom Format Score',
-  'queue.column.size': 'Size',
+  'queue.column.progress': 'Progress',
   'queue.column.status': 'Status',
   'queue.empty': 'The queue is empty.',
   'queue.instanceError': 'The queue could not be read from: {names}.',
@@ -56,54 +57,17 @@ const translations: Record<string, string> = {
 
 const MEDIA: number = 1;
 const YEAR_OR_EPISODE: number = 2;
-const LANGUAGES: number = 3;
-const QUALITY: number = 4;
+const QUALITY: number = 3;
+const LANGUAGES: number = 4;
 const SCORE: number = 5;
-const SIZE: number = 6;
-
-function entry(overrides: Partial<QueueEntry> = {}): QueueEntry {
-  return {
-    queueId: 1,
-    releaseTitle: 'Sample.Release.2026',
-    mediaTitle: 'Sample Movie',
-    year: 2026,
-    seasonNumber: null,
-    episodeNumber: null,
-    languages: ['German'],
-    quality: 'WEBDL-1080p',
-    customFormatScore: 12,
-    customFormatNames: [],
-    size: 1073741824,
-    state: 'downloading',
-    details: { status: 'downloading', messages: null, delayedUntil: null },
-    ...overrides,
-  };
-}
-
-function instance(overrides: Partial<QueueInstanceStatus> = {}): QueueInstanceStatus {
-  return {
-    instanceId: 'radarr-1',
-    name: 'Radarr Main',
-    application: 'Radarr',
-    loaded: true,
-    stale: false,
-    error: null,
-    fetchedAt: '2026-12-14T10:00:00.000Z',
-    entries: [],
-    ...overrides,
-  };
-}
-
-function sonarr(entries: readonly QueueEntry[]): QueueInstanceStatus {
-  return instance({ instanceId: 'sonarr-1', name: 'Sonarr Main', application: 'Sonarr', entries });
-}
+const PROGRESS: number = 6;
 
 describe('QueuePage', () => {
   let fixture: ComponentFixture<QueuePage>;
-  let api: { fetchQueue: MockInstance };
+  let api: { fetchQueue: MockInstance; grab: MockInstance };
+  const open = vi.fn();
   let current: Subject<QueueResponse>;
   let visibility: string;
-  const openDialog = vi.fn<(component: typeof QueueActionDialog, config: { data: QueueDialogData }) => void>();
 
   function sortBy(section: 'Radarr' | 'Sonarr', column: string): void {
     const header = fixture.nativeElement.querySelector(`[data-application="${section}"] th.mat-column-${column}`);
@@ -147,11 +111,11 @@ describe('QueuePage', () => {
   }
 
   beforeEach(async () => {
-    openDialog.mockClear();
     visibility = 'visible';
     Object.defineProperty(document, 'visibilityState', { configurable: true, get: (): string => visibility });
     current = new Subject<QueueResponse>();
-    api = { fetchQueue: vi.fn<QueueApiService['fetchQueue']>().mockReturnValue(current) };
+    open.mockReset();
+    api = { fetchQueue: vi.fn<QueueApiService['fetchQueue']>().mockReturnValue(current), grab: vi.fn<QueueApiService['grab']>() };
 
     const appSettingsService: Pick<AppSettingsService, 'formatDate' | 'localeId' | 'sizeUnitSystem'> = {
       sizeUnitSystem: signal('Binary'),
@@ -176,7 +140,7 @@ describe('QueuePage', () => {
       imports: [QueuePage],
       providers: [
         { provide: QueueApiService, useValue: api },
-        { provide: MatDialog, useValue: { open: openDialog } },
+        { provide: MatDialog, useValue: { open } },
         { provide: AppSettingsService, useValue: appSettingsService },
         { provide: AppI18nService, useValue: appI18nService },
         provideRouter([]),
@@ -186,48 +150,153 @@ describe('QueuePage', () => {
     fixture = TestBed.createComponent(QueuePage);
   });
 
-  it('groups selected queue IDs by instance, locks running rows and keeps failed rows selected', async () => {
-    const first = sonarr([entry(), entry({ queueId: 2 })]);
-    const second = instance({ instanceId: 'sonarr-2', application: 'Sonarr', entries: [entry()] });
-    await render([first, second]);
-    const table: HTMLElement = fixture.nativeElement.querySelector('[data-application="Sonarr"]');
-    const all = table.querySelector<HTMLInputElement>('th input')!;
-    all.click();
+  function table(application: 'Radarr' | 'Sonarr'): HTMLElement {
+    return fixture.nativeElement.querySelector(`[data-application="${application}"]`);
+  }
+
+  function publish(instances: QueueInstanceStatus[]): void {
+    api.fetchQueue.mockReturnValue(of({ fetchedAt: '2026-12-14T10:01:00Z', instances }));
+    TestBed.inject(QueueRefreshService).receive(['queue']);
     fixture.detectChanges();
-    const cancel: HTMLButtonElement = fixture.nativeElement.querySelector('.bulk button:last-child');
-    cancel.click();
-    const data = openDialog.mock.calls[0][1].data;
+  }
+
+  it('keeps only live selections across sorting and scopes bulk actions to the application and instance', async () => {
+    const first = instance({ instanceId: 'same', entries: [entry({ mediaTitle: 'Beta' }), entry({ queueId: 2, mediaTitle: 'Gamma' })] });
+    const second = instance({ instanceId: 'second', entries: [entry({ mediaTitle: 'Alpha' })] });
+    const series = instance({ ...sonarr([entry()]), instanceId: 'same' });
+    await render([first, second, series]);
+    const movies = table('Radarr');
+    const remove = movies.querySelector<HTMLButtonElement>('.queue-section-header button')!;
+    const selectAll = movies.querySelector<HTMLInputElement>('thead input')!;
+    expect(remove.disabled).toBe(true);
+    table('Sonarr').querySelector<HTMLInputElement>('tbody input')!.click();
+    fixture.detectChanges();
+    expect(remove.disabled).toBe(true);
+    selectAll.click();
+    fixture.detectChanges();
+    sortBy('Radarr', 'movie');
+    publish([series, second, { ...first, entries: [entry({ queueId: 2, mediaTitle: 'Gamma' })] }]);
+    expect(movies.querySelectorAll('tbody input:checked')).toHaveLength(2);
+    remove.click();
+    const data: QueueDialogData = open.mock.calls[0][1].data;
     expect(data.action).toBe('cancel');
-    expect(data.selections).toEqual([
-      { instance: first, queueIds: [1, 2] },
-      { instance: second, queueIds: [1] },
+    expect(data.selections.map((s) => [s.instance.instanceId, s.queueIds])).toEqual([
+      ['second', [1]],
+      ['same', [2]],
     ]);
-    data.report({ instance: first, queueIds: [1], issue: 'running' });
-    data.report({ instance: first, queueIds: [2], issue: null });
-    data.report({ instance: second, queueIds: [1], issue: 'changed' });
-    fixture.detectChanges();
-    expect(all.indeterminate).toBe(true);
-    expect(table.querySelectorAll('tbody input:checked')).toHaveLength(2);
-    expect(table.querySelectorAll('td.mat-column-actions button:disabled')).toHaveLength(2);
-    expect(table.querySelector('[role=status].running')?.textContent).toContain('queue.running');
-    cancel.click();
-    expect(openDialog.mock.calls[1][1].data.selections).toEqual([{ instance: second, queueIds: [1] }]);
-    data.report({ instance: first, queueIds: [1], issue: null });
-    fixture.detectChanges();
-    expect(table.querySelectorAll('td.mat-column-actions button:disabled')).toHaveLength(0);
-    expect(table.querySelectorAll('tbody input:checked')).toHaveLength(1);
+    data.report({ instance: second, queueIds: [1], issue: null });
+    data.report({ instance: first, queueIds: [2], issue: 'changed' });
+    publish([series, first, second]);
+    expect(selectAll.indeterminate).toBe(true);
+    expect(movies.querySelectorAll('tbody input:checked')).toHaveLength(1);
+    expect(movies.querySelector('tbody input:checked')?.closest('tr')?.textContent).toContain('Gamma');
+    expect(table('Sonarr').querySelector('tbody input:checked')).not.toBeNull();
+    remove.click();
+    expect(open.mock.calls[1][1].data.selections).toEqual([{ instance: first, queueIds: [2] }]);
   });
 
-  it('opens a row import independently of the current selection', async () => {
-    const movies = instance({ entries: [entry()] });
-    await render([movies, sonarr([entry()])]);
-    rows('Sonarr')[0].querySelector('input')!.click();
+  it('edits only the clicked row and keeps a running import locked across refreshes', async () => {
+    const movies = instance({ entries: [entry({ mediaTitle: 'Alpha' }), entry({ queueId: 2, mediaTitle: 'Beta' })] });
+    await render([movies]);
+    table('Radarr').querySelector<HTMLInputElement>('thead input')!.click();
     fixture.detectChanges();
-    rows('Radarr')[0].querySelector<HTMLButtonElement>('.mat-column-actions button')!.click();
-    const data = openDialog.mock.calls[0][1].data;
+    rows('Radarr')[1].querySelector<HTMLButtonElement>('.mat-column-actions button')!.click();
+    const data: QueueDialogData = open.mock.calls[0][1].data;
     expect(data.action).toBe('import');
-    expect(data.selections).toEqual([{ instance: movies, queueIds: [1] }]);
-    expect(rows('Sonarr')[0].querySelector('input')!.checked).toBe(true);
+    expect(data.selections).toEqual([{ instance: movies, queueIds: [2] }]);
+    data.report({ instance: movies, queueIds: [2], issue: 'running' });
+    publish([movies]);
+    expect(rows('Radarr')[1].querySelectorAll('button:disabled')).toHaveLength(2);
+    table('Radarr').querySelector<HTMLButtonElement>('.queue-section-header button')!.click();
+    expect(open.mock.calls[1][1].data.selections).toEqual([{ instance: movies, queueIds: [1] }]);
+    rows('Radarr')[0].querySelector<HTMLInputElement>('input')!.click();
+    fixture.detectChanges();
+    table('Radarr').querySelector<HTMLButtonElement>('.queue-section-header button')!.click();
+    expect(open).toHaveBeenCalledTimes(2);
+    publish([{ ...movies, entries: [] }]);
+    data.report({ instance: movies, queueIds: [2], issue: 'failed' });
+    publish([movies]);
+    expect(table('Radarr').querySelector('tbody input:checked')).toBeNull();
+    expect(table('Radarr').querySelector('[role=status]')).toBeNull();
+  });
+
+  it.each(['Radarr', 'Sonarr'] as const)('locks and deselects a delayed %s row until the grab completes', async (application) => {
+    const grab = new Subject<void>();
+    api.grab.mockReturnValue(grab);
+    const delayed = instance({ application, entries: [entry({ state: 'delayed', details: { status: 'delay' } })] });
+    await render([delayed]);
+    const section = table(application);
+    const checkbox = section.querySelector<HTMLInputElement>('tbody input')!;
+    const all = section.querySelector<HTMLInputElement>('thead input')!;
+    const start = section.querySelector<HTMLButtonElement>('.mat-column-actions button')!;
+    checkbox.click();
+    fixture.detectChanges();
+    start.click();
+    start.click();
+    fixture.detectChanges();
+    expect(api.grab).toHaveBeenCalledExactlyOnceWith({
+      application,
+      instanceId: delayed.instanceId,
+      connectionId: delayed.connectionId,
+      queueId: 1,
+      releaseTitle: 'Sample.Release.2026',
+    });
+    expect(start.querySelector('.spinning')?.textContent).toContain('progress_activity');
+    expect(section.querySelector('[role=status]')).toBeNull();
+    expect(section.querySelectorAll('.mat-column-actions button:disabled')).toHaveLength(2);
+    expect(checkbox.checked).toBe(false);
+    expect(checkbox.disabled).toBe(true);
+    expect(all.disabled).toBe(true);
+    publish([{ ...delayed, entries: [entry()] }]);
+    expect(start.disabled).toBe(true);
+    grab.next();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(start.textContent).toContain('edit');
+    expect(checkbox.checked).toBe(false);
+    expect(checkbox.disabled).toBe(false);
+    expect(all.disabled).toBe(false);
+  });
+
+  it('shows a failed grab, allows retry and clears the error after success', async () => {
+    api.grab.mockReturnValueOnce(throwError(() => new Error('lost'))).mockReturnValueOnce(of(undefined));
+    await render([instance({ entries: [entry({ state: 'delayed' })] })]);
+    const row = rows('Radarr')[0];
+    const start = row.querySelector<HTMLButtonElement>('.mat-column-actions button')!;
+    start.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(row.querySelector('[role=status]')?.textContent).toContain('queue.grabFailed');
+    expect(start.disabled).toBe(false);
+    start.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(row.querySelector('[role=status]')).toBeNull();
+    expect(api.grab).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(['success', 'failure'])('ignores a late grab %s after removal by a live update', async (outcome) => {
+    const grab = new Subject<void>();
+    api.grab.mockReturnValue(grab);
+    const delayed = instance({ entries: [entry({ state: 'delayed' })] });
+    await render([delayed]);
+    rows('Radarr')[0].querySelector<HTMLButtonElement>('.mat-column-actions button')!.click();
+    publish([instance()]);
+    if (outcome === 'success') grab.next();
+    else grab.error(new Error('late'));
+    await fixture.whenStable();
+    publish([delayed]);
+    expect(table('Radarr').querySelector('[role=status]')).toBeNull();
+    expect(table('Radarr').querySelector('tbody input:disabled')).toBeNull();
+  });
+
+  it('names stale instances and falls back when both titles are missing', async () => {
+    await render([
+      instance({ stale: true, entries: [entry({ mediaTitle: null, releaseTitle: null })] }),
+      instance({ instanceId: 'other' }),
+    ]);
+    expect(table('Radarr').querySelector('.queue-stale')?.textContent).toContain('Radarr Main');
+    expect(titles('Radarr')).toEqual(['N/A']);
   });
 
   it('answers the first read with the loading section', async () => {
@@ -256,16 +325,26 @@ describe('QueuePage', () => {
         ),
       ].map((header: HTMLTableCellElement): string => (header.textContent ?? '').trim());
 
-    expect(headers('Radarr')).toEqual(['', 'Status', 'Movie', 'Year', 'Languages', 'Quality', 'Custom Format Score', 'Size', 'Actions']);
+    expect(headers('Radarr')).toEqual([
+      '',
+      'Status',
+      'Movie',
+      'Year',
+      'Quality',
+      'Languages',
+      'Custom Format Score',
+      'Progress',
+      'Actions',
+    ]);
     expect(headers('Sonarr')).toEqual([
       '',
       'Status',
       'Series',
       'Episode',
-      'Languages',
       'Quality',
+      'Languages',
       'Custom Format Score',
-      'Size',
+      'Progress',
       'Actions',
     ]);
   });
@@ -361,7 +440,7 @@ describe('QueuePage', () => {
     ]);
 
     expect(cellText('Radarr', 0, MEDIA)).toBe('Sample.Release.2026');
-    for (const column of [YEAR_OR_EPISODE, LANGUAGES, QUALITY, SCORE, SIZE]) {
+    for (const column of [YEAR_OR_EPISODE, LANGUAGES, QUALITY, SCORE, PROGRESS]) {
       expect(cellText('Radarr', 0, column)).toContain('N/A');
     }
   });
@@ -372,22 +451,22 @@ describe('QueuePage', () => {
     expect(cellText('Radarr', 0, MEDIA)).toBe('Sample Movie');
   });
 
-  it('names every instance of the same kind below the title', async () => {
+  it('shows the instance column for multiple instances of the same kind', async () => {
     await render([
       instance({ instanceId: 'radarr-1', name: 'Movies One', entries: [entry({ queueId: 1 })] }),
       instance({ instanceId: 'radarr-2', name: 'Movies Two', entries: [entry({ queueId: 2 })] }),
     ]);
 
     const names: NodeListOf<Element> = (fixture.nativeElement as HTMLElement).querySelectorAll(
-      '.queue-section[data-application="Radarr"] .queue-media-instance',
+      '.queue-section[data-application="Radarr"] td.mat-column-instance',
     );
     expect([...names].map((name: Element): string => name.textContent?.trim())).toEqual(['Movies One', 'Movies Two']);
   });
 
-  it('leaves the instance name away for a single instance', async () => {
+  it('hides the instance column for a single instance', async () => {
     await render([instance({ entries: [entry()] })]);
 
-    expect((fixture.nativeElement as HTMLElement).querySelectorAll('.queue-media-instance')).toHaveLength(0);
+    expect((fixture.nativeElement as HTMLElement).querySelectorAll('.mat-column-instance')).toHaveLength(0);
   });
 
   it('keeps a scored zero and a negative score apart from an unreported score', async () => {
@@ -466,10 +545,47 @@ describe('QueuePage', () => {
     expect(status.messageText()).toBe('Reported status: movingFiles');
   });
 
+  it('updates the bar and downloaded bytes when only the remaining size changes', async () => {
+    const snapshot = (sizeLeft: number) => instance({ entries: [entry({ sizeLeft })] });
+    await render([snapshot(1073741824)]);
+    const bar = table('Radarr').querySelector<HTMLElement>('[role="progressbar"]')!;
+    expect(bar.getAttribute('aria-valuenow')).toBe('0');
+    expect(bar.textContent?.trim()).toBe('0 B / 1.0 GiB');
+    publish([snapshot(536870912)]);
+    expect(bar.getAttribute('aria-valuenow')).toBe('50');
+    expect(bar.style.getPropertyValue('--progress')).toBe('50%');
+    expect(bar.textContent?.trim()).toBe('512 MiB / 1.0 GiB');
+    publish([snapshot(0)]);
+    expect(bar.getAttribute('aria-valuenow')).toBe('100');
+    expect(bar.getAttribute('aria-valuetext')).toBe('1.0 GiB / 1.0 GiB');
+  });
+
+  it('keeps paused progress but omits misleading bars for delayed releases and invalid sizes', async () => {
+    await render([
+      sonarr([
+        entry({ state: 'paused', size: 400, sizeLeft: 100 }),
+        entry({ queueId: 2, state: 'delayed', sizeLeft: 0 }),
+        entry({ queueId: 3, size: 0, sizeLeft: 0 }),
+        entry({ queueId: 4, size: 100, sizeLeft: 101 }),
+        entry({ queueId: 5, size: 100, sizeLeft: -1 }),
+      ]),
+    ]);
+    const bars = table('Sonarr').querySelectorAll('[role="progressbar"]');
+    expect(bars).toHaveLength(1);
+    expect(bars[0].getAttribute('aria-valuenow')).toBe('75');
+    expect(bars[0].textContent?.trim()).toBe('300 B / 400 B');
+  });
+
+  it('sorts by completion with unknown progress last in both directions', () => {
+    const entries = [entry({ size: 100, sizeLeft: 20 }), entry({ size: 200, sizeLeft: 150 }), entry({ size: 300 })];
+    expect(entries.sort(queueComparator({ active: 'size', direction: 'asc' }, 'en')).map((item) => item.size)).toEqual([200, 100, 300]);
+    expect(entries.sort(queueComparator({ active: 'size', direction: 'desc' }, 'en')).map((item) => item.size)).toEqual([100, 200, 300]);
+  });
+
   it('reads sizes with the configured binary units', async () => {
     await render([instance({ entries: [entry({ size: 1073741824 })] })]);
 
-    expect(cellText('Radarr', 0, SIZE)).toBe('1.0 GiB');
+    expect(cellText('Radarr', 0, PROGRESS)).toBe('1.0 GiB');
   });
 
   it('keeps the rows of the instances that answered and names the one that failed', async () => {
@@ -653,6 +769,25 @@ describe('Queue sorting', () => {
     const names = ['SDTV', 'Bluray-720p', 'HDTV-1080p', 'WEBDL-1080p', 'Bluray-1080p', 'Remux-1080p', 'WEBRip-2160p', null];
     const releases = names.map((quality) => entry({ quality })).reverse();
     expect(sorted(releases, 'quality').map((item) => item.quality)).toEqual(names);
+  });
+
+  it('recognises resolution aliases, source ranks and missing quality names', () => {
+    const names = ['UHD Remux', '4K WEB-DL', 'HDTV-1080p', 'WEBRip-1080p', '1080p', 'DVD', 'CAM', 'Experimental', null];
+    expect(
+      sorted(
+        names.map((quality) => entry({ quality })),
+        'quality',
+      ).map((item) => item.quality),
+    ).toEqual(['CAM', 'DVD', '1080p', 'HDTV-1080p', 'WEBRip-1080p', '4K WEB-DL', 'UHD Remux', 'Experimental', null]);
+    const same = ['Other-720p', 'Another-720p'].map((quality) => entry({ quality }));
+    expect(sorted(same, 'quality')[0].quality).toBe('Another-720p');
+  });
+
+  it('uses the title to break equal delay deadlines', () => {
+    const delayed = ['Beta', 'Alpha'].map((mediaTitle) =>
+      entry({ mediaTitle, state: 'delayed', details: { delayedUntil: '2026-03-04T10:00:00Z' } }),
+    );
+    expect(sorted(delayed, 'status').map((item) => item.mediaTitle)).toEqual(['Alpha', 'Beta']);
   });
 
   it('ignores stored columns that do not belong to the table', () => {

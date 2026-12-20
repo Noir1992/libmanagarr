@@ -73,6 +73,18 @@ describe('InfoIconWidget', () => {
     expect(layout.arrowOffset).toBe(45);
   });
 
+  it.each([
+    { top: 288, bottom: 312, placement: 'below', y: 324, maxHeight: 271 },
+    { top: 300, bottom: 324, placement: 'above', y: 5, maxHeight: 283 },
+  ])('fits a long panel $placement the trigger on mobile', ({ top, bottom, placement, y, maxHeight }) => {
+    const layout = fixture.componentInstance['computeLayout'](
+      { left: 180, right: 204, top, bottom },
+      { width: 380, height: 318 },
+      { width: 390, height: 600 },
+    );
+    expect(layout).toMatchObject({ placement, panelY: y, maxHeight });
+  });
+
   it('keeps the panel five pixels from the viewport edge and tracks the arrow along the panel', () => {
     const component = fixture.componentInstance;
 
@@ -119,6 +131,31 @@ describe('InfoIconWidget', () => {
     const arrowCenterY = arrowRect.top + arrowRect.height / 2;
     const buttonCenterY = buttonRect.top + buttonRect.height / 2;
     expect(Math.abs(arrowCenterY - buttonCenterY)).toBeLessThanOrEqual(2);
+  });
+
+  it('keeps the measured width when the popover opens to the left of the icon', async () => {
+    fixture.componentRef.setInput('wide', true);
+    fixture.componentRef.setInput(
+      'messageText',
+      'Not a Custom Format. This episode could not be matched automatically. Review the selected series and episode before importing this file.',
+    );
+    const host: HTMLElement = fixture.nativeElement;
+    Object.assign(host.style, { position: 'fixed', top: '100px', right: '10px' });
+    fixture.detectChanges();
+
+    const button = host.querySelector('button')!;
+    const ghost = host.querySelector<HTMLElement>('.info-popover-ghost')!;
+    ghost.style.width = '240px'; // Leave enough room on the left in the unit test viewport.
+    const measured = ghost.offsetWidth;
+    button.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const panel = overlayContainer.getContainerElement().querySelector<HTMLElement>('.info-popover')!;
+    expect(panel.classList).toContain('info-popover--left');
+    expect(panel.offsetWidth).toBe(measured);
+    expect(button.getBoundingClientRect().left - panel.getBoundingClientRect().right).toBeCloseTo(12, 0);
   });
 
   it('closes the popover on backdrop click', async () => {

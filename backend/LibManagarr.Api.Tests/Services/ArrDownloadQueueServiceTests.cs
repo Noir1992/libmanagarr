@@ -283,6 +283,45 @@ public sealed class ArrDownloadQueueServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task ProgressChecksTargetOnlyDownloadingInstancesAndPublishByteChangesUntilPaused()
+    {
+        var downloads = Downloads();
+        var cache = new QueueSnapshotCache(clock, changes);
+        List<string> hosts = [];
+        string status = "downloading";
+        int sizeleft = 75;
+        using HttpClient http = new(new Handler(request =>
+        {
+            string host = request.RequestUri!.Host;
+            hosts.Add(host);
+            var row = new { id = 1, size = 100, sizeleft, status = host == "sonarr.invalid" ? status : "delay" };
+            return Json(JsonSerializer.Serialize(new { totalRecords = 1, records = new[] { row } }));
+        }));
+        ArrDownloadQueueService service = new(settings, downloads, new(http), cache, NullLogger<ArrDownloadQueueService>.Instance);
+        await service.CheckAsync(default);
+        Assert.Equal(new ArrInstanceEvent(ArrApplicationKind.Sonarr, "instance"), Assert.Single(cache.DownloadingInstances()));
+
+        using var subscription = changes.Subscribe();
+        Assert.True(subscription.Reader.TryRead(out _));
+        sizeleft = 25;
+        await service.CheckAsync(default, cache.DownloadingInstances(), false);
+        Assert.True(subscription.Reader.TryRead(out var update));
+        Assert.Equal(["queue"], update.Areas);
+        await service.CheckAsync(default, cache.DownloadingInstances(), false);
+        Assert.False(subscription.Reader.TryRead(out _));
+        status = "paused";
+        await service.CheckAsync(default, cache.DownloadingInstances(), false);
+        Assert.Empty(cache.DownloadingInstances());
+        Assert.Equal(["sonarr.invalid", "radarr.invalid", "sonarr.invalid", "sonarr.invalid", "sonarr.invalid"], hosts);
+
+        status = "downloading";
+        await service.CheckAsync(default);
+        Assert.Single(cache.DownloadingInstances());
+        cache.MarkFailure(ArrApplicationKind.Sonarr, settings.Value.SonarrInstances.Single(), "Timeout");
+        Assert.Empty(cache.DownloadingInstances());
+    }
+
+    [Fact]
     public async Task WebhooksCoalescePerInstanceAndBypassTheIdleInterval()
     {
         var downloads = Downloads();
@@ -393,7 +432,7 @@ public sealed class ArrDownloadQueueServiceTests : IDisposable
         Assert.False(subscription.Reader.TryRead(out _));
         Publish("B");
         Assert.True(subscription.Reader.TryRead(out _));
-        cache.RetainOnly(new HashSet<string>());
+        cache.RetainOnly(new HashSet<ArrInstanceEvent>());
         Assert.True(subscription.Reader.TryRead(out _));
     }
 

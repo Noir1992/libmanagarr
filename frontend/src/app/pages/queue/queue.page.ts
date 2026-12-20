@@ -1,11 +1,14 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnDestroy, OnInit, signal, WritableSignal } from '@angular/core';
+import { MatButtonModule } from '@angular/material/button';
+import { MatIconModule } from '@angular/material/icon';
 import { MatSortModule, Sort } from '@angular/material/sort';
 import { MatTableModule } from '@angular/material/table';
+import { MatCheckbox } from '@angular/material/checkbox';
 import { MatDialog } from '@angular/material/dialog';
-import { QueueAction, QueueIssue, QueueRowResult } from '../../interfaces/queue/queue-action';
-import { QueueActionDialog, QueueDialogData } from './queue-action-dialog';
-import { Subscription } from 'rxjs';
+import { QueueAction, QueueGrab, QueueIssue, QueueRowResult } from '../../interfaces/queue/queue-action';
+import { QueueActionDialogComponent, QueueDialogData } from './queue-action-dialog/queue-action-dialog.component';
+import { firstValueFrom, Subscription } from 'rxjs';
 import { QueueEntry, QueueInstanceStatus, QueueState } from '../../interfaces/queue/queue-entry';
 import { AppI18nService } from '../../services/app-i18n.service';
 import { AppSettingsService } from '../../services/app-settings.service';
@@ -27,6 +30,7 @@ import {
   QUEUE_STATE_LABEL_KEYS,
   QUEUE_STATE_TONES,
   QueueStateTone,
+  queueProgress,
   queueReasons,
   queueTitle,
 } from './queue.utils';
@@ -37,6 +41,7 @@ function rowKey(instance: QueueInstanceStatus, id: number): string {
 
 interface QueueRow {
   readonly key: string;
+  readonly grab: QueueGrab | null;
   readonly title: string;
   readonly instanceName: string | null;
   readonly year: string;
@@ -45,7 +50,8 @@ interface QueueRow {
   readonly quality: string;
   readonly score: string;
   readonly formatNames: readonly string[];
-  readonly size: string;
+  readonly progress: number | null;
+  readonly progressLabel: string;
   readonly state: QueueState;
   readonly tone: QueueStateTone;
   readonly stateLabel: string;
@@ -59,7 +65,8 @@ interface QueueTable {
   readonly application: QueueApplication;
   readonly sort: Sort;
   readonly heading: string;
-  readonly selected: number;
+  readonly selectable: readonly string[];
+  readonly selected: readonly string[];
   readonly columns: readonly string[];
   readonly notConfigured: boolean;
   readonly empty: boolean;
@@ -73,6 +80,9 @@ interface QueueTable {
   selector: 'app-queue-page',
   imports: [
     NgTemplateOutlet,
+    MatButtonModule,
+    MatCheckbox,
+    MatIconModule,
     MatSortModule,
     MatTableModule,
     InfoIconWidget,
@@ -93,7 +103,7 @@ export class QueuePage implements OnInit, OnDestroy {
   private readonly lifetime = inject(DestroyRef);
   private readonly dialog = inject(MatDialog);
   protected readonly selection = signal(new Set<string>());
-  protected readonly issues = signal(new Map<string, QueueIssue | 'running'>());
+  protected readonly issues = signal(new Map<string, QueueIssue | 'running' | 'grabbing'>());
   private subscription?: Subscription;
   protected readonly trackRow = (_index: number, row: QueueRow): string => row.key;
 
@@ -134,7 +144,7 @@ export class QueuePage implements OnInit, OnDestroy {
     this.subscription?.unsubscribe();
   }
 
-  protected toggle(keys: string[], checked: boolean): void {
+  protected toggle(keys: readonly string[], checked: boolean): void {
     const next = new Set(this.selection());
     for (const key of keys) {
       if (checked) next.add(key);
@@ -144,30 +154,52 @@ export class QueuePage implements OnInit, OnDestroy {
   }
 
   protected toggleTable(table: QueueTable): void {
-    this.toggle(
-      table.rows.map((row) => row.key),
-      table.selected !== table.rows.length,
-    );
+    this.toggle(table.selectable, table.selected.length !== table.selectable.length);
+  }
+
+  protected busy(key: string): boolean {
+    const issue = this.issues().get(key);
+    return issue === 'running' || issue === 'grabbing';
   }
 
   protected message(key: string): string {
     const issue = this.issues().get(key);
-    return issue ? this.i18n.t(`queue.${issue}`) : '';
+    return issue && issue !== 'grabbing' ? this.i18n.t(`queue.${issue}`) : '';
   }
 
-  protected open(action: QueueAction, key?: string): void {
+  protected async download(row: QueueRow): Promise<void> {
+    if (!row.grab || this.busy(row.key)) return;
+    this.toggle([row.key], false);
+    this.issues.update((issues) => new Map(issues).set(row.key, 'grabbing'));
+    try {
+      await firstValueFrom(this.queueApi.grab(row.grab));
+      this.issues.update((issues) => {
+        if (issues.get(row.key) !== 'grabbing') return issues;
+        const next = new Map(issues);
+        next.delete(row.key);
+        return next;
+      });
+    } catch {
+      if (this.issues().get(row.key) === 'grabbing') {
+        this.issues.update((issues) => new Map(issues).set(row.key, 'grabFailed'));
+      }
+    }
+  }
+
+  protected open(action: QueueAction, keys: readonly string[]): void {
+    const targets = new Set(keys);
     const selections = this.instances()
       .map((instance) => ({
         instance,
         queueIds: instance.entries
           .map((row) => row.queueId)
-          .filter((id) => this.issues().get(rowKey(instance, id)) !== 'running')
-          .filter((id) => (key ? key === rowKey(instance, id) : this.selection().has(rowKey(instance, id)))),
+          .filter((id) => !this.busy(rowKey(instance, id)))
+          .filter((id) => targets.has(rowKey(instance, id))),
       }))
       .filter((group) => group.queueIds.length);
     if (!selections.length) return;
-    this.dialog.open<QueueActionDialog, QueueDialogData>(QueueActionDialog, {
-      width: '46rem',
+    this.dialog.open<QueueActionDialogComponent, QueueDialogData>(QueueActionDialogComponent, {
+      width: action === 'cancel' ? '34rem' : '74rem',
       maxWidth: '96vw',
       maxHeight: '96dvh',
       data: { action, selections, lifetime: this.lifetime, report: (result) => this.report(result) },
@@ -211,12 +243,19 @@ export class QueuePage implements OnInit, OnDestroy {
     const entries = configured.flatMap((instance) => instance.entries.map((entry) => ({ entry, instance })));
     entries.sort((a, b) => compare(a.entry, b.entry));
 
+    const rows = entries.map(({ entry, instance }) => this.row(entry, instance, showInstanceName));
+    const selectable = rows.map((row) => row.key).filter((key) => this.issues().get(key) !== 'grabbing');
     return {
       application,
       sort,
       heading,
-      columns: ['select', ...columns, 'actions'],
-      selected: entries.filter(({ instance, entry }) => this.selection().has(rowKey(instance, entry.queueId))).length,
+      columns: [
+        'select',
+        ...(showInstanceName ? columns.flatMap((column) => (column === 'status' ? [column, 'instance'] : [column])) : columns),
+        'actions',
+      ],
+      selectable,
+      selected: selectable.filter((key) => this.selection().has(key)),
       notConfigured: !pageLoading && configured.length === 0,
       loading: pageLoading || pending,
       empty:
@@ -235,14 +274,26 @@ export class QueuePage implements OnInit, OnDestroy {
           const note: string = this.i18n.t('queue.stale', { time });
           return showInstanceName ? `${instance.name}: ${note}` : note;
         }),
-      rows: entries.map(({ entry, instance }) => this.row(entry, instance, showInstanceName)),
+      rows,
     };
   }
 
   private row(entry: QueueEntry, instance: QueueInstanceStatus, showInstanceName: boolean): QueueRow {
     const na = this.unavailable();
+    const progress = queueProgress(entry);
+    const total = entry.size === null ? na : this.fileSize.format(entry.size);
     return {
       key: rowKey(instance, entry.queueId),
+      grab:
+        entry.state === 'delayed' && instance.connectionId
+          ? {
+              application: instance.application,
+              instanceId: instance.instanceId,
+              connectionId: instance.connectionId,
+              queueId: entry.queueId,
+              releaseTitle: entry.releaseTitle,
+            }
+          : null,
       title: queueTitle(entry) ?? na,
       instanceName: showInstanceName ? instance.name : null,
       year: entry.year === null ? na : String(entry.year),
@@ -252,7 +303,8 @@ export class QueuePage implements OnInit, OnDestroy {
       // A scored zero stays a zero on its own; only an unreported score reads as not available.
       score: entry.customFormatScore === null ? na : String(entry.customFormatScore),
       formatNames: entry.customFormatNames,
-      size: entry.size === null ? na : this.fileSize.format(entry.size),
+      progress: progress?.percent ?? null,
+      progressLabel: progress ? `${this.fileSize.format(progress.downloaded)} / ${total}` : total,
       state: entry.state,
       tone: QUEUE_STATE_TONES[entry.state],
       stateLabel: this.i18n.t(QUEUE_STATE_LABEL_KEYS[entry.state]),
