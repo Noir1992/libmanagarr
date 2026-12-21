@@ -11,41 +11,6 @@ env:
   IMAGE_NAME: ghcr.io/noir1992/libmanagarr
 
 jobs:
-  backend-tests:
-    name: Backend tests
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
-        with:
-          dotnet-version: '10.0.x'
-      - name: Test
-        run: dotnet test backend/LibManagarr.Backend.sln -c Release --nologo -v minimal
-
-  frontend-tests:
-    name: Frontend tests
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: frontend
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-      # The npm bundled with node 22 (npm 10) cannot read this lockfile's nested
-      # overrides and fails `npm ci` with "Missing: minimatch@10.2.6 from lock file".
-      # Pin the same version the frontend declares (packageManager) and the Dockerfile installs.
-      - run: npm install -g npm@11.12.1 --ignore-scripts
-      - run: npm ci --ignore-scripts
-      - run: npm run lint
-      - run: npx --no-install prettier --check .
-      # The specs run in headless Chromium, so the browser binary has to exist before the first run.
-      - run: npx --no-install playwright install --with-deps chromium
-      - run: npm run test:ci
-
   release-version:
     name: Resolve release version
     runs-on: ubuntu-latest
@@ -58,27 +23,69 @@ jobs:
         id: version
         run: echo "value=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
 
-  e2e:
-    needs: [release-version]
-    uses: ./.github/workflows/e2e.yml
-    with:
-      image-version: ${{ needs.release-version.outputs.version }}
+  verify-main-ci:
+    name: Verify CI passed on main
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      # The release only rebuilds the image with the release version, so it must not start from an untested commit.
+      - name: Require a successful CI run on main for the release commit
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          count=$(gh run list --workflow ci.yml --branch main --event push \
+            --commit "$GITHUB_SHA" --status success --json databaseId --jq 'length')
+          if [[ "$count" -lt 1 ]]; then
+            echo "::error::No successful CI run on main found for commit $GITHUB_SHA. Release from a green main commit."
+            exit 1
+          fi
 
   release-image:
-    name: Publish tested release image
-    needs: [release-version, backend-tests, frontend-tests, e2e]
+    name: Build, smoke test and publish release image
+    needs: [release-version, verify-main-ci]
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
       packages: write
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      - name: Build release image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
-          name: tested-image
-          path: /tmp/tested-image
-      - name: Load tested image
-        run: docker load -i /tmp/tested-image/tested-image.tar
+          context: .
+          load: true
+          tags: libmanagarr:release
+          platforms: linux/amd64
+          build-args: LIBMANAGARR_VERSION=${{ needs.release-version.outputs.version }}
+          cache-from: type=gha
+      - name: Smoke test release image
+        env:
+          VERSION: ${{ needs.release-version.outputs.version }}
+        run: |
+          docker run -d --name smoke -p 8080:8080 libmanagarr:release
+          trap 'docker logs smoke || true; docker rm -f smoke >/dev/null 2>&1 || true' EXIT
+          ready=false
+          for _ in $(seq 1 30); do
+            if curl -fsS -o /dev/null http://localhost:8080/; then
+              ready=true
+              break
+            fi
+            sleep 1
+          done
+          if [[ "$ready" != true ]]; then
+            echo "::error::The release image did not become ready within 30 seconds."
+            exit 1
+          fi
+          docker cp smoke:/app/LibManagarr.Api.dll /tmp/LibManagarr.Api.dll
+          if ! strings -el /tmp/LibManagarr.Api.dll | grep -Fq -- "$VERSION"; then
+            echo "::error::The release image does not carry version '$VERSION'."
+            exit 1
+          fi
       - name: Docker metadata
         id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6
@@ -99,7 +106,13 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Publish tested image
+      - name: Login to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish release image
         env:
           IMAGE_TAGS: ${{ steps.meta.outputs.tags }}
         run: |
@@ -108,6 +121,6 @@ jobs:
             exit 1
           fi
           while IFS= read -r tag; do
-            docker tag libmanagarr:e2e "$tag"
+            docker tag libmanagarr:release "$tag"
             docker push "$tag"
           done <<< "$IMAGE_TAGS"
