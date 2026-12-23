@@ -7,6 +7,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
   effect,
   inject,
   linkedSignal,
@@ -17,6 +18,12 @@ import {
   Signal,
   WritableSignal,
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router } from '@angular/router';
+import { MatDialog } from '@angular/material/dialog';
+import { MatSnackBar } from '@angular/material/snack-bar';
+import { openErrorToast } from '../../utils/feedback-toast-utils';
+import { openMediaDialog } from '../../utils/open-media-dialog';
 import { MatIconButton } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInput } from '@angular/material/input';
@@ -119,6 +126,11 @@ export class LibraryPage implements OnInit, OnDestroy {
   private readonly sonarrApi: SonarrApiService = inject(SonarrApiService);
   private readonly radarrApi: RadarrApiService = inject(RadarrApiService);
   private readonly live = inject(SymlinkLiveService);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly dialog = inject(MatDialog);
+  private readonly snackBar = inject(MatSnackBar);
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute, { optional: true });
   private unsubscribeLive: (() => void) | null = null;
 
   /* I18n signals */
@@ -348,81 +360,10 @@ export class LibraryPage implements OnInit, OnDestroy {
     const items: MediaGridItem[] = [];
 
     for (const table of this.visibleRadarrTables()) {
-      for (const movie of table.movies) {
-        const posterUrl: string | null = `/api/radarr/instances/${table.instanceId}/poster/${movie.id}?w=342`;
-        items.push({
-          kind: 'movie',
-          downloadActivity: movie.downloadActivity,
-          id: movie.id,
-          title: movie.title,
-          size: movie.size,
-          url: movie.url,
-          posterUrl,
-          movieData: { ...movieDetailData(movie, table.instanceName), posterUrl },
-          detailRows: [
-            { label: this.i18n.t('common.column.instance'), value: table.instanceName },
-            { label: this.i18n.t('filter.airStatus'), value: this.airStatusLabel(movie.status), tone: airStatusTone(movie.status) },
-            {
-              key: 'libraryStatus',
-              label: this.i18n.t('filter.fileStatus'),
-              value: this.fileStatusLabel(movie.hasFile),
-              tone: fileStatusTone(movie.hasFile),
-            },
-            { label: this.i18n.t('filter.monitored'), value: this.monitoredLabel(movie.monitored) },
-          ],
-        });
-      }
+      for (const movie of table.movies) items.push(this.movieItem(table, movie));
     }
-
     for (const table of this.visibleSonarrTables()) {
-      for (const series of table.series) {
-        const posterUrl: string | null = `/api/sonarr/instances/${table.instanceId}/poster/${series.id}?w=342`;
-        items.push({
-          kind: 'series',
-          downloadActivity: series.downloadActivity,
-          id: series.id,
-          title: series.title,
-          size: series.totalSize,
-          url: series.url,
-          posterUrl,
-          seriesData: {
-            seasons: series.seasons.map((s) => ({
-              number: s.number,
-              monitored: s.monitored,
-              episodes: s.episodes.map((e) => ({
-                details: episodeDetailData(e, s.number, series, table.instanceName),
-                downloadActivity: e.downloadActivity,
-                number: e.number,
-                title: e.title,
-                customFormatScore: e.customFormatScore,
-                hasFile: e.hasFile,
-                monitored: e.monitored,
-                airDateUtc: e.airDateUtc,
-              })),
-            })),
-            qualityProfileName: series.qualityProfileName,
-            upgradeUntilCustomFormatScore: series.upgradeUntilCustomFormatScore,
-            instanceName: table.instanceName,
-            status: series.status,
-            addedAt: series.addedAt,
-            libraryStatus: this.seriesLibraryStatus(series),
-            monitored: series.monitored,
-            genres: series.genres,
-            tags: series.tags,
-          },
-          detailRows: [
-            { label: this.i18n.t('common.column.instance'), value: table.instanceName },
-            { label: this.i18n.t('filter.airStatus'), value: this.airStatusLabel(series.status), tone: airStatusTone(series.status) },
-            {
-              key: 'libraryStatus',
-              label: this.i18n.t('filter.fileStatus'),
-              value: this.seriesFileStatusLabel(series),
-              tone: this.seriesFileStatusTone(series),
-            },
-            { label: this.i18n.t('filter.seriesMonitored'), value: this.monitoredLabel(series.monitored) },
-          ],
-        });
-      }
+      for (const series of table.series) items.push(this.seriesItem(table, series));
     }
 
     return sortLibraryEntries(
@@ -770,6 +711,17 @@ export class LibraryPage implements OnInit, OnDestroy {
   private readonly mediaTitles = inject(MediaTitlesService);
 
   constructor() {
+    const params = this.route?.snapshot.queryParamMap;
+    const instanceId = params?.get('instance');
+    const series = params?.has('series') ?? false;
+    const id = Number(params?.get(series ? 'series' : 'movie'));
+    if (instanceId && Number.isSafeInteger(id) && id > 0) {
+      effect(() => {
+        if (!this.initialLoadComplete()) return;
+        untracked(() => void this.openLinkedMedia(instanceId, id, series));
+      });
+    }
+
     let previousRules = JSON.stringify([this.appSettingsService.titleSorting(), this.mediaTitles.revision()]);
     effect(() => {
       const rules = JSON.stringify([this.appSettingsService.titleSorting(), this.mediaTitles.revision()]);
@@ -945,6 +897,131 @@ export class LibraryPage implements OnInit, OnDestroy {
   // Titles follow the configured ignored leading words, mirroring the order the backend applies.
   private titleSortKey(title: string): string {
     return buildTitleSortKey(title, this.appSettingsService.titleSorting());
+  }
+
+  private movieItem(table: Pick<RadarrLibraryTable, 'instanceId' | 'instanceName'>, movie: RadarrLibraryMovieTable): MediaGridItem {
+    const posterUrl: string | null = `/api/radarr/instances/${table.instanceId}/poster/${movie.id}?w=342`;
+    return {
+      kind: 'movie',
+      downloadActivity: movie.downloadActivity,
+      id: movie.id,
+      title: movie.title,
+      size: movie.size,
+      url: movie.url,
+      posterUrl,
+      movieData: { ...movieDetailData(movie, table.instanceName), posterUrl },
+      detailRows: [
+        { label: this.i18n.t('common.column.instance'), value: table.instanceName },
+        { label: this.i18n.t('filter.airStatus'), value: this.airStatusLabel(movie.status), tone: airStatusTone(movie.status) },
+        {
+          key: 'libraryStatus',
+          label: this.i18n.t('filter.fileStatus'),
+          value: this.fileStatusLabel(movie.hasFile),
+          tone: fileStatusTone(movie.hasFile),
+        },
+        { label: this.i18n.t('filter.monitored'), value: this.monitoredLabel(movie.monitored) },
+      ],
+    };
+  }
+
+  private seriesItem(table: Pick<SonarrLibraryTable, 'instanceId' | 'instanceName'>, series: SonarrLibrarySeriesTable): MediaGridItem {
+    const posterUrl: string | null = `/api/sonarr/instances/${table.instanceId}/poster/${series.id}?w=342`;
+    return {
+      kind: 'series',
+      downloadActivity: series.downloadActivity,
+      id: series.id,
+      title: series.title,
+      size: series.totalSize,
+      url: series.url,
+      posterUrl,
+      seriesData: {
+        seasons: series.seasons.map((s) => ({
+          number: s.number,
+          monitored: s.monitored,
+          episodes: s.episodes.map((e) => ({
+            details: episodeDetailData(e, s.number, series, table.instanceName),
+            downloadActivity: e.downloadActivity,
+            number: e.number,
+            title: e.title,
+            customFormatScore: e.customFormatScore,
+            hasFile: e.hasFile,
+            monitored: e.monitored,
+            airDateUtc: e.airDateUtc,
+          })),
+        })),
+        qualityProfileName: series.qualityProfileName,
+        upgradeUntilCustomFormatScore: series.upgradeUntilCustomFormatScore,
+        instanceName: table.instanceName,
+        status: series.status,
+        addedAt: series.addedAt,
+        libraryStatus: this.seriesLibraryStatus(series),
+        monitored: series.monitored,
+        genres: series.genres,
+        tags: series.tags,
+      },
+      detailRows: [
+        { label: this.i18n.t('common.column.instance'), value: table.instanceName },
+        { label: this.i18n.t('filter.airStatus'), value: this.airStatusLabel(series.status), tone: airStatusTone(series.status) },
+        {
+          key: 'libraryStatus',
+          label: this.i18n.t('filter.fileStatus'),
+          value: this.seriesFileStatusLabel(series),
+          tone: this.seriesFileStatusTone(series),
+        },
+        { label: this.i18n.t('filter.seriesMonitored'), value: this.monitoredLabel(series.monitored) },
+      ],
+    };
+  }
+
+  private async openLinkedMedia(instanceId: string, id: number, series: boolean): Promise<void> {
+    // Consume the link once so closing the dialog and reloading the library does not reopen it.
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { instance: null, movie: null, series: null },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
+    const current = computed(() => {
+      if (series) {
+        const table = this.sonarrInstanceTables().find((t) => t.instanceId === instanceId);
+        const row = table?.series.find((s) => s.id === id);
+        return table && row ? this.seriesItem(table, row) : undefined;
+      }
+      const table = this.radarrInstanceTables().find((t) => t.instanceId === instanceId);
+      const row = table?.movies.find((m) => m.id === id);
+      return table && row ? this.movieItem(table, row) : undefined;
+    });
+    try {
+      const item = current() ?? (await this.loadHiddenMedia(instanceId, id, series));
+      if (this.destroyed) return;
+      if (item) openMediaDialog(this.dialog, item, current);
+      else openErrorToast(this.snackBar, this.i18n.t('library.details.unavailable'));
+    } catch {
+      if (!this.destroyed) openErrorToast(this.snackBar, this.i18n.t('common.error.loadData'));
+    }
+  }
+
+  // Saved filters can exclude the linked title or its entire instance. Leave the user's list untouched.
+  private async loadHiddenMedia(instanceId: string, id: number, series: boolean): Promise<MediaGridItem | undefined> {
+    const instances = series ? this.sonarrInstances() : this.radarrInstances();
+    const instance = instances.find((candidate) => candidate.id === instanceId);
+    if (!instance) return undefined;
+    const filter: LibraryRequestFilter = {
+      sonarrInstanceFilter: series ? [instanceId] : [],
+      radarrInstanceFilter: series ? [] : [instanceId],
+      sortField: this.sortField(),
+      sortDirection: this.sortDirection(),
+    };
+    if (series) {
+      const result = await firstValueFrom(this.sonarrApi.fetchLibrary(filter).pipe(takeUntilDestroyed(this.destroyRef)));
+      const table = result.instances.find((t) => t.instanceId === instanceId);
+      const row = table?.rows.find((s) => s.seriesId === id);
+      return table && row ? this.seriesItem(table, this.buildSeriesRows([row], instance)[0]) : undefined;
+    }
+    const result = await firstValueFrom(this.radarrApi.fetchLibrary(filter).pipe(takeUntilDestroyed(this.destroyRef)));
+    const table = result.instances.find((t) => t.instanceId === instanceId);
+    const row = table?.rows.find((m) => m.movieId === id);
+    return table && row ? this.movieItem(table, this.buildMovieRows([row], instance)[0]) : undefined;
   }
 
   private upsertRadarrInstanceTable(instanceResult: RadarrLibraryInstanceResult): void {

@@ -14,6 +14,7 @@ function pack(instanceId: string, title: string) {
     entries: [1, 2, 3].map((queueId) => ({
       queueId,
       releaseTitle: title + '.Pack',
+      mediaId: 7,
       mediaTitle: title,
       episodeNumber: queueId,
       seasonNumber: 1,
@@ -130,6 +131,46 @@ async function setup(page: Page, fileNames = ['Part.One.mkv', 'Part.Two.mkv'], e
   await expect(page.locator('tbody tr')).toHaveCount(6);
   return { instances, confirmations, checks };
 }
+
+test('opens the matching series or movie in the library even when IDs overlap or the list is filtered', async ({ page }) => {
+  const { instances } = await setup(page);
+  const instance = (id: string) => ({ id, name: id, baseUrl: 'https://' + id + '.example.org' });
+  await page.route('**/api/settings/instances', (route) =>
+    route.fulfill({ json: { sonarrInstances: [instance('first'), instance('second')], radarrInstances: [instance('first')] } }),
+  );
+  const series = (id: string, title: string) => ({
+    instanceId: id,
+    instanceName: id,
+    rows: [{ seriesId: 7, seriesTitle: title, seriesTitleSlug: title, seasons: [], status: 'continuing' }],
+  });
+  await page.route('**/api/sonarr/instances/library', (route) =>
+    route.fulfill({ json: { instances: [series('second', 'Alpha'), series('first', 'Beta')] } }),
+  );
+  await page.route('**/api/radarr/instances/library', (route) => {
+    const filter = route.request().postDataJSON();
+    const movie = { movieId: 7, movieTitle: 'Beta Movie', movieTitleSlug: 'beta', status: 'released' };
+    const rows = filter.radarrInstanceFilter.includes('first') && !filter.excludedFilters ? [movie] : [];
+    return route.fulfill({ json: { instances: [{ instanceId: 'first', instanceName: 'first', rows }] } });
+  });
+
+  const dialog = page.getByRole('dialog');
+  await page.getByRole('link', { name: 'Open Beta in the library' }).first().click();
+  await expect(page).toHaveURL(/\/library$/);
+  await expect(dialog.getByRole('heading')).toHaveText('Beta');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/queue$/);
+
+  instances[0].application = 'Radarr';
+  await page.evaluate(() => {
+    localStorage.setItem('viewMode:library', 'table');
+    window.dispatchEvent(new Event('queue-snapshot'));
+  });
+  await page.locator('[data-application="Radarr"]').getByRole('link', { name: 'Open Beta in the library' }).first().tap();
+  await expect(page).toHaveURL(/\/library$/);
+  await expect(dialog.getByRole('heading')).toHaveText('Beta Movie');
+});
 
 test('updates download progress in place without dropping the selection', async ({ page }) => {
   const { instances } = await setup(page);

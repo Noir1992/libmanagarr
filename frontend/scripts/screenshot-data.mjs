@@ -151,6 +151,7 @@ const queue = instances.map((instance, i) => ({
         queueId: j + 1,
         releaseTitle: mediaTitle.replaceAll(' ', '.') + (i ? '.2160p.BluRay.HEVC' : `.S01E${['25', '12', '08'][j]}.1080p.WEB-DL`),
         mediaTitle,
+        mediaId: (i ? movies : series).indexOf(mediaTitle) + 1 || null,
         year: i ? [1988, 2013, 2023][j] : null,
         seasonNumber: i ? null : 1,
         episodeNumber: i ? null : [25, 12, 8][j],

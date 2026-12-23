@@ -242,6 +242,7 @@ export const i18nDe: Record<TranslationKey, string> = {
   'libraryTrend.updated': 'Aktualisiert',
   'library.description': 'Zeigt alle Serien und Filme aus allen konfigurierten Instanzen.',
   'library.details.open': 'In {name} öffnen',
+  'library.details.unavailable': 'Dieser Titel ist in der Bibliothek nicht mehr verfügbar.',
   'library.details.yes': 'Ja',
   'library.details.no': 'Nein',
   'library.details.originalResolution': 'Originalauflösung',

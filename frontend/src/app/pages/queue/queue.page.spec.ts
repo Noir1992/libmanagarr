@@ -160,6 +160,17 @@ describe('QueuePage', () => {
     fixture.detectChanges();
   }
 
+  it('links each media ID to its library instance and omits the link for unmatched releases', async () => {
+    await render([
+      instance({ entries: [entry({ mediaId: 7 }), entry({ queueId: 2, mediaId: null, mediaTitle: null })] }),
+      sonarr([entry({ mediaId: 7 })]),
+    ]);
+    const links = (app: 'Radarr' | 'Sonarr') =>
+      Array.from(table(app).querySelectorAll('a.queue-library-link'), (link) => link.getAttribute('href'));
+    expect(links('Radarr')).toEqual(['/library?instance=radarr-1&movie=7']);
+    expect(links('Sonarr')).toEqual(['/library?instance=sonarr-1&series=7']);
+  });
+
   it('keeps only live selections across sorting and scopes bulk actions to the application and instance', async () => {
     const first = instance({ instanceId: 'same', entries: [entry({ mediaTitle: 'Beta' }), entry({ queueId: 2, mediaTitle: 'Gamma' })] });
     const second = instance({ instanceId: 'second', entries: [entry({ mediaTitle: 'Alpha' })] });

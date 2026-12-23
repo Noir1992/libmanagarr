@@ -1,5 +1,6 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnDestroy, OnInit, signal, WritableSignal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatSortModule, Sort } from '@angular/material/sort';
@@ -43,6 +44,7 @@ interface QueueRow {
   readonly key: string;
   readonly grab: QueueGrab | null;
   readonly title: string;
+  readonly libraryLink: { instance: string; movie?: number; series?: number } | null;
   readonly instanceName: string | null;
   readonly year: string;
   readonly episode: string;
@@ -80,6 +82,7 @@ interface QueueTable {
   selector: 'app-queue-page',
   imports: [
     NgTemplateOutlet,
+    RouterLink,
     MatButtonModule,
     MatCheckbox,
     MatIconModule,
@@ -295,6 +298,10 @@ export class QueuePage implements OnInit, OnDestroy {
             }
           : null,
       title: queueTitle(entry) ?? na,
+      libraryLink:
+        entry.mediaId && entry.mediaId > 0
+          ? { instance: instance.instanceId, [instance.application === 'Sonarr' ? 'series' : 'movie']: entry.mediaId }
+          : null,
       instanceName: showInstanceName ? instance.name : null,
       year: entry.year === null ? na : String(entry.year),
       episode: episodeCode(entry) ?? na,

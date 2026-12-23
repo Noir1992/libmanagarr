@@ -197,6 +197,7 @@ export type TranslationKey =
   | 'instances.loading'
   | 'library.description'
   | 'library.details.open'
+  | 'library.details.unavailable'
   | 'library.details.yes'
   | 'library.details.no'
   | 'library.details.originalResolution'

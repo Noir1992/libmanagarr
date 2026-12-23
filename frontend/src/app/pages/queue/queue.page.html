@@ -228,6 +228,12 @@
 
 <ng-template #titleCell let-row>
   <span class="queue-media-title" [title]="row.title">{{ row.title }}</span>
+  @if (row.libraryLink) {
+    @let label = i18n.t('queue.openLibrary', { title: row.title });
+    <a class="queue-library-link" routerLink="/library" [queryParams]="row.libraryLink" [title]="label" [attr.aria-label]="label">
+      <span class="material-symbols-outlined" aria-hidden="true">link</span>
+    </a>
+  }
 </ng-template>
 
 <ng-template #scoreCell let-row>
