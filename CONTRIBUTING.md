@@ -52,6 +52,36 @@ npm --prefix tests/e2e run test:arr         # extended ARR probe, then browser/r
 One-time setup, individual test commands and diagnostics are documented in the
 [E2E README](tests/e2e/README.md#local-arr-webhook-and-download-tests).
 
+## README screenshots
+
+Run these commands from the repository root. The first three commands
+prepare the frontend and Playwright's Chromium browser. Repeat `npm run screenshots` from
+`frontend` whenever the UI changes.
+
+```bash
+cd frontend
+npm ci
+npx playwright install chromium --only-shell
+npm run screenshots
+```
+
+The script builds the Angular app and serves the build directly to Chromium through Playwright.
+It captures each desktop and mobile view in dark and light mode using a fixed clock,
+English labels and sample API responses from
+[`screenshot-data.mjs`](frontend/scripts/screenshot-data.mjs). Posters come from
+`tests/e2e/seeds/baseline.tar.gz`. The capture runs without a backend, Docker or credentials.
+
+`npm run test:cov` also captures the library, series dialog and task settings in a temporary
+directory. It checks the PNG dimensions and theme variants and appends the Node.js coverage
+report to the Angular LCOV file. The checked-in screenshots stay unchanged.
+
+Review the PNGs in [docs/screenshots](docs/screenshots) before committing them. Each device
+folder contains matching `dark` and `light` subfolders. Desktop images
+are 1920 × 1080 pixels. The poster grid uses a 1280 × 720 viewport at 1.5× scale to fit the five
+sample titles in one row. Mobile images use a 390 × 844 viewport. To add a view, extend
+`views` in [`screenshots.mjs`](frontend/scripts/screenshots.mjs) and add both theme variants
+to the Desktop and Mobile sections of the [README gallery](README.md#screenshots), dark first.
+
 ## Lint and formatting
 
 ```bash

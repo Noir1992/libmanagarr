@@ -35,6 +35,372 @@ Sonarr or Radarr required.
 
 ---
 
+## Screenshots
+
+![LibManagarr desktop library in dark mode with sample data](docs/screenshots/desktop/dark/library.png)
+
+<details>
+<summary><strong>Desktop</strong></summary>
+
+Each pair shows dark mode on the left and light mode on the right.
+
+<details>
+<summary>Library and navigation</summary>
+
+**Library poster grid**
+
+<p align="center">
+  <img src="docs/screenshots/desktop/dark/library.png" width="48%" alt="Library poster grid on desktop in dark mode">
+  <img src="docs/screenshots/desktop/light/library.png" width="48%" alt="Library poster grid on desktop in light mode">
+</p>
+
+**Movies and series in table view**
+
+<p align="center">
+  <img src="docs/screenshots/desktop/dark/library-table.png" width="48%" alt="Movies and series in table view on desktop in dark mode">
+  <img src="docs/screenshots/desktop/light/library-table.png" width="48%" alt="Movies and series in table view on desktop in light mode">
+</p>
+
+**Library filters**
+
+<p align="center">
+  <img src="docs/screenshots/desktop/dark/filters.png" width="48%" alt="Library filters on desktop in dark mode">
+  <img src="docs/screenshots/desktop/light/filters.png" width="48%" alt="Library filters on desktop in light mode">
+</p>
+
+**Movie details**
+
+<p align="center">
+  <img src="docs/screenshots/desktop/dark/movie.png" width="48%" alt="Movie details on desktop in dark mode">
+  <img src="docs/screenshots/desktop/light/movie.png" width="48%" alt="Movie details on desktop in light mode">
+</p>
+
+**Series and episodes**
+
+<p align="center">
+  <img src="docs/screenshots/desktop/dark/series.png" width="48%" alt="Series and episodes on desktop in dark mode">
+  <img src="docs/screenshots/desktop/light/series.png" width="48%" alt="Series and episodes on desktop in light mode">
+</p>
+
+**Compact sidebar**
+
+<p align="center">
+  <img src="docs/screenshots/desktop/dark/navigation.png" width="48%" alt="Compact sidebar on desktop in dark mode">
+  <img src="docs/screenshots/desktop/light/navigation.png" width="48%" alt="Compact sidebar on desktop in light mode">
+</p>
+
+</details>
+
+<details>
+<summary>Requests, queue and symlinks</summary>
+
+**Seerr requests**
+
+<p align="center">
+  <img src="docs/screenshots/desktop/dark/requests.png" width="48%" alt="Seerr requests on desktop in dark mode">
+  <img src="docs/screenshots/desktop/light/requests.png" width="48%" alt="Seerr requests on desktop in light mode">
+</p>
+
+**Download queue**
+
+<p align="center">
+  <img src="docs/screenshots/desktop/dark/queue.png" width="48%" alt="Download queue on desktop in dark mode">
+  <img src="docs/screenshots/desktop/light/queue.png" width="48%" alt="Download queue on desktop in light mode">
+</p>
+
+**Suggested links between movies and series specials**
+
+<p align="center">
+  <img src="docs/screenshots/desktop/dark/symlinks.png" width="48%" alt="Suggested links between movies and series specials on desktop in dark mode">
+  <img src="docs/screenshots/desktop/light/symlinks.png" width="48%" alt="Suggested links between movies and series specials on desktop in light mode">
+</p>
+
+</details>
+
+<details>
+<summary>Calendar</summary>
+
+**Weekly releases**
+
+<p align="center">
+  <img src="docs/screenshots/desktop/dark/calendar.png" width="48%" alt="Weekly releases on desktop in dark mode">
+  <img src="docs/screenshots/desktop/light/calendar.png" width="48%" alt="Weekly releases on desktop in light mode">
+</p>
+
+**Monthly releases**
+
+<p align="center">
+  <img src="docs/screenshots/desktop/dark/calendar-month.png" width="48%" alt="Monthly releases on desktop in dark mode">
+  <img src="docs/screenshots/desktop/light/calendar-month.png" width="48%" alt="Monthly releases on desktop in light mode">
+</p>
+
+**Release agenda**
+
+<p align="center">
+  <img src="docs/screenshots/desktop/dark/calendar-agenda.png" width="48%" alt="Release agenda on desktop in dark mode">
+  <img src="docs/screenshots/desktop/light/calendar-agenda.png" width="48%" alt="Release agenda on desktop in light mode">
+</p>
+
+</details>
+
+<details>
+<summary>Statistics and history</summary>
+
+**Media formats and codecs**
+
+<p align="center">
+  <img src="docs/screenshots/desktop/dark/codec-statistics.png" width="48%" alt="Media formats and codecs on desktop in dark mode">
+  <img src="docs/screenshots/desktop/light/codec-statistics.png" width="48%" alt="Media formats and codecs on desktop in light mode">
+</p>
+
+**Library growth and change history**
+
+<p align="center">
+  <img src="docs/screenshots/desktop/dark/library-trend.png" width="48%" alt="Library growth and change history on desktop in dark mode">
+  <img src="docs/screenshots/desktop/light/library-trend.png" width="48%" alt="Library growth and change history on desktop in light mode">
+</p>
+
+</details>
+
+<details>
+<summary>Settings and maintenance</summary>
+
+**General settings**
+
+<p align="center">
+  <img src="docs/screenshots/desktop/dark/settings.png" width="48%" alt="General settings on desktop in dark mode">
+  <img src="docs/screenshots/desktop/light/settings.png" width="48%" alt="General settings on desktop in light mode">
+</p>
+
+**Sonarr, Radarr and Seerr connections**
+
+<p align="center">
+  <img src="docs/screenshots/desktop/dark/settings-connections.png" width="48%" alt="Sonarr, Radarr and Seerr connections on desktop in dark mode">
+  <img src="docs/screenshots/desktop/light/settings-connections.png" width="48%" alt="Sonarr, Radarr and Seerr connections on desktop in light mode">
+</p>
+
+**Symlink settings**
+
+<p align="center">
+  <img src="docs/screenshots/desktop/dark/settings-symlinks.png" width="48%" alt="Symlink settings on desktop in dark mode">
+  <img src="docs/screenshots/desktop/light/settings-symlinks.png" width="48%" alt="Symlink settings on desktop in light mode">
+</p>
+
+**Scheduled tasks**
+
+<p align="center">
+  <img src="docs/screenshots/desktop/dark/settings-tasks.png" width="48%" alt="Scheduled tasks on desktop in dark mode">
+  <img src="docs/screenshots/desktop/light/settings-tasks.png" width="48%" alt="Scheduled tasks on desktop in light mode">
+</p>
+
+**Backup and restore**
+
+<p align="center">
+  <img src="docs/screenshots/desktop/dark/settings-backup.png" width="48%" alt="Backup and restore on desktop in dark mode">
+  <img src="docs/screenshots/desktop/light/settings-backup.png" width="48%" alt="Backup and restore on desktop in light mode">
+</p>
+
+**Application logs**
+
+<p align="center">
+  <img src="docs/screenshots/desktop/dark/logs.png" width="48%" alt="Application logs on desktop in dark mode">
+  <img src="docs/screenshots/desktop/light/logs.png" width="48%" alt="Application logs on desktop in light mode">
+</p>
+
+**Release notes**
+
+<p align="center">
+  <img src="docs/screenshots/desktop/dark/releases.png" width="48%" alt="Release notes on desktop in dark mode">
+  <img src="docs/screenshots/desktop/light/releases.png" width="48%" alt="Release notes on desktop in light mode">
+</p>
+
+</details>
+
+</details>
+
+<details>
+<summary><strong>Mobile</strong></summary>
+
+Each pair shows dark mode on the left and light mode on the right.
+
+<details>
+<summary>Library and navigation</summary>
+
+**Library poster grid**
+
+<p align="center">
+  <img src="docs/screenshots/mobile/dark/library.png" width="36%" alt="Library poster grid on mobile in dark mode">
+  <img src="docs/screenshots/mobile/light/library.png" width="36%" alt="Library poster grid on mobile in light mode">
+</p>
+
+**Movies and series in table view**
+
+<p align="center">
+  <img src="docs/screenshots/mobile/dark/library-table.png" width="36%" alt="Movies and series in table view on mobile in dark mode">
+  <img src="docs/screenshots/mobile/light/library-table.png" width="36%" alt="Movies and series in table view on mobile in light mode">
+</p>
+
+**Library filters**
+
+<p align="center">
+  <img src="docs/screenshots/mobile/dark/filters.png" width="36%" alt="Library filters on mobile in dark mode">
+  <img src="docs/screenshots/mobile/light/filters.png" width="36%" alt="Library filters on mobile in light mode">
+</p>
+
+**Movie details**
+
+<p align="center">
+  <img src="docs/screenshots/mobile/dark/movie.png" width="36%" alt="Movie details on mobile in dark mode">
+  <img src="docs/screenshots/mobile/light/movie.png" width="36%" alt="Movie details on mobile in light mode">
+</p>
+
+**Series and episodes**
+
+<p align="center">
+  <img src="docs/screenshots/mobile/dark/series.png" width="36%" alt="Series and episodes on mobile in dark mode">
+  <img src="docs/screenshots/mobile/light/series.png" width="36%" alt="Series and episodes on mobile in light mode">
+</p>
+
+**Navigation menu**
+
+<p align="center">
+  <img src="docs/screenshots/mobile/dark/navigation.png" width="36%" alt="Navigation menu on mobile in dark mode">
+  <img src="docs/screenshots/mobile/light/navigation.png" width="36%" alt="Navigation menu on mobile in light mode">
+</p>
+
+</details>
+
+<details>
+<summary>Requests, queue and symlinks</summary>
+
+**Seerr requests**
+
+<p align="center">
+  <img src="docs/screenshots/mobile/dark/requests.png" width="36%" alt="Seerr requests on mobile in dark mode">
+  <img src="docs/screenshots/mobile/light/requests.png" width="36%" alt="Seerr requests on mobile in light mode">
+</p>
+
+**Download queue**
+
+<p align="center">
+  <img src="docs/screenshots/mobile/dark/queue.png" width="36%" alt="Download queue on mobile in dark mode">
+  <img src="docs/screenshots/mobile/light/queue.png" width="36%" alt="Download queue on mobile in light mode">
+</p>
+
+**Suggested links between movies and series specials**
+
+<p align="center">
+  <img src="docs/screenshots/mobile/dark/symlinks.png" width="36%" alt="Suggested links between movies and series specials on mobile in dark mode">
+  <img src="docs/screenshots/mobile/light/symlinks.png" width="36%" alt="Suggested links between movies and series specials on mobile in light mode">
+</p>
+
+</details>
+
+<details>
+<summary>Calendar</summary>
+
+**Weekly releases**
+
+<p align="center">
+  <img src="docs/screenshots/mobile/dark/calendar.png" width="36%" alt="Weekly releases on mobile in dark mode">
+  <img src="docs/screenshots/mobile/light/calendar.png" width="36%" alt="Weekly releases on mobile in light mode">
+</p>
+
+**Monthly releases**
+
+<p align="center">
+  <img src="docs/screenshots/mobile/dark/calendar-month.png" width="36%" alt="Monthly releases on mobile in dark mode">
+  <img src="docs/screenshots/mobile/light/calendar-month.png" width="36%" alt="Monthly releases on mobile in light mode">
+</p>
+
+**Release agenda**
+
+<p align="center">
+  <img src="docs/screenshots/mobile/dark/calendar-agenda.png" width="36%" alt="Release agenda on mobile in dark mode">
+  <img src="docs/screenshots/mobile/light/calendar-agenda.png" width="36%" alt="Release agenda on mobile in light mode">
+</p>
+
+</details>
+
+<details>
+<summary>Statistics and history</summary>
+
+**Media formats and codecs**
+
+<p align="center">
+  <img src="docs/screenshots/mobile/dark/codec-statistics.png" width="36%" alt="Media formats and codecs on mobile in dark mode">
+  <img src="docs/screenshots/mobile/light/codec-statistics.png" width="36%" alt="Media formats and codecs on mobile in light mode">
+</p>
+
+**Library growth and change history**
+
+<p align="center">
+  <img src="docs/screenshots/mobile/dark/library-trend.png" width="36%" alt="Library growth and change history on mobile in dark mode">
+  <img src="docs/screenshots/mobile/light/library-trend.png" width="36%" alt="Library growth and change history on mobile in light mode">
+</p>
+
+</details>
+
+<details>
+<summary>Settings and maintenance</summary>
+
+**General settings**
+
+<p align="center">
+  <img src="docs/screenshots/mobile/dark/settings.png" width="36%" alt="General settings on mobile in dark mode">
+  <img src="docs/screenshots/mobile/light/settings.png" width="36%" alt="General settings on mobile in light mode">
+</p>
+
+**Sonarr, Radarr and Seerr connections**
+
+<p align="center">
+  <img src="docs/screenshots/mobile/dark/settings-connections.png" width="36%" alt="Sonarr, Radarr and Seerr connections on mobile in dark mode">
+  <img src="docs/screenshots/mobile/light/settings-connections.png" width="36%" alt="Sonarr, Radarr and Seerr connections on mobile in light mode">
+</p>
+
+**Symlink settings**
+
+<p align="center">
+  <img src="docs/screenshots/mobile/dark/settings-symlinks.png" width="36%" alt="Symlink settings on mobile in dark mode">
+  <img src="docs/screenshots/mobile/light/settings-symlinks.png" width="36%" alt="Symlink settings on mobile in light mode">
+</p>
+
+**Scheduled tasks**
+
+<p align="center">
+  <img src="docs/screenshots/mobile/dark/settings-tasks.png" width="36%" alt="Scheduled tasks on mobile in dark mode">
+  <img src="docs/screenshots/mobile/light/settings-tasks.png" width="36%" alt="Scheduled tasks on mobile in light mode">
+</p>
+
+**Backup and restore**
+
+<p align="center">
+  <img src="docs/screenshots/mobile/dark/settings-backup.png" width="36%" alt="Backup and restore on mobile in dark mode">
+  <img src="docs/screenshots/mobile/light/settings-backup.png" width="36%" alt="Backup and restore on mobile in light mode">
+</p>
+
+**Application logs**
+
+<p align="center">
+  <img src="docs/screenshots/mobile/dark/logs.png" width="36%" alt="Application logs on mobile in dark mode">
+  <img src="docs/screenshots/mobile/light/logs.png" width="36%" alt="Application logs on mobile in light mode">
+</p>
+
+**Release notes**
+
+<p align="center">
+  <img src="docs/screenshots/mobile/dark/releases.png" width="36%" alt="Release notes on mobile in dark mode">
+  <img src="docs/screenshots/mobile/light/releases.png" width="36%" alt="Release notes on mobile in light mode">
+</p>
+
+</details>
+
+</details>
+
+[How to regenerate the screenshots](CONTRIBUTING.md#readme-screenshots)
+
+---
+
 ## Features
 
 - ***Unified library*** — one view across all configured Sonarr and Radarr instances, with filters,
