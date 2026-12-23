@@ -94,21 +94,15 @@
         </a>
         <button
           type="button"
-          class="navigation-item user-menu"
-          [matMenuTriggerFor]="userMenu"
-          [attr.aria-label]="userMenuLabel()"
-          aria-describedby="account-name"
-          [title]="accountLabel()"
+          class="navigation-item navigation-logout"
+          [attr.aria-label]="logoutLabel()"
+          [attr.title]="navigationOpen() ? null : logoutLabel()"
+          [disabled]="logoutBusy()"
+          (click)="logoutAsync()"
         >
-          <mat-icon class="material-symbols-outlined">account_circle</mat-icon>
-          <span id="account-name" class="navigation-label">{{ accountLabel() }}</span>
+          <mat-icon class="material-symbols-outlined">logout</mat-icon>
+          <span class="navigation-label">{{ logoutLabel() }}</span>
         </button>
-        <mat-menu #userMenu="matMenu" class="user-menu-panel" yPosition="above">
-          <button mat-menu-item type="button" [disabled]="logoutBusy()" (click)="logoutAsync()">
-            <span class="material-symbols-outlined user-menu-item-icon" aria-hidden="true">logout</span>
-            <span>{{ logoutLabel() }}</span>
-          </button>
-        </mat-menu>
 
         @let version = runningVersion() ? versionLabel() + ' ' + runningVersion() : releasesLabel();
         @let versionHint = updateAvailable() ? version + ' - ' + updateAvailableHint() : version;
@@ -131,12 +125,12 @@
   }
 
   <main class="app-content">
-    <div class="content-scroll" #contentScroll (scroll)="onContentScroll()">
+    <app-pull-to-refresh class="content-scroll" #contentScroll (refresh)="refreshPage()" (scroll)="onContentScroll()">
       @if (logoutError(); as error) {
         <p class="feedback error" role="alert">{{ error }}</p>
       }
       <router-outlet />
-    </div>
+    </app-pull-to-refresh>
   </main>
 
   @if (scrollToTopVisible()) {

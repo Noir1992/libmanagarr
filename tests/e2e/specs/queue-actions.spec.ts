@@ -314,8 +314,8 @@ test('one Import click checks the selected files, starts the command and closes 
   const start = dialog.getByRole('button', { name: 'Import', exact: true });
   await expect(dialog.locator('mat-dialog-actions button').last()).toHaveText('Import');
   await expect(start).toBeVisible();
-  await expect(start).toBeDisabled();
-  await dialog.getByRole('checkbox', { name: 'double.mkv' }).tap();
+  await expect(dialog.getByRole('checkbox')).toHaveCount(0);
+  await expect(start).toBeEnabled();
   await dialog.getByRole('button', { name: 'Episode · Pilot' }).tap();
   const picker = page.getByRole('dialog', { name: 'Episodes' });
   await picker.getByRole('combobox', { name: 'Season', exact: true }).tap();
@@ -376,8 +376,8 @@ test('bulk editing updates only the selected files and distributes episodes in f
   await apply.click();
   await dialog.getByRole('button', { name: 'Import', exact: true }).click();
   await expect(dialog.locator('tbody td.filename')).toHaveText(['skip.mkv']);
-  await expect(dialog.getByRole('checkbox', { name: 'skip.mkv' })).not.toBeChecked();
-  await expect(dialog.getByRole('button', { name: 'Import', exact: true })).toBeDisabled();
+  await expect(dialog.getByRole('checkbox')).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: 'Import', exact: true })).toBeEnabled();
   expect(confirmations).toEqual(['first']);
   expect(checks).toEqual([
     [
@@ -441,8 +441,8 @@ test('movie import checks only selected files with their latest assignments', as
   expect(checks).toEqual([]);
   await dialog.getByRole('button', { name: 'Import', exact: true }).click();
   await expect(dialog.locator('tbody td.filename')).toHaveText(['sample.mkv']);
-  await expect(dialog.getByRole('checkbox', { name: 'sample.mkv' })).not.toBeChecked();
-  await expect(dialog.getByRole('button', { name: 'Import', exact: true })).toBeDisabled();
+  await expect(dialog.getByRole('checkbox')).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: 'Import', exact: true })).toBeEnabled();
   expect(checks).toEqual([[{ fileId: 'file', mediaId: 2, episodeIds: [], qualityId: 5, languageIds: [3, 4], releaseGroup: 'Example' }]]);
   expect(confirmations).toEqual(['first']);
 });
@@ -452,7 +452,6 @@ test('a stale preview stops the import and offers to refresh it', async ({ page 
   await page.route('**/api/queue/actions/first/check', (route) => route.fulfill({ status: 409, json: { code: 'changed' } }));
   await page.locator('tbody tr').filter({ hasText: 'Beta' }).first().getByRole('button', { name: 'Adjust for import' }).click();
   const dialog = page.getByRole('dialog');
-  await dialog.getByRole('checkbox', { name: 'double.mkv' }).check();
   const start = dialog.getByRole('button', { name: 'Import', exact: true });
   await start.click();
   await expect(dialog.getByRole('alert')).toContainText('out of date');
@@ -473,7 +472,6 @@ test('closing the dialog while the file check is pending never submits a command
   });
   await page.locator('tbody tr').filter({ hasText: 'Beta' }).first().getByRole('button', { name: 'Adjust for import' }).click();
   const dialog = page.getByRole('dialog');
-  await dialog.getByRole('checkbox', { name: 'double.mkv' }).check();
   const start = dialog.getByRole('button', { name: 'Import', exact: true });
   await start.click();
   await expect(start).toBeDisabled();
@@ -497,7 +495,6 @@ test('switching series clears episodes and a failed import stays visible', async
   );
   await page.locator('tbody tr').filter({ hasText: 'Beta' }).first().getByRole('button', { name: 'Adjust for import' }).click();
   const dialog = page.getByRole('dialog', { name: /Adjust for import/ });
-  await dialog.getByRole('checkbox', { name: 'double.mkv' }).check();
   await dialog.getByRole('button', { name: 'Series · Beta' }).click();
   await page.getByRole('button', { name: 'Alpha (2020)' }).click();
   await expect(dialog.getByRole('button', { name: 'Import', exact: true })).toBeDisabled();
@@ -529,7 +526,6 @@ test('an unconfirmed result stays open and confirmation uses the new preview tok
   );
   await page.locator('tbody tr').filter({ hasText: 'Beta' }).first().getByRole('button', { name: 'Adjust for import' }).click();
   const dialog = page.getByRole('dialog');
-  await dialog.getByRole('checkbox', { name: 'double.mkv' }).check();
   await dialog.getByRole('button', { name: 'Import', exact: true }).click();
   await expect(dialog.getByRole('alert')).toContainText('Import could not be verified');
   expect(confirmations).toEqual([]);
@@ -549,7 +545,6 @@ test('closing a running import keeps the affected row locked until the result ar
   const open = row.getByRole('button', { name: 'Adjust for import' });
   await open.click();
   const dialog = page.getByRole('dialog');
-  await dialog.getByRole('checkbox', { name: 'double.mkv' }).check();
   const confirmed = page.waitForResponse((response) => response.url().endsWith('/confirm'));
   const start = dialog.getByRole('button', { name: 'Import', exact: true });
   await start.click();

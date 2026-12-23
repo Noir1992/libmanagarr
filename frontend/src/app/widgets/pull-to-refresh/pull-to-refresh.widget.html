@@ -1,0 +1,12 @@
+@if (progress() > 0) {
+  <mat-icon
+    class="material-symbols-outlined pull-to-refresh"
+    aria-hidden="true"
+    [class.ready]="progress() === 1"
+    [style.rotate.deg]="progress() * 360"
+    [style.opacity]="progress()"
+  >
+    refresh
+  </mat-icon>
+}
+<ng-content />

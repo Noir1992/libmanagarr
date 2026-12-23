@@ -148,7 +148,7 @@ export class QueueActionDialogComponent implements OnInit {
       items: preview.fileNames?.length
         ? preview.fileNames
         : [...new Set(preview.rows.map((row) => row.releaseTitle || row.mediaTitle || '#' + row.queueId))],
-      files: preview.files.map((file) => ({ ...file, selected: false, episodes: [] })),
+      files: preview.files.map((file) => ({ ...file, selected: preview.files.length === 1, episodes: [] })),
     };
   }
 

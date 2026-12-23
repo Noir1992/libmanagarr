@@ -108,7 +108,7 @@
 </mat-dialog-content>
 <mat-dialog-actions align="end" [class.import-actions]="importing">
   @if (importTable(); as table) {
-    @if (!submitted && importGroup?.token) {
+    @if (!submitted && importGroup?.token && table.files().length > 1) {
       <mat-select
         #bulk
         class="bulk-edit"

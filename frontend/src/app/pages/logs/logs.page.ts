@@ -1,5 +1,9 @@
 import { persistMatSort, restoreMatSort, sortByColumn, SortValue } from '../../utils/table-sort-utils';
 import { SearchClearWidget } from '../../widgets/search-clear/search-clear.widget';
+import { Clipboard } from '@angular/cdk/clipboard';
+import { MatMenuModule } from '@angular/material/menu';
+import { MatSnackBar } from '@angular/material/snack-bar';
+import { openErrorToast, openSuccessToast } from '../../utils/feedback-toast-utils';
 import { ScrollingModule } from '@angular/cdk/scrolling';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, OnInit, signal, Signal, WritableSignal } from '@angular/core';
 import { MatSortModule, Sort } from '@angular/material/sort';
@@ -48,6 +52,7 @@ function logSortValue(entry: LogEntry, column: string): SortValue {
     MatSortModule,
     MatTableModule,
     MatInputModule,
+    MatMenuModule,
     PageFilterWidget,
     AppDatePipe,
     LoadingErrorSectionWidget,
@@ -61,7 +66,9 @@ function logSortValue(entry: LogEntry, column: string): SortValue {
 })
 export class LogsPage implements OnInit {
   /* Injections */
-  private readonly i18n: AppI18nService = inject(AppI18nService);
+  private readonly clipboard = inject(Clipboard);
+  private readonly snackBar = inject(MatSnackBar);
+  protected readonly i18n: AppI18nService = inject(AppI18nService);
   private readonly appLogsService: AppLogsService = inject(AppLogsService);
   private readonly appSettingsService: AppSettingsService = inject(AppSettingsService);
 
@@ -145,6 +152,8 @@ export class LogsPage implements OnInit {
   }
 
   /* Runtime state */
+  protected cellText = '';
+  protected rowText = '';
   private filtersReady: boolean = false;
   private skipInitialRefreshEffect: boolean = true;
 
@@ -155,6 +164,26 @@ export class LogsPage implements OnInit {
   }
 
   /* Handlers */
+  protected captureLogText(event: MouseEvent): void {
+    const row = event.currentTarget as HTMLTableRowElement;
+    // Snapshot the displayed values before virtual scrolling can recycle the row.
+    this.cellText = (event.target as HTMLElement).closest('td')?.textContent ?? '';
+    this.rowText = Array.from(row.cells, (cell) => cell.textContent).join('\t');
+  }
+
+  protected async copyLogText(text: string): Promise<void> {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else if (!this.clipboard.copy(text)) {
+        throw new Error('Clipboard unavailable');
+      }
+      openSuccessToast(this.snackBar, this.i18n.t('settings.logs.copySuccess'));
+    } catch {
+      openErrorToast(this.snackBar, this.i18n.t('settings.logs.copyError'));
+    }
+  }
+
   protected onLogSearchChanged(event: Event): void {
     this.logSearch.set((event.target as HTMLInputElement).value);
   }

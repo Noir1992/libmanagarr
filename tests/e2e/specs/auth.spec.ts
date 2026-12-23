@@ -26,8 +26,7 @@ test('setup, validation, logout and login protect the library', async ({ page, b
   await expect(page.getByLabel('Password', { exact: true })).toHaveAttribute('type', 'password');
   await page.getByRole('button', { name: 'Create account' }).click();
   await expect(page).toHaveURL(/\/library$/);
-  await page.getByRole('button', { name: 'User menu', exact: true }).click();
-  await page.getByRole('menuitem', { name: /Log out/ }).click();
+  await page.getByRole('button', { name: 'Log out', exact: true }).click();
   await expect(page).toHaveURL(/\/login$/);
   await page.goto('/settings');
   await expect(page).toHaveURL(/\/login/);

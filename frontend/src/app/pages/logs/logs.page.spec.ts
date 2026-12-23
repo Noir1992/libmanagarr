@@ -86,7 +86,7 @@ describe('LogsPage', () => {
     httpTestingController.verify();
   });
 
-  it('renders the logs page and loads entries', async () => {
+  async function renderLogs() {
     fixture.detectChanges();
 
     const logsRequest: TestRequest = httpTestingController.expectOne((request) => {
@@ -104,27 +104,46 @@ describe('LogsPage', () => {
       },
     ]);
 
-    await fixture.whenStable();
-    fixture.detectChanges();
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    fixture.detectChanges();
-
-    const viewport: CdkVirtualScrollViewport = getViewport();
+    const viewport = await vi.waitFor(() => {
+      fixture.detectChanges();
+      return getViewport();
+    });
+    viewport.elementRef.nativeElement.style.height = '300px';
     viewport.checkViewportSize();
-    viewport.scrollToIndex(0);
-    await fixture.whenStable();
-    fixture.detectChanges();
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    fixture.detectChanges();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('tbody tr')).toBeTruthy();
+    });
 
-    const compiled: HTMLElement = fixture.nativeElement as HTMLElement;
+    return fixture.nativeElement as HTMLElement;
+  }
 
+  it('renders the logs page and loads entries', async () => {
+    const compiled = await renderLogs();
     expect(compiled.textContent).toContain('Logs');
     expect(compiled.textContent).toContain('Logs description');
     expect(fixture.componentInstance['logsState']()).toHaveLength(1);
     expect(fixture.componentInstance['logsState']()[0].message).toBe('Cleanup completed.');
     expect(compiled.querySelector('table')).not.toBeNull();
     expect(fixture.componentInstance['filters']()[1].persist).toBe(false);
+  });
+
+  it.each(['copyCell', 'copyRow'])('copies the displayed log text via %s', async (action) => {
+    const root = await renderLogs();
+    const row = root.querySelector<HTMLTableRowElement>('tbody tr')!;
+    const cell = row.querySelector('td.mat-column-message')!;
+    const write = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
+    try {
+      cell.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 }));
+      await fixture.whenStable();
+      const items = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'));
+      items.find((item) => item.textContent.includes(action))!.click();
+      await fixture.whenStable();
+      const expected = action === 'copyCell' ? 'Cleanup completed.' : Array.from(row.cells, (cell) => cell.textContent).join('\t');
+      expect(write).toHaveBeenCalledExactlyOnceWith(expected);
+    } finally {
+      write.mockRestore();
+    }
   });
 
   it('searches loaded sources and messages as case-insensitive phrases without API requests', async () => {

@@ -9,8 +9,7 @@ export async function credentialsLogin(page: Page, password = credentials.passwo
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
 }
 export async function logout(page: Page) {
-  await page.getByRole('button', { name: 'User menu', exact: true }).click();
-  await page.getByRole('menuitem', { name: /Log out/ }).click();
+  await page.getByRole('button', { name: 'Log out', exact: true }).click();
   await expect(page).toHaveURL(/\/login$/);
 }
 export async function accountTab(page: Page) {

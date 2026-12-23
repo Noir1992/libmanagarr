@@ -58,7 +58,7 @@ describe('LibraryTrendPage', () => {
           'libraryTrend.inventoryReconciliation': 'Inventory reconciliation',
           'libraryTrend.inventoryDetails': 'Individual changes can no longer be reconstructed',
           'libraryTrend.observedChange': 'Detected during inventory check',
-          'libraryTrend.mediaChart': 'Media changes',
+          'libraryTrend.mediaChart': 'Media file count',
           'libraryTrend.storageChart': 'Storage usage',
           'libraryTrend.history': 'History',
           'libraryTrend.instance': 'Instance',

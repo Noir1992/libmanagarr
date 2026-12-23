@@ -54,7 +54,7 @@ export class QueueImportTableComponent {
     { id: 'customFormatScore', label: 'queue.column.customFormatScore' },
   ];
   protected readonly displayedColumns = computed(() => [
-    'select',
+    ...(this.files().length > 1 ? ['select'] : []),
     'name',
     ...this.editableColumns(),
     ...this.metadata.map((column) => column.id),

@@ -1,0 +1,26 @@
+:host {
+  display: block;
+  height: 100%;
+  overflow: auto;
+  overflow-anchor: none;
+  box-sizing: border-box;
+}
+
+.pull-to-refresh {
+  position: fixed;
+  z-index: 10;
+  top: calc(var(--content-top) + 10px);
+  left: calc(50% + var(--content-left) / 2);
+  translate: -50% 0;
+  pointer-events: none;
+  padding: 8px;
+  border-radius: 50%;
+  box-sizing: content-box;
+  background: var(--theme-panel-bg);
+  color: var(--theme-muted);
+  box-shadow: var(--theme-elevated-shadow);
+
+  &.ready {
+    color: var(--theme-accent);
+  }
+}

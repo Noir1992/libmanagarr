@@ -70,9 +70,18 @@
               </ng-container>
 
               <tr mat-header-row *matHeaderRowDef="displayedColumns; sticky: true"></tr>
-              <tr mat-row *matRowDef="let _; columns: displayedColumns"></tr>
+              <tr
+                mat-row
+                *matRowDef="let _; columns: displayedColumns"
+                [matContextMenuTriggerFor]="copyMenu"
+                (contextmenu)="captureLogText($event)"
+              ></tr>
             </table>
           </cdk-virtual-scroll-viewport>
+          <mat-menu #copyMenu="matMenu">
+            <button type="button" mat-menu-item (click)="copyLogText(cellText)">{{ i18n.t('settings.logs.copyCell') }}</button>
+            <button type="button" mat-menu-item (click)="copyLogText(rowText)">{{ i18n.t('settings.logs.copyRow') }}</button>
+          </mat-menu>
         }
       }
     }
