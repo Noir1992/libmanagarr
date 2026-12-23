@@ -37,17 +37,22 @@ Sonarr or Radarr required.
 
 ## Screenshots
 
-Compare [Desktop](#desktop) and [Mobile](#mobile) views with sample data. Each pair shows **Dark** on the left and **Light** on the right. Select an image to see it at full size.
+![LibManagarr desktop library in dark mode with sample data](docs/screenshots/desktop/dark/library.png)
 
-### Desktop
+<details>
+<summary><strong>Desktop</strong></summary>
+
+Each pair shows dark mode on the left and light mode on the right.
+
+<details>
+<summary>Library and navigation</summary>
+
+**Library poster grid**
 
 <p align="center">
   <img src="docs/screenshots/desktop/dark/library.png" width="48%" alt="Library poster grid on desktop in dark mode">
   <img src="docs/screenshots/desktop/light/library.png" width="48%" alt="Library poster grid on desktop in light mode">
 </p>
-
-<details>
-<summary>Library and navigation</summary>
 
 **Movies and series in table view**
 
@@ -211,15 +216,22 @@ Compare [Desktop](#desktop) and [Mobile](#mobile) views with sample data. Each p
 
 </details>
 
-### Mobile
+</details>
+
+<details>
+<summary><strong>Mobile</strong></summary>
+
+Each pair shows dark mode on the left and light mode on the right.
+
+<details>
+<summary>Library and navigation</summary>
+
+**Library poster grid**
 
 <p align="center">
   <img src="docs/screenshots/mobile/dark/library.png" width="36%" alt="Library poster grid on mobile in dark mode">
   <img src="docs/screenshots/mobile/light/library.png" width="36%" alt="Library poster grid on mobile in light mode">
 </p>
-
-<details>
-<summary>Library and navigation</summary>
 
 **Movies and series in table view**
 
@@ -380,6 +392,8 @@ Compare [Desktop](#desktop) and [Mobile](#mobile) views with sample data. Each p
   <img src="docs/screenshots/mobile/dark/releases.png" width="36%" alt="Release notes on mobile in dark mode">
   <img src="docs/screenshots/mobile/light/releases.png" width="36%" alt="Release notes on mobile in light mode">
 </p>
+
+</details>
 
 </details>
 

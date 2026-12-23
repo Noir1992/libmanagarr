@@ -76,7 +76,7 @@ folder contains matching `dark` and `light` subfolders. Desktop images
 are 1920 × 1080 pixels. The poster grid uses a 1280 × 720 viewport at 1.5× scale to fit the five
 sample titles in one row. Mobile images use a 390 × 844 viewport. To add a view, extend
 `views` in [`screenshots.mjs`](frontend/scripts/screenshots.mjs) and add both theme variants
-to the [Desktop](README.md#desktop) and [Mobile](README.md#mobile) sections, dark first.
+to the Desktop and Mobile sections of the [README gallery](README.md#screenshots), dark first.
 
 ## Lint and formatting
 
