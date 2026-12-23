@@ -1,15 +1,21 @@
-import { execFileSync } from 'node:child_process';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { chromium } from 'playwright';
+import { list } from 'tar';
 import { now, responses } from './screenshot-data.mjs';
 
 // Playwright serves the production build and all API responses in memory.
 const origin = 'https://libmanagarr.test';
-const build = resolve('dist/libmanagarr/browser');
-const output = resolve('../docs/screenshots');
-const archive = '../tests/e2e/seeds/baseline.tar.gz';
+const build = resolve(import.meta.dirname, '../dist/libmanagarr/browser');
+const archive = resolve(import.meta.dirname, '../../tests/e2e/seeds/baseline.tar.gz');
 const posters = new Map();
+await list({
+  file: archive,
+  filter: (path) => /^state\/(sonarr|radarr)\/MediaCover\/\d+\/poster-500\.jpg$/.test(path),
+  async onEntry(entry) {
+    posters.set(entry.path, Buffer.from(await entry.bytes()));
+  },
+});
 
 async function serve(route, theme) {
   const request = route.request();
@@ -30,7 +36,7 @@ async function serve(route, theme) {
   const poster = key.match(/^(sonarr|radarr)\/instances\/[^/]+\/poster\/(\d+)$/);
   if (poster) {
     const file = `state/${poster[1]}/MediaCover/${poster[2]}/poster-500.jpg`;
-    if (!posters.has(file)) posters.set(file, execFileSync('tar', ['-xOzf', archive, file]));
+    if (!posters.has(file)) throw new Error('Missing poster: ' + file);
     return route.fulfill({ body: posters.get(file), contentType: 'image/jpeg' });
   }
   if (!Object.hasOwn(responses, key)) throw new Error('Missing fixture: ' + key);
@@ -84,7 +90,7 @@ const views = [
   ]),
 ];
 
-async function capture(browser, device, theme, [view, path, ready, interact]) {
+async function capture(browser, output, device, theme, [view, path, ready, interact]) {
   // Frame the five seed posters in a single row at desktop zoom.
   const mobile = device === 'mobile';
   const zoom = !mobile && view === 'library';
@@ -147,14 +153,21 @@ async function capture(browser, device, theme, [view, path, ready, interact]) {
 }
 
 const themes = ['dark', 'light'];
-const browser = await chromium.launch();
-try {
-  for (const device of ['desktop', 'mobile']) {
-    for (const theme of themes) await mkdir(resolve(output, device, theme), { recursive: true });
-    for (const view of views) {
-      await Promise.all(themes.map((theme) => capture(browser, device, theme, view)));
+export async function generateScreenshots(output, viewNames) {
+  const selected = views.filter(([name]) => !viewNames || viewNames.includes(name));
+  const browser = await chromium.launch();
+  try {
+    for (const device of ['desktop', 'mobile']) {
+      for (const theme of themes) await mkdir(resolve(output, device, theme), { recursive: true });
+      for (const view of selected) {
+        await Promise.all(themes.map((theme) => capture(browser, output, device, theme, view)));
+      }
     }
+  } finally {
+    await browser.close();
   }
-} finally {
-  await browser.close();
+}
+
+if (import.meta.main) {
+  await generateScreenshots(resolve(import.meta.dirname, '../../docs/screenshots'));
 }

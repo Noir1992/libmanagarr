@@ -54,7 +54,7 @@ One-time setup, individual test commands and diagnostics are documented in the
 
 ## README screenshots
 
-Run these commands from the repository root with `tar` on your PATH. The first three commands
+Run these commands from the repository root. The first three commands
 prepare the frontend and Playwright's Chromium browser. Repeat `npm run screenshots` from
 `frontend` whenever the UI changes.
 
@@ -70,6 +70,10 @@ It captures each desktop and mobile view in dark and light mode using a fixed cl
 English labels and sample API responses from
 [`screenshot-data.mjs`](frontend/scripts/screenshot-data.mjs). Posters come from
 `tests/e2e/seeds/baseline.tar.gz`. The capture runs without a backend, Docker or credentials.
+
+`npm run test:cov` also captures the library, series dialog and task settings in a temporary
+directory. It checks the PNG dimensions and theme variants and appends the Node.js coverage
+report to the Angular LCOV file. The checked-in screenshots stay unchanged.
 
 Review the PNGs in [docs/screenshots](docs/screenshots) before committing them. Each device
 folder contains matching `dark` and `light` subfolders. Desktop images
