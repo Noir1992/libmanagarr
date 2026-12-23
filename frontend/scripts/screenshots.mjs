@@ -11,13 +11,16 @@ const output = resolve('../docs/screenshots');
 const archive = '../tests/e2e/seeds/baseline.tar.gz';
 const posters = new Map();
 
-async function serve(route) {
+async function serve(route, theme) {
   const request = route.request();
   const url = new URL(request.url());
   if (url.origin !== origin) throw new Error('Unexpected request: ' + url.origin);
   if (request.isNavigationRequest()) return route.fulfill({ path: resolve(build, 'index.html') });
   if (!url.pathname.startsWith('/api/')) return route.fulfill({ path: build + url.pathname });
   const key = url.pathname.slice(5).replace(/\/$/, '');
+  if (key === 'settings/general') {
+    return route.fulfill({ json: { ...responses[key], theme: theme === 'dark' ? 'Dark' : 'Light' } });
+  }
   // The queue and request counters wait for the initial event before fetching.
   if (key === 'settings/symlinks/events' || key === 'requests/events') {
     const body =
@@ -81,7 +84,7 @@ const views = [
   ]),
 ];
 
-async function capture(browser, device, [view, path, ready, interact]) {
+async function capture(browser, device, theme, [view, path, ready, interact]) {
   // Frame the five seed posters in a single row at desktop zoom.
   const mobile = device === 'mobile';
   const zoom = !mobile && view === 'library';
@@ -91,7 +94,7 @@ async function capture(browser, device, [view, path, ready, interact]) {
     deviceScaleFactor: zoom ? 1.5 : 1,
     locale: 'en-US',
     timezoneId: 'UTC',
-    colorScheme: 'dark',
+    colorScheme: theme,
     serviceWorkers: 'block',
     reducedMotion: 'reduce',
     isMobile: mobile,
@@ -111,17 +114,18 @@ async function capture(browser, device, [view, path, ready, interact]) {
   }, view);
   await page.route('**/*', async (route) => {
     try {
-      await serve(route);
+      await serve(route, theme);
     } catch (error) {
       errors.push(error.message);
       await route.abort();
     }
   });
-  console.log(device, view);
+  console.log(device, theme, view);
   await page.goto(`${origin}/${path}`, { waitUntil: 'networkidle' });
   if (errors.length) throw new Error(errors.join('\n'));
   await interact?.(page, mobile);
   await page.locator(ready).first().waitFor();
+  await page.locator(`html[data-theme="${theme}"]`).waitFor();
   await page.mouse.move(0, 0);
   await page.evaluate(async () => {
     await document.fonts.ready;
@@ -138,15 +142,18 @@ async function capture(browser, device, [view, path, ready, interact]) {
   );
   if (await warning.count()) errors.push(await warning.first().innerText());
   if (errors.length) throw new Error(errors.join('\n'));
-  await page.screenshot({ path: resolve(output, device, view + '.png'), animations: 'disabled' });
+  await page.screenshot({ path: resolve(output, device, theme, view + '.png'), animations: 'disabled' });
   await page.close();
 }
 
+const themes = ['dark', 'light'];
 const browser = await chromium.launch();
 try {
   for (const device of ['desktop', 'mobile']) {
-    await mkdir(resolve(output, device), { recursive: true });
-    for (const view of views) await capture(browser, device, view);
+    for (const theme of themes) await mkdir(resolve(output, device, theme), { recursive: true });
+    for (const view of views) {
+      await Promise.all(themes.map((theme) => capture(browser, device, theme, view)));
+    }
   }
 } finally {
   await browser.close();

@@ -353,7 +353,7 @@ export const responses = {
   'backups/status': { phase: 'Idle', code: null, changedAt: syncedAt, operationId: null },
   'auth/state': { authenticated: true, language: 'En' },
   'auth/csrf': {},
-  'settings/general': { language: 'En', theme: 'Dark' },
+  'settings/general': { language: 'En' },
   'settings/instances': { sonarrInstances: [sonarr], radarrInstances: [radarr] },
   'settings/seerr': { id: 'seerr', baseUrl: 'https://seerr.example.org', apiKey: 'demo' },
   'settings/sonarr/sonarr/webhook': webhook,
