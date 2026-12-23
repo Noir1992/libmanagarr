@@ -35,6 +35,217 @@ Sonarr or Radarr required.
 
 ---
 
+## Screenshots
+
+The library in dark mode on desktop and mobile, using sample data. Select an image to see it at full size.
+
+<p align="center">
+  <img src="docs/screenshots/desktop/library.png" width="77%" alt="Library poster grid on desktop">
+  <img src="docs/screenshots/mobile/library.png" width="20%" alt="Library poster grid on mobile">
+</p>
+
+<details>
+<summary>Library and navigation</summary>
+
+**Movies and series in table view**
+
+<p align="center">
+  <img src="docs/screenshots/desktop/library-table.png" width="77%" alt="Movies and series in table view on desktop">
+  <img src="docs/screenshots/mobile/library-table.png" width="20%" alt="Movies and series in table view on mobile">
+</p>
+
+**Library filters**
+
+<p align="center">
+  <img src="docs/screenshots/desktop/filters.png" width="77%" alt="Library filters on desktop">
+  <img src="docs/screenshots/mobile/filters.png" width="20%" alt="Library filters on mobile">
+</p>
+
+**Movie details**
+
+<p align="center">
+  <img src="docs/screenshots/desktop/movie.png" width="77%" alt="Movie details on desktop">
+  <img src="docs/screenshots/mobile/movie.png" width="20%" alt="Movie details on mobile">
+</p>
+
+**Series and episodes**
+
+<p align="center">
+  <img src="docs/screenshots/desktop/series.png" width="77%" alt="Series and episodes on desktop">
+  <img src="docs/screenshots/mobile/series.png" width="20%" alt="Series and episodes on mobile">
+</p>
+
+**Compact desktop sidebar and mobile menu**
+
+<p align="center">
+  <img src="docs/screenshots/desktop/navigation.png" width="77%" alt="Compact desktop sidebar and mobile menu on desktop">
+  <img src="docs/screenshots/mobile/navigation.png" width="20%" alt="Compact desktop sidebar and mobile menu on mobile">
+</p>
+
+</details>
+
+<details>
+<summary>Requests, queue and symlinks</summary>
+
+**Seerr requests**
+
+<p align="center">
+  <img src="docs/screenshots/desktop/requests.png" width="77%" alt="Seerr requests on desktop">
+  <img src="docs/screenshots/mobile/requests.png" width="20%" alt="Seerr requests on mobile">
+</p>
+
+**Download queue**
+
+<p align="center">
+  <img src="docs/screenshots/desktop/queue.png" width="77%" alt="Download queue on desktop">
+  <img src="docs/screenshots/mobile/queue.png" width="20%" alt="Download queue on mobile">
+</p>
+
+**Suggested links between movies and series specials**
+
+<p align="center">
+  <img src="docs/screenshots/desktop/symlinks.png" width="77%" alt="Suggested links between movies and series specials on desktop">
+  <img src="docs/screenshots/mobile/symlinks.png" width="20%" alt="Suggested links between movies and series specials on mobile">
+</p>
+
+</details>
+
+<details>
+<summary>Calendar</summary>
+
+**Weekly releases**
+
+<p align="center">
+  <img src="docs/screenshots/desktop/calendar.png" width="77%" alt="Weekly releases on desktop">
+  <img src="docs/screenshots/mobile/calendar.png" width="20%" alt="Weekly releases on mobile">
+</p>
+
+**Monthly releases**
+
+<p align="center">
+  <img src="docs/screenshots/desktop/calendar-month.png" width="77%" alt="Monthly releases on desktop">
+  <img src="docs/screenshots/mobile/calendar-month.png" width="20%" alt="Monthly releases on mobile">
+</p>
+
+**Release agenda**
+
+<p align="center">
+  <img src="docs/screenshots/desktop/calendar-agenda.png" width="77%" alt="Release agenda on desktop">
+  <img src="docs/screenshots/mobile/calendar-agenda.png" width="20%" alt="Release agenda on mobile">
+</p>
+
+</details>
+
+<details>
+<summary>Statistics and history</summary>
+
+**Media formats and codecs**
+
+<p align="center">
+  <img src="docs/screenshots/desktop/codec-statistics.png" width="77%" alt="Media formats and codecs on desktop">
+  <img src="docs/screenshots/mobile/codec-statistics.png" width="20%" alt="Media formats and codecs on mobile">
+</p>
+
+**Library growth and change history**
+
+<p align="center">
+  <img src="docs/screenshots/desktop/library-trend.png" width="77%" alt="Library growth and change history on desktop">
+  <img src="docs/screenshots/mobile/library-trend.png" width="20%" alt="Library growth and change history on mobile">
+</p>
+
+</details>
+
+<details>
+<summary>Settings and maintenance</summary>
+
+**General settings**
+
+<p align="center">
+  <img src="docs/screenshots/desktop/settings.png" width="77%" alt="General settings on desktop">
+  <img src="docs/screenshots/mobile/settings.png" width="20%" alt="General settings on mobile">
+</p>
+
+**Sonarr, Radarr and Seerr connections**
+
+<p align="center">
+  <img src="docs/screenshots/desktop/settings-connections.png" width="77%" alt="Sonarr, Radarr and Seerr connections on desktop">
+  <img src="docs/screenshots/mobile/settings-connections.png" width="20%" alt="Sonarr, Radarr and Seerr connections on mobile">
+</p>
+
+**Symlink settings**
+
+<p align="center">
+  <img src="docs/screenshots/desktop/settings-symlinks.png" width="77%" alt="Symlink settings on desktop">
+  <img src="docs/screenshots/mobile/settings-symlinks.png" width="20%" alt="Symlink settings on mobile">
+</p>
+
+**Scheduled tasks**
+
+<p align="center">
+  <img src="docs/screenshots/desktop/settings-tasks.png" width="77%" alt="Scheduled tasks on desktop">
+  <img src="docs/screenshots/mobile/settings-tasks.png" width="20%" alt="Scheduled tasks on mobile">
+</p>
+
+**Backup and restore**
+
+<p align="center">
+  <img src="docs/screenshots/desktop/settings-backup.png" width="77%" alt="Backup and restore on desktop">
+  <img src="docs/screenshots/mobile/settings-backup.png" width="20%" alt="Backup and restore on mobile">
+</p>
+
+**Application logs**
+
+<p align="center">
+  <img src="docs/screenshots/desktop/logs.png" width="77%" alt="Application logs on desktop">
+  <img src="docs/screenshots/mobile/logs.png" width="20%" alt="Application logs on mobile">
+</p>
+
+**Release notes**
+
+<p align="center">
+  <img src="docs/screenshots/desktop/releases.png" width="77%" alt="Release notes on desktop">
+  <img src="docs/screenshots/mobile/releases.png" width="20%" alt="Release notes on mobile">
+</p>
+
+</details>
+
+<details>
+<summary>Setup and account</summary>
+
+**Admin setup**
+
+<p align="center">
+  <img src="docs/screenshots/desktop/setup.png" width="77%" alt="Admin setup on desktop">
+  <img src="docs/screenshots/mobile/setup.png" width="20%" alt="Admin setup on mobile">
+</p>
+
+**Sign in**
+
+<p align="center">
+  <img src="docs/screenshots/desktop/login.png" width="77%" alt="Sign in on desktop">
+  <img src="docs/screenshots/mobile/login.png" width="20%" alt="Sign in on mobile">
+</p>
+
+**Login protection**
+
+<p align="center">
+  <img src="docs/screenshots/desktop/settings-security.png" width="77%" alt="Login protection on desktop">
+  <img src="docs/screenshots/mobile/settings-security.png" width="20%" alt="Login protection on mobile">
+</p>
+
+**Account and two-factor authentication**
+
+<p align="center">
+  <img src="docs/screenshots/desktop/settings-account.png" width="77%" alt="Account and two-factor authentication on desktop">
+  <img src="docs/screenshots/mobile/settings-account.png" width="20%" alt="Account and two-factor authentication on mobile">
+</p>
+
+</details>
+
+[How to regenerate the screenshots](CONTRIBUTING.md#readme-screenshots)
+
+---
+
 ## Features
 
 - ***Unified library*** — one view across all configured Sonarr and Radarr instances, with filters,
