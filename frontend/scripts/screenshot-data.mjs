@@ -351,7 +351,6 @@ const symlinkSettings = {
 export const responses = {
   'media-titles/refresh': { revision: '1' },
   'backups/status': { phase: 'Idle', code: null, changedAt: syncedAt, operationId: null },
-  'auth/two-factor/state': { pending: false, expiresAt: null },
   'auth/state': { authenticated: true, language: 'En' },
   'auth/csrf': {},
   'settings/general': { language: 'En', theme: 'Dark' },

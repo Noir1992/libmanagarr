@@ -11,15 +11,13 @@ const output = resolve('../docs/screenshots');
 const archive = '../tests/e2e/seeds/baseline.tar.gz';
 const posters = new Map();
 
-async function serve(route, view) {
+async function serve(route) {
   const request = route.request();
   const url = new URL(request.url());
   if (url.origin !== origin) throw new Error('Unexpected request: ' + url.origin);
   if (request.isNavigationRequest()) return route.fulfill({ path: resolve(build, 'index.html') });
   if (!url.pathname.startsWith('/api/')) return route.fulfill({ path: build + url.pathname });
   const key = url.pathname.slice(5).replace(/\/$/, '');
-  if (key === 'auth/state' && ['login', 'setup'].includes(view))
-    return route.fulfill({ json: { authenticated: false, setupRequired: view === 'setup', language: 'En' } });
   // The queue and request counters wait for the initial event before fetching.
   if (key === 'settings/symlinks/events' || key === 'requests/events') {
     const body =
@@ -71,18 +69,16 @@ const views = [
   ['symlinks', 'symlinks', '#symlinks-suggestions-content .item'],
   ['logs', 'logs', 'tbody tr'],
   ['releases', 'releases', '.release-entry-version'],
-  ...['general', 'connections', 'symlinks', 'tasks', 'backup', 'security', 'account'].map((tab) => [
+  ...['general', 'connections', 'symlinks', 'tasks', 'backup'].map((tab) => [
     tab === 'general' ? 'settings' : 'settings-' + tab,
     'settings?tab=' + tab,
     '.mat-mdc-tab-body-active .tab-content',
     async (page, mobile) => {
-      if (mobile && ['tasks', 'backup', 'security', 'account'].includes(tab)) {
+      if (mobile && ['tasks', 'backup'].includes(tab)) {
         await page.locator('.mat-mdc-tab-header-pagination-after').click();
       }
     },
   ]),
-  ['login', 'login', 'input[type=password]'],
-  ['setup', 'setup', 'input[type=password]'],
 ];
 
 async function capture(browser, device, [view, path, ready, interact]) {
@@ -115,7 +111,7 @@ async function capture(browser, device, [view, path, ready, interact]) {
   }, view);
   await page.route('**/*', async (route) => {
     try {
-      await serve(route, view);
+      await serve(route);
     } catch (error) {
       errors.push(error.message);
       await route.abort();

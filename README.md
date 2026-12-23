@@ -209,39 +209,6 @@ The library in dark mode on desktop and mobile, using sample data. Select an ima
 
 </details>
 
-<details>
-<summary>Setup and account</summary>
-
-**Admin setup**
-
-<p align="center">
-  <img src="docs/screenshots/desktop/setup.png" width="77%" alt="Admin setup on desktop">
-  <img src="docs/screenshots/mobile/setup.png" width="20%" alt="Admin setup on mobile">
-</p>
-
-**Sign in**
-
-<p align="center">
-  <img src="docs/screenshots/desktop/login.png" width="77%" alt="Sign in on desktop">
-  <img src="docs/screenshots/mobile/login.png" width="20%" alt="Sign in on mobile">
-</p>
-
-**Login protection**
-
-<p align="center">
-  <img src="docs/screenshots/desktop/settings-security.png" width="77%" alt="Login protection on desktop">
-  <img src="docs/screenshots/mobile/settings-security.png" width="20%" alt="Login protection on mobile">
-</p>
-
-**Account and two-factor authentication**
-
-<p align="center">
-  <img src="docs/screenshots/desktop/settings-account.png" width="77%" alt="Account and two-factor authentication on desktop">
-  <img src="docs/screenshots/mobile/settings-account.png" width="20%" alt="Account and two-factor authentication on mobile">
-</p>
-
-</details>
-
 [How to regenerate the screenshots](CONTRIBUTING.md#readme-screenshots)
 
 ---
