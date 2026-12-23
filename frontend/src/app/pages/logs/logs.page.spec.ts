@@ -1,4 +1,6 @@
 import { formatAppDate } from '../../utils/format-app-date';
+import { Clipboard } from '@angular/cdk/clipboard';
+import { MatSnackBar } from '@angular/material/snack-bar';
 import { CdkVirtualScrollViewport } from '@angular/cdk/scrolling';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -143,6 +145,22 @@ describe('LogsPage', () => {
       expect(write).toHaveBeenCalledExactlyOnceWith(expected);
     } finally {
       write.mockRestore();
+    }
+  });
+
+  it.each([true, false])('uses the clipboard fallback without a secure context (success=%s)', async (success) => {
+    const clipboard = vi.spyOn(navigator, 'clipboard', 'get').mockReturnValue(undefined!);
+    const copy = vi.spyOn(TestBed.inject(Clipboard), 'copy').mockReturnValue(success);
+    const feedback = vi.spyOn(TestBed.inject(MatSnackBar), 'openFromComponent').mockReturnValue(undefined!);
+    try {
+      await fixture.componentInstance['copyLogText']('Selected log');
+      expect(copy).toHaveBeenCalledExactlyOnceWith('Selected log');
+      expect(feedback.mock.calls[0][1]?.data).toEqual({
+        type: success ? 'success' : 'error',
+        message: success ? 'settings.logs.copySuccess' : 'settings.logs.copyError',
+      });
+    } finally {
+      clipboard.mockRestore();
     }
   });
 

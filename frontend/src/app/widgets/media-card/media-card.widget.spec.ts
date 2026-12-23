@@ -1,5 +1,6 @@
 import { Component, ChangeDetectionStrategy } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { MatDialog } from '@angular/material/dialog';
 import { MediaGridItem } from '../../interfaces/general/media-grid-item';
 import { MediaCardWidget } from './media-card.widget';
 
@@ -23,16 +24,42 @@ class MediaCardHostComponent {
 }
 
 describe('MediaCardWidget', () => {
+  const open = vi.fn();
   let host: MediaCardHostComponent;
   let fixture: ComponentFixture<MediaCardHostComponent>;
 
   beforeEach(async () => {
+    open.mockClear();
     await TestBed.configureTestingModule({
+      providers: [{ provide: MatDialog, useValue: { open } }],
       imports: [MediaCardHostComponent],
     }).compileComponents();
 
     fixture = TestBed.createComponent(MediaCardHostComponent);
     host = fixture.componentInstance;
+  });
+
+  it('updates open details only while the card still represents the same item and instance', () => {
+    const original = { title: host.item.title, url: host.item.url, instanceName: 'Radarr' };
+    const card = TestBed.createComponent(MediaCardWidget);
+    const setItem = (item: MediaGridItem) => {
+      card.componentRef.setInput('item', item);
+      card.detectChanges();
+    };
+    setItem({ ...host.item, movieData: original });
+    card.nativeElement.querySelector('article').click();
+    expect(open).not.toHaveBeenCalled();
+    card.componentRef.setInput('clickable', true);
+    card.detectChanges();
+    card.nativeElement.querySelector('article').click();
+    const current = open.mock.calls[0][1].data.liveData;
+    const updated = { ...original, hasFile: true };
+    setItem({ ...host.item, movieData: updated });
+    expect(current()).toBe(updated);
+    setItem({ ...host.item, url: 'https://other.example.org/movie/1', movieData: updated });
+    expect(current()).toBe(original);
+    setItem({ ...host.item, id: 2, movieData: updated });
+    expect(current()).toBe(original);
   });
 
   describe('hasPoster', () => {
