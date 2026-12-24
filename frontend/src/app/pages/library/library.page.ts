@@ -708,20 +708,10 @@ export class LibraryPage implements OnInit, OnDestroy {
   private filterValuesSequence = 0;
   private readonly cancelFilterValues = new Subject<void>();
 
+  private refreshLinkedMedia?: () => Promise<void>;
   private readonly mediaTitles = inject(MediaTitlesService);
 
   constructor() {
-    const params = this.route?.snapshot.queryParamMap;
-    const instanceId = params?.get('instance');
-    const series = params?.has('series') ?? false;
-    const id = Number(params?.get(series ? 'series' : 'movie'));
-    if (instanceId && Number.isSafeInteger(id) && id > 0) {
-      effect(() => {
-        if (!this.initialLoadComplete()) return;
-        untracked(() => void this.openLinkedMedia(instanceId, id, series));
-      });
-    }
-
     let previousRules = JSON.stringify([this.appSettingsService.titleSorting(), this.mediaTitles.revision()]);
     effect(() => {
       const rules = JSON.stringify([this.appSettingsService.titleSorting(), this.mediaTitles.revision()]);
@@ -738,6 +728,7 @@ export class LibraryPage implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     this.unsubscribeLive?.();
     this.destroyed = true;
+    this.refreshLinkedMedia = undefined;
     this.cancelFilterValues.next();
     this.cancelFilterValues.complete();
     this.loadSequence++;
@@ -758,6 +749,10 @@ export class LibraryPage implements OnInit, OnDestroy {
   }
 
   private async refreshLiveLibrary(refreshFilters: boolean): Promise<void> {
+    await Promise.all([this.refreshLinkedMedia?.(), this.refreshLibraryTables(refreshFilters)]);
+  }
+
+  private async refreshLibraryTables(refreshFilters: boolean): Promise<void> {
     if (this.destroyed || !this.initialLoadComplete()) return;
     // The live service retains and retries an invalidation while a user request is running.
     if (this.loading() || this.userLoadScheduled) throw new Error('Library user request in progress');
@@ -777,6 +772,8 @@ export class LibraryPage implements OnInit, OnDestroy {
       return;
     }
 
+    if (this.destroyed) return;
+    void this.openLinkedMedia();
     if (this.noInstancesConfigured()) {
       this.loading.set(false);
       return;
@@ -973,7 +970,13 @@ export class LibraryPage implements OnInit, OnDestroy {
     };
   }
 
-  private async openLinkedMedia(instanceId: string, id: number, series: boolean): Promise<void> {
+  private async openLinkedMedia(): Promise<void> {
+    const params = this.route?.snapshot.queryParamMap;
+    const instanceId = params?.get('instance');
+    const series = params?.has('series') ?? false;
+    const id = Number(params?.get(series ? 'series' : 'movie'));
+    if (!instanceId || !Number.isSafeInteger(id) || id <= 0) return;
+
     // Consume the link once so closing the dialog and reloading the library does not reopen it.
     void this.router.navigate([], {
       relativeTo: this.route,
@@ -981,32 +984,44 @@ export class LibraryPage implements OnInit, OnDestroy {
       queryParamsHandling: 'merge',
       replaceUrl: true,
     });
-    const current = computed(() => {
-      if (series) {
-        const table = this.sonarrInstanceTables().find((t) => t.instanceId === instanceId);
-        const row = table?.series.find((s) => s.id === id);
-        return table && row ? this.seriesItem(table, row) : undefined;
+    // Read the complete title separately. List filters can hide an instance or just some episodes.
+    const current = signal<MediaGridItem | undefined>(undefined);
+    let dialog: ReturnType<typeof openMediaDialog>;
+    let sequence = 0;
+    const refresh = async () => {
+      const request = ++sequence;
+      const item = await this.loadLinkedMedia(instanceId, id, series);
+      if (request !== sequence || this.refreshLinkedMedia !== refresh) return;
+      if (!item) {
+        dialog?.close();
+        this.refreshLinkedMedia = undefined;
+        openErrorToast(this.snackBar, this.i18n.t('library.details.unavailable'));
+        return;
       }
-      const table = this.radarrInstanceTables().find((t) => t.instanceId === instanceId);
-      const row = table?.movies.find((m) => m.id === id);
-      return table && row ? this.movieItem(table, row) : undefined;
-    });
+      current.set(item);
+      if (!dialog) {
+        dialog = openMediaDialog(this.dialog, item, current);
+        dialog?.beforeClosed().subscribe(() => {
+          this.refreshLinkedMedia = undefined;
+        });
+      }
+    };
+    this.refreshLinkedMedia = refresh;
     try {
-      const item = current() ?? (await this.loadHiddenMedia(instanceId, id, series));
-      if (this.destroyed) return;
-      if (item) openMediaDialog(this.dialog, item, current);
-      else openErrorToast(this.snackBar, this.i18n.t('library.details.unavailable'));
+      await refresh();
     } catch {
-      if (!this.destroyed) openErrorToast(this.snackBar, this.i18n.t('common.error.loadData'));
+      if (this.destroyed || sequence > 1) return;
+      this.refreshLinkedMedia = undefined;
+      openErrorToast(this.snackBar, this.i18n.t('common.error.loadData'));
     }
   }
 
-  // Saved filters can exclude the linked title or its entire instance. Leave the user's list untouched.
-  private async loadHiddenMedia(instanceId: string, id: number, series: boolean): Promise<MediaGridItem | undefined> {
+  private async loadLinkedMedia(instanceId: string, id: number, series: boolean): Promise<MediaGridItem | undefined> {
     const instances = series ? this.sonarrInstances() : this.radarrInstances();
     const instance = instances.find((candidate) => candidate.id === instanceId);
     if (!instance) return undefined;
     const filter: LibraryRequestFilter = {
+      mediaId: id,
       sonarrInstanceFilter: series ? [instanceId] : [],
       radarrInstanceFilter: series ? [] : [instanceId],
       sortField: this.sortField(),

@@ -51,6 +51,19 @@ public sealed class LibraryEndpointFilterTests
         Assert.Equal(Enumerable.Range(1, 15).Except(excludedIds), GetIds(sonarr, response));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task PostLibrary_ShouldOnlyReturnTheLinkedMediaId(bool sonarr)
+    {
+        LibraryRequestFilter filter = CreateFilter();
+        filter.MediaId = 7;
+
+        object response = await InvokeAsync(sonarr, filter, CreateSettings());
+
+        Assert.Equal(7, Assert.Single(GetIds(sonarr, response)));
+    }
+
     public static IEnumerable<object[]> ListFilterCases()
     {
         foreach (bool sonarr in new[] { false, true })

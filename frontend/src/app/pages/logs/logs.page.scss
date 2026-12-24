@@ -53,6 +53,12 @@
 
 .mat-mdc-cell {
   white-space: nowrap;
+  scroll-margin-top: var(--mat-table-header-container-height, 41px);
+
+  &:focus-visible {
+    outline: 2px solid var(--theme-accent);
+    outline-offset: -2px;
+  }
 }
 
 .mat-mdc-row {

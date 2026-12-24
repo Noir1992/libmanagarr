@@ -362,10 +362,11 @@ test('one Import click checks the selected files, starts the command and closes 
   await picker.getByRole('combobox', { name: 'Season', exact: true }).tap();
   await page.getByRole('option', { name: 'Season 1', exact: true }).tap();
   await expect(picker.getByText('Return')).toHaveCount(0);
-  await expect(picker.getByRole('button', { name: 'Pilot', pressed: true })).toBeVisible();
-  await picker.getByRole('button', { name: 'Part Two' }).tap();
+  await expect(picker.getByRole('checkbox', { name: 'Pilot' })).toBeChecked();
+  await picker.getByRole('checkbox', { name: 'Part Two' }).tap();
+  await picker.getByRole('button', { name: 'Apply' }).tap();
   await expect(picker).toBeHidden();
-  await expect(dialog.getByRole('button', { name: 'Episode · Part Two' })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Episode · Pilot, Part Two' })).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Check selected files' })).toHaveCount(0);
   expect(checks).toEqual([]);
   expect(confirmations).toEqual([]);
@@ -376,7 +377,7 @@ test('one Import click checks the selected files, starts the command and closes 
   await expect(start.locator('app-feedback-icon .spinning')).toBeVisible();
   await expect(dialog.getByText('In progress', { exact: false })).toBeHidden();
   await expect(dialog.getByRole('button', { name: 'Reviewed' })).toBeVisible();
-  expect(checks).toEqual([[expect.objectContaining({ episodeIds: [12] })]]);
+  expect(checks).toEqual([[expect.objectContaining({ episodeIds: [11, 12] })]]);
   await expect(dialog).toBeHidden();
   expect(confirmations).toEqual(['first']);
 });
@@ -542,7 +543,8 @@ test('switching series clears episodes and a failed import stays visible', async
   await dialog.getByRole('button', { name: /Episode.*Choose/ }).click();
   const picker = page.getByRole('dialog', { name: 'Episodes' });
   await expect(picker.getByText('Pilot')).toHaveCount(0);
-  await picker.getByRole('button', { name: /Premiere/ }).click();
+  await picker.getByRole('checkbox', { name: /Premiere/ }).check();
+  await picker.getByRole('button', { name: 'Apply' }).click();
   await expect(picker).toBeHidden();
   await dialog.getByRole('button', { name: 'Import', exact: true }).click();
   await expect(dialog.getByRole('alert')).toHaveText('Action failed.');

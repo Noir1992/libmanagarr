@@ -545,7 +545,7 @@ export class CalendarPage implements OnInit, OnDestroy {
     const sequence = ++this.requestSequence;
     const range = this.currentRange();
     // Preserve the week's scroll position and focused agenda rows during background updates.
-    if (mode !== 'poll' || this.viewMode() === 'month') this.loading.set(true);
+    if (mode !== 'poll' || this.viewMode() === 'month' || this.loadError() !== null) this.loading.set(true);
     this.loadError.set(null);
 
     this.calendarApi.fetchCalendar(dayKeyFromDate(range.start), dayKeyFromDate(range.end), this.timeZoneId, mode === 'refresh').subscribe({

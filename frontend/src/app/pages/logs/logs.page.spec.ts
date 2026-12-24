@@ -88,7 +88,7 @@ describe('LogsPage', () => {
     httpTestingController.verify();
   });
 
-  async function renderLogs() {
+  async function renderLogs(extra: LogEntry[] = []) {
     fixture.detectChanges();
 
     const logsRequest: TestRequest = httpTestingController.expectOne((request) => {
@@ -104,6 +104,7 @@ describe('LogsPage', () => {
         source: 'Cleanup Task',
         message: 'Cleanup completed.',
       },
+      ...extra,
     ]);
 
     const viewport = await vi.waitFor(() => {
@@ -146,6 +147,37 @@ describe('LogsPage', () => {
     } finally {
       write.mockRestore();
     }
+  });
+
+  it.each(['F10', 'ContextMenu'])('navigates log cells and opens the copy menu from the keyboard with %s', async (key) => {
+    const root = await renderLogs([{ timestamp: '2026-05-26T08:14:00Z', level: 'Error', source: 'Other', message: 'Failed.' }]);
+    const cells = root.querySelectorAll<HTMLTableCellElement>('tbody td');
+    expect(Array.from(cells).filter((cell) => cell.tabIndex === 0)).toEqual([cells[0]]);
+    cells[0].focus();
+    const press = (key: string) =>
+      document.activeElement!.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key,
+          shiftKey: key === 'F10',
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    press('ArrowUp');
+    press('ArrowLeft');
+    expect(document.activeElement).toBe(cells[0]);
+    press('ArrowRight');
+    press('ArrowRight');
+    press('ArrowDown');
+    expect(document.activeElement).toBe(cells[6]);
+    press('ArrowUp');
+    press('ArrowLeft');
+    expect(document.activeElement).toBe(cells[1]);
+    press(key);
+    await fixture.whenStable();
+    expect(document.querySelectorAll('[role="menuitem"]')).toHaveLength(2);
+    expect(fixture.componentInstance['cellText']).toBe('Information');
+    expect(fixture.componentInstance['rowText']).toContain('Cleanup completed.');
   });
 
   it.each([true, false])('uses the clipboard fallback without a secure context (success=%s)', async (success) => {

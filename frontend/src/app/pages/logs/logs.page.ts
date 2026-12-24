@@ -164,6 +164,38 @@ export class LogsPage implements OnInit {
   }
 
   /* Handlers */
+  protected onLogKeydown(event: KeyboardEvent): void {
+    const cell = event.target;
+    if (!(cell instanceof HTMLTableCellElement)) return;
+    if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
+      event.preventDefault();
+      const bounds = cell.getBoundingClientRect();
+      cell.dispatchEvent(
+        new MouseEvent('contextmenu', {
+          bubbles: true,
+          cancelable: true,
+          clientX: bounds.left,
+          clientY: bounds.bottom,
+        }),
+      );
+      return;
+    }
+
+    const row = event.currentTarget as HTMLTableRowElement;
+    const targets: Record<string, Element | null | undefined> = {
+      ArrowLeft: cell.previousElementSibling,
+      ArrowRight: cell.nextElementSibling,
+      ArrowUp: row.previousElementSibling?.children[cell.cellIndex],
+      ArrowDown: row.nextElementSibling?.children[cell.cellIndex],
+    };
+    const target = targets[event.key];
+    if (target instanceof HTMLTableCellElement) {
+      event.preventDefault();
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+  }
+
   protected captureLogText(event: MouseEvent): void {
     const row = event.currentTarget as HTMLTableRowElement;
     // Snapshot the displayed values before virtual scrolling can recycle the row.

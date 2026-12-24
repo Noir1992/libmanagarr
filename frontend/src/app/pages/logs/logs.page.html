@@ -51,29 +51,32 @@
             >
               <ng-container matColumnDef="timestamp">
                 <th mat-header-cell *matHeaderCellDef mat-sort-header>{{ logsTimestampColumnLabel() }}</th>
-                <td mat-cell *matCellDef="let row">{{ row.timestamp | appDate: 'medium' }}</td>
+                <td mat-cell *matCellDef="let row; let first = first" [tabIndex]="first ? 0 : -1" [matContextMenuTriggerFor]="copyMenu">
+                  {{ row.timestamp | appDate: 'medium' }}
+                </td>
               </ng-container>
 
               <ng-container matColumnDef="level">
                 <th mat-header-cell *matHeaderCellDef mat-sort-header>{{ logsLevelColumnLabel() }}</th>
-                <td mat-cell *matCellDef="let row">{{ row.level }}</td>
+                <td mat-cell *matCellDef="let row" tabindex="-1" [matContextMenuTriggerFor]="copyMenu">{{ row.level }}</td>
               </ng-container>
 
               <ng-container matColumnDef="source">
                 <th mat-header-cell *matHeaderCellDef mat-sort-header>{{ logsSourceColumnLabel() }}</th>
-                <td mat-cell *matCellDef="let row">{{ row.source }}</td>
+                <td mat-cell *matCellDef="let row" tabindex="-1" [matContextMenuTriggerFor]="copyMenu">{{ row.source }}</td>
               </ng-container>
 
               <ng-container matColumnDef="message">
                 <th mat-header-cell *matHeaderCellDef mat-sort-header>{{ logsMessageColumnLabel() }}</th>
-                <td mat-cell *matCellDef="let row">{{ row.message }}</td>
+                <td mat-cell *matCellDef="let row" tabindex="-1" [matContextMenuTriggerFor]="copyMenu">{{ row.message }}</td>
               </ng-container>
 
               <tr mat-header-row *matHeaderRowDef="displayedColumns; sticky: true"></tr>
               <tr
                 mat-row
                 *matRowDef="let _; columns: displayedColumns"
-                [matContextMenuTriggerFor]="copyMenu"
+                aria-keyshortcuts="Shift+F10 ContextMenu"
+                (keydown)="onLogKeydown($event)"
                 (contextmenu)="captureLogText($event)"
               ></tr>
             </table>

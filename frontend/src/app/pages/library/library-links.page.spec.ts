@@ -30,25 +30,28 @@ describe('Library links from the queue', () => {
     })),
   });
 
-  function setup(params: Record<string, string | undefined>, filtered = false) {
-    const open = vi.fn();
+  function setup(params: Record<string, string | undefined>) {
+    const closed = new Subject<void>();
+    const close = vi.fn(() => closed.next());
+    const open = vi.fn().mockReturnValue({ beforeClosed: () => closed, close });
     const toast = vi.fn();
     const navigate = vi.fn();
-    const movies = vi.fn().mockReturnValue(of(filtered ? { instances: [] } : batch('movie')));
-    const series = vi.fn().mockReturnValue(of(filtered ? { instances: [] } : batch('series')));
+    const movies = vi.fn().mockReturnValue(of(batch('movie')));
+    const series = vi.fn().mockReturnValue(of(batch('series')));
     TestBed.configureTestingModule({
       providers: [
         { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap(params) } } },
         { provide: Router, useValue: { navigate } },
         { provide: MatDialog, useValue: { open } },
         { provide: MatSnackBar, useValue: { openFromComponent: toast } },
-        { provide: RadarrApiService, useValue: { fetchLibrary: movies } },
-        { provide: SonarrApiService, useValue: { fetchLibrary: series } },
+        { provide: RadarrApiService, useValue: { fetchLibrary: movies, fetchFilterValues: () => of({}) } },
+        { provide: SonarrApiService, useValue: { fetchLibrary: series, fetchFilterValues: () => of({}) } },
         { provide: SymlinkLiveService, useValue: {} },
         { provide: MediaTitlesService, useValue: { revision: signal('en:0') } },
         {
           provide: AppSettingsService,
           useValue: {
+            loadInstances: vi.fn().mockResolvedValue(undefined),
             sonarrInstances: signal(sources),
             radarrInstances: signal(sources),
             loadError: signal(null),
@@ -61,15 +64,17 @@ describe('Library links from the queue', () => {
     TestBed.tick();
     expect(open).not.toHaveBeenCalled();
     const load = async () => {
-      await page['loadData']();
-      TestBed.tick();
+      await page['initializeSettingsAsync']();
+      await vi.waitFor(() => expect(page['loading']()).toBe(false));
     };
-    return { page, open, toast, navigate, movies, series, load };
+    return { page, open, close, toast, navigate, movies, series, load };
   }
 
-  it.each(['movie', 'series'] as const)('opens the exact %s once and keeps its details current', async (kind) => {
-    const { load, open, navigate, movies, series } = setup({ instance: 'main', [kind]: '7' });
+  it.each(['movie', 'series'] as const)('opens the exact %s independently of a failed list', async (kind) => {
+    const { load, open, navigate, movies, series, page } = setup({ instance: 'main', [kind]: '7' });
+    (kind === 'series' ? movies : series).mockReturnValue(throwError(() => new Error('offline')));
     await load();
+    expect(page['loadError']()).toBe('offline');
     expect(open).toHaveBeenCalledExactlyOnceWith(
       kind === 'series' ? SonarrSeriesDialogWidget : MediaDetailsDialogWidget,
       expect.objectContaining({ data: expect.objectContaining({ title: 'main ' + kind + ' 7' }) }),
@@ -78,31 +83,54 @@ describe('Library links from the queue', () => {
       [],
       expect.objectContaining({ replaceUrl: true, queryParams: { instance: null, movie: null, series: null } }),
     );
-    expect(movies).toHaveBeenCalledOnce();
-    expect(series).toHaveBeenCalledOnce();
-
-    const update = batch(kind);
-    update.instances[1].rows[1][kind + 'Title'] = 'Updated';
-    (kind === 'series' ? series : movies).mockReturnValue(of(update));
-    await load();
-    expect(open).toHaveBeenCalledOnce();
-    expect(open.mock.calls[0][1].data.liveData().title).toBe('Updated');
   });
 
-  it.each(['movie', 'series'] as const)('fetches a hidden %s without replacing filtered lists', async (kind) => {
-    const { load, page, open, movies, series } = setup({ instance: 'main', [kind]: '7' }, true);
+  it.each(['movie', 'series'] as const)('updates a hidden %s only while its dialog is open', async (kind) => {
+    const { load, page, open, close, movies, series } = setup({ instance: 'main', [kind]: '7' });
     const api = kind === 'series' ? series : movies;
-    api.mockReturnValueOnce(of({ instances: [] })).mockReturnValue(of(batch(kind)));
+    const updated = batch(kind);
+    api.mockImplementation((filter) => of(filter.mediaId ? updated : { instances: [] }));
     await load();
-    await vi.waitFor(() => expect(open).toHaveBeenCalledOnce());
-    expect(api).toHaveBeenLastCalledWith(
+    expect(api).toHaveBeenCalledWith(
       expect.objectContaining({
+        mediaId: 7,
         sonarrInstanceFilter: kind === 'series' ? ['main'] : [],
         radarrInstanceFilter: kind === 'movie' ? ['main'] : [],
       }),
     );
     expect(open.mock.calls[0][1].data.title).toBe('main ' + kind + ' 7');
-    expect(page['gridItems']()).toEqual([]);
+    updated.instances[1].rows[1][kind + 'Title'] = 'Updated';
+    await page['refreshLiveLibrary'](kind === 'movie');
+    expect(open).toHaveBeenCalledOnce();
+    expect(open.mock.calls[0][1].data.liveData().title).toBe('Updated');
+    expect(page['gridItems']().some((item) => item.kind === kind)).toBe(false);
+
+    close();
+    api.mockClear();
+    await page['refreshLiveLibrary'](false);
+    expect(api).toHaveBeenCalledOnce();
+    expect(api.mock.calls[0][0].mediaId).toBeUndefined();
+  });
+
+  it('keeps the queued episode in the dialog while the list shows only monitored episodes', async () => {
+    const { load, page, open, series } = setup({ instance: 'main', series: '7' });
+    const filter = page['filterOptions']().find((option) => option.id === 'episode-monitored-filter')!;
+    Object.assign(filter, { selectedValue: 'monitored' });
+    series.mockImplementation((request) => {
+      const result = batch('series');
+      const episodes = [
+        { number: 1, monitored: true },
+        { number: 2, monitored: false },
+      ];
+      Object.assign(result.instances[1].rows[1], {
+        seasons: [{ number: 1, episodes: request.episodeMonitoredFilter === 'monitored' ? episodes.slice(0, 1) : episodes }],
+      });
+      return of(result);
+    });
+    await load();
+    expect(open.mock.calls[0][1].data.seriesData.seasons[0].episodes).toHaveLength(2);
+    const listed = page['gridItems']().find((item) => item.title === 'main series 7');
+    expect(listed?.seriesData?.seasons[0].episodes).toHaveLength(1);
   });
 
   it.each([{ instance: 'main', movie: '0' }, { instance: 'main', series: 'invalid' }, { movie: '7' }])(
@@ -128,18 +156,39 @@ describe('Library links from the queue', () => {
   });
 
   it('reports a failed lookup separately from a missing title', async () => {
-    const { load, movies, toast, open } = setup({ instance: 'main', movie: '7' }, true);
-    movies.mockReturnValueOnce(of({ instances: [] })).mockReturnValue(throwError(() => new Error('offline')));
+    const { load, movies, toast, open } = setup({ instance: 'main', movie: '7' });
+    movies.mockReturnValueOnce(throwError(() => new Error('offline')));
     await load();
     await vi.waitFor(() => expect(toast).toHaveBeenCalledOnce());
     expect(toast.mock.calls[0][1].data.message).toContain('error occurred while loading');
     expect(open).not.toHaveBeenCalled();
   });
 
+  it('keeps the newest live result if the first response arrives late', async () => {
+    const { load, movies, page, open, toast } = setup({ instance: 'main', movie: '7' });
+    const first = new Subject<ReturnType<typeof batch>>();
+    movies.mockReturnValueOnce(first);
+    await load();
+    await page['refreshLiveLibrary'](false);
+    first.next({ instances: [] });
+    await Promise.resolve();
+    expect(open).toHaveBeenCalledOnce();
+    expect(toast).not.toHaveBeenCalled();
+  });
+
+  it('closes the dialog when the linked title disappears', async () => {
+    const { load, movies, page, close, toast } = setup({ instance: 'main', movie: '7' });
+    await load();
+    movies.mockReturnValue(of({ instances: [] }));
+    await page['refreshLiveLibrary'](false);
+    expect(close).toHaveBeenCalledOnce();
+    expect(toast.mock.calls[0][1].data.message).toContain('no longer available');
+  });
+
   it('does not open a dialog after leaving the library during a lookup', async () => {
-    const { load, series, page, open, toast } = setup({ instance: 'main', series: '7' }, true);
+    const { load, series, page, open, toast } = setup({ instance: 'main', series: '7' });
     const pending = new Subject<ReturnType<typeof batch>>();
-    series.mockReturnValueOnce(of({ instances: [] })).mockReturnValue(pending);
+    series.mockReturnValueOnce(pending);
     await load();
     expect(series).toHaveBeenCalledTimes(2);
     page.ngOnDestroy();

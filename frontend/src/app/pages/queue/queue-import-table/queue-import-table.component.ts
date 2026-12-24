@@ -172,7 +172,7 @@ export class QueueImportTableComponent {
         label: field === 'episodeIds' ? this.i18n.t('queue.episodes') : this.label(field),
         options: this.choices(files[0], field),
         selected,
-        multiple: field === 'languageIds' || (field === 'episodeIds' && source === 'bulk'),
+        multiple: field === 'languageIds' || distribute || (field === 'episodeIds' && this.files().length === 1),
         episodeFiles: distribute ? files.map((file) => file.name) : undefined,
       },
     });
