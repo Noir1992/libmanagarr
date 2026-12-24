@@ -38,6 +38,9 @@
   </div>
 }
 <mat-dialog-content>
+  @if (missingEpisodes.length) {
+    <p role="alert">{{ i18n.t('queue.missingEpisodes', { ids: missingEpisodes.join(', ') }) }}</p>
+  }
   @if (data.episodeFiles; as files) {
     <div class="episode-plan" role="status">
       @for (assignment of assignments(); track $index) {
@@ -53,7 +56,13 @@
     @for (option of filtered().slice(0, limit()); track option.id) {
       @let active = selected().has(option.id);
       @if (data.multiple) {
-        <mat-checkbox class="choice" [class.active]="active" [checked]="active" (change)="toggle(option.id)">
+        <mat-checkbox
+          class="choice"
+          [class.active]="active"
+          [checked]="active"
+          [disabled]="missingEpisodes.length > 0"
+          (change)="toggle(option.id)"
+        >
           {{ option.name }}
         </mat-checkbox>
       } @else {
@@ -79,7 +88,13 @@
       {{ i18n.t('queue.apply') }}
     </button>
   } @else if (data.multiple) {
-    <button type="button" mat-flat-button class="primary-button" [disabled]="!perFile()" [mat-dialog-close]="result()">
+    <button
+      type="button"
+      mat-flat-button
+      class="primary-button"
+      [disabled]="missingEpisodes.length > 0 || !perFile()"
+      [mat-dialog-close]="result()"
+    >
       {{ i18n.t('queue.apply') }}
     </button>
   }

@@ -749,10 +749,8 @@ export class LibraryPage implements OnInit, OnDestroy {
   }
 
   private async refreshLiveLibrary(refreshFilters: boolean): Promise<void> {
-    await Promise.all([this.refreshLinkedMedia?.(), this.refreshLibraryTables(refreshFilters)]);
-  }
-
-  private async refreshLibraryTables(refreshFilters: boolean): Promise<void> {
+    // A slow or unavailable dialog must not delay other live subscribers or the sidebar count.
+    void this.refreshLinkedMedia?.();
     if (this.destroyed || !this.initialLoadComplete()) return;
     // The live service retains and retries an invalidation while a user request is running.
     if (this.loading() || this.userLoadScheduled) throw new Error('Library user request in progress');
@@ -773,7 +771,7 @@ export class LibraryPage implements OnInit, OnDestroy {
     }
 
     if (this.destroyed) return;
-    void this.openLinkedMedia();
+    this.openLinkedMedia();
     if (this.noInstancesConfigured()) {
       this.loading.set(false);
       return;
@@ -970,7 +968,7 @@ export class LibraryPage implements OnInit, OnDestroy {
     };
   }
 
-  private async openLinkedMedia(): Promise<void> {
+  private openLinkedMedia(): void {
     const params = this.route?.snapshot.queryParamMap;
     const instanceId = params?.get('instance');
     const series = params?.has('series') ?? false;
@@ -990,7 +988,17 @@ export class LibraryPage implements OnInit, OnDestroy {
     let sequence = 0;
     const refresh = async () => {
       const request = ++sequence;
-      const item = await this.loadLinkedMedia(instanceId, id, series);
+      let item: MediaGridItem | undefined;
+      try {
+        item = await this.loadLinkedMedia(instanceId, id, series);
+      } catch {
+        // Keep the last snapshot on a background failure and retry on the next live event.
+        if (!dialog && request === sequence && this.refreshLinkedMedia === refresh) {
+          this.refreshLinkedMedia = undefined;
+          openErrorToast(this.snackBar, this.i18n.t('common.error.loadData'));
+        }
+        return;
+      }
       if (request !== sequence || this.refreshLinkedMedia !== refresh) return;
       if (!item) {
         dialog?.close();
@@ -1007,13 +1015,7 @@ export class LibraryPage implements OnInit, OnDestroy {
       }
     };
     this.refreshLinkedMedia = refresh;
-    try {
-      await refresh();
-    } catch {
-      if (this.destroyed || sequence > 1) return;
-      this.refreshLinkedMedia = undefined;
-      openErrorToast(this.snackBar, this.i18n.t('common.error.loadData'));
-    }
+    void refresh();
   }
 
   private async loadLinkedMedia(instanceId: string, id: number, series: boolean): Promise<MediaGridItem | undefined> {

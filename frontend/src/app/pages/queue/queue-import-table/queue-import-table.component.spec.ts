@@ -170,7 +170,7 @@ describe('QueueImportTableComponent', () => {
     expect(root.querySelector('mat-checkbox')).toBeNull();
     returnValues([11, 12]);
     root.querySelector<HTMLButtonElement>('td.mat-column-episodeIds button')!.click();
-    expect(open.mock.calls[0][1].data).toMatchObject({ multiple: true, selected: [11], episodeFiles: undefined });
+    expect(open.mock.calls[0][1].data).toMatchObject({ multiple: true, episodeSelection: true, selected: [11], episodeFiles: undefined });
     expect(files[0].edit.episodeIds).toEqual([11, 12]);
   });
 

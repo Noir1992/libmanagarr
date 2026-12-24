@@ -76,8 +76,21 @@ describe('QueueImportPickerComponent', () => {
     expect(choices()).toHaveLength(100);
   });
 
+  it('prevents applying an incomplete episode list without dropping preview IDs', () => {
+    const selected = [11, 12];
+    render({ episodeSelection: true, options: episodes.filter((option) => option.id !== 12), selected });
+    expect(root.querySelector('[role=alert]')?.textContent).toContain('IDs 12');
+    const apply = root.querySelector<HTMLButtonElement>('.primary-button')!;
+    expect(apply.disabled).toBe(true);
+    apply.click();
+    expect(close).not.toHaveBeenCalled();
+    root.querySelector<HTMLButtonElement>('.cancel-button')!.click();
+    expect(close.mock.calls[0][0]).toBeUndefined();
+    expect(selected).toEqual([11, 12]);
+  });
+
   it('keeps hidden selections when filtering by season and episode title', async () => {
-    render({ selected: [11] });
+    render({ episodeSelection: true, selected: [11] });
     await fixture.whenStable();
     const season = await TestbedHarnessEnvironment.loader(fixture).getHarness(MatSelectHarness);
     expect(await season.getValueText()).toBe('All seasons');

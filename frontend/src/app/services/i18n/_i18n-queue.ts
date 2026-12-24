@@ -35,6 +35,8 @@ export const queueEn = {
   'queue.assign': 'Choose…',
   'queue.episodes': 'Episodes',
   'queue.bulkEdit': 'Edit selected files…',
+  'queue.missingEpisodes':
+    'Sonarr did not return the assigned episodes with IDs {ids}. Close and reopen the import preview to reload the episode list.',
   'queue.episodeSplit': 'Choose an equal number of episodes for each of the {count} files.',
   'queue.running': 'In progress…',
   'queue.success': 'Successful',
@@ -110,6 +112,8 @@ export const queueDe: Record<QueueTranslationKey, string> = {
   'queue.assign': 'Auswählen…',
   'queue.episodes': 'Folgen',
   'queue.bulkEdit': 'Auswahl bearbeiten…',
+  'queue.missingEpisodes':
+    'Sonarr hat die zugeordneten Folgen mit den IDs {ids} nicht geliefert. Schließe die Importvorschau und öffne sie erneut, um die Folgenliste neu zu laden.',
   'queue.episodeSplit': 'Wähle für jede der {count} Dateien gleich viele Folgen aus.',
   'queue.running': 'Wird ausgeführt…',
   'queue.success': 'Erfolgreich',
@@ -184,6 +188,8 @@ export const queueFr: Record<QueueTranslationKey, string> = {
   'queue.assign': 'Choisir…',
   'queue.episodes': 'Épisodes',
   'queue.bulkEdit': 'Modifier la sélection…',
+  'queue.missingEpisodes':
+    'Sonarr n’a pas renvoyé les épisodes associés aux identifiants {ids}. Fermez puis rouvrez l’aperçu de l’import pour recharger la liste des épisodes.',
   'queue.episodeSplit': 'Sélectionnez le même nombre d’épisodes pour chacun des {count} fichiers.',
   'queue.running': 'En cours…',
   'queue.success': 'Réussi',

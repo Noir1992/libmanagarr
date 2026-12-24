@@ -112,6 +112,36 @@ describe('Library links from the queue', () => {
     expect(api.mock.calls[0][0].mediaId).toBeUndefined();
   });
 
+  it('lets live work finish during a slow dialog read and recovers after a failed read', async () => {
+    const { load, page, movies, open, close, toast } = setup({ instance: 'main', movie: '7' });
+    await load();
+    const current = open.mock.calls[0][1].data.liveData;
+    const pending = new Subject<ReturnType<typeof batch>>();
+    const updated = batch('movie');
+    updated.instances[1].rows[1]['movieTitle'] = 'Updated';
+    movies.mockImplementation((filter) => (filter.mediaId ? pending : of(updated)));
+
+    await page['refreshLiveLibrary'](false);
+    expect(page['gridItems']().some((item) => item.title === 'Updated')).toBe(true);
+    pending.error(new Error('offline'));
+    await Promise.resolve();
+    expect(current().title).toBe('main movie 7');
+    expect(close).not.toHaveBeenCalled();
+    expect(toast).not.toHaveBeenCalled();
+
+    movies.mockReturnValue(of(updated));
+    await page['refreshLiveLibrary'](false);
+    await vi.waitFor(() => expect(current().title).toBe('Updated'));
+    expect(open).toHaveBeenCalledOnce();
+  });
+
+  it('still propagates list refresh failures for the live service to retry', async () => {
+    const { load, page, series } = setup({ instance: 'main', movie: '7' });
+    await load();
+    series.mockReturnValue(throwError(() => new Error('list offline')));
+    await expect(page['refreshLiveLibrary'](false)).rejects.toThrow('list offline');
+  });
+
   it('keeps the queued episode in the dialog while the list shows only monitored episodes', async () => {
     const { load, page, open, series } = setup({ instance: 'main', series: '7' });
     const filter = page['filterOptions']().find((option) => option.id === 'episode-monitored-filter')!;

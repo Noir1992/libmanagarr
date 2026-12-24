@@ -14,6 +14,7 @@ export interface QueuePickerData {
   options: QueueOption[];
   selected: number[];
   multiple: boolean;
+  episodeSelection?: boolean;
   episodeFiles?: string[];
   // Free text instead of a list of options; the dialog then closes with the entered string.
   text?: string;
@@ -29,6 +30,11 @@ export interface QueuePickerData {
 export class QueueImportPickerComponent {
   protected readonly data = inject<QueuePickerData>(MAT_DIALOG_DATA);
   protected readonly i18n = inject(AppI18nService);
+  // Compare with the full response, never the current search, season or visible page.
+  protected readonly missingEpisodes =
+    this.data.episodeSelection && this.data.multiple
+      ? this.data.selected.filter((id) => !this.data.options.some((option) => option.id === id))
+      : [];
   protected readonly selected = signal(new Set(this.data.selected));
   protected readonly selection = computed(() => {
     const ids = this.selected();
