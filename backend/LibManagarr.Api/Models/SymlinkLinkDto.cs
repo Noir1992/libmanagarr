@@ -47,6 +47,7 @@ public sealed class SymlinkLinkDto
 
     public bool CanEdit { get; set; }
     public bool CanAcknowledgeCleanup { get; set; }
+    public bool CanFinishDeletion { get; set; }
 
     public SymlinkOperationStatus OperationStatus { get; set; }
 

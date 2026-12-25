@@ -20,7 +20,7 @@ public sealed class SqliteSymlinkStore(
         operation_status,setup_step,suggestion_id,sonarr_file_id,sonarr_scan_command_id,monitoring_original,
         monitoring_disabled,auto_follow_up,desired_filename,applied_filename,naming_revision,source_version,
         update_revision,expected_metadata,confirmed_metadata,created_at,updated_at,last_checked_at,
-        last_successful_check_at,findings,sonarr_rename_command_id,pending_update,naming_move,deletion_source_id,deletion_file_id
+        last_successful_check_at,findings,sonarr_rename_command_id,pending_update,naming_move,deletion_source_id,sonarr_deletion_confirmed,deletion_file_id
         """;
 
     /// <summary>
@@ -197,7 +197,8 @@ public sealed class SqliteSymlinkStore(
                     created_at=$created_at,updated_at=$updated_at,last_checked_at=$last_checked_at,
                     last_successful_check_at=$last_successful_check_at,findings=$findings,
                     sonarr_rename_command_id=$sonarr_rename_command_id,pending_update=$pending_update,naming_move=$naming_move,
-                    deletion_source_id=$deletion_source_id,deletion_file_id=$deletion_file_id,revision=revision+1
+                    deletion_source_id=$deletion_source_id,deletion_file_id=$deletion_file_id,
+                    sonarr_deletion_confirmed=$sonarr_deletion_confirmed,revision=revision+1
                 WHERE id=$id AND revision=$expected
                 """;
             AddLinkParameters(command, link);
@@ -615,6 +616,7 @@ public sealed class SqliteSymlinkStore(
         object fileId = (object?)link.SonarrFileId ?? DBNull.Value;
         command.Parameters.AddWithValue("$sonarr_file_id", deleting ? DBNull.Value : fileId);
         command.Parameters.AddWithValue("$deletion_file_id", deleting ? fileId : DBNull.Value);
+        command.Parameters.AddWithValue("$sonarr_deletion_confirmed", link.SonarrDeletionConfirmed);
         command.Parameters.AddWithValue("$sonarr_scan_command_id", (object?)link.SonarrScanCommandId ?? DBNull.Value);
         command.Parameters.AddWithValue("$monitoring_original", (object?)link.MonitoringOriginal ?? DBNull.Value);
         command.Parameters.AddWithValue("$monitoring_disabled", link.MonitoringDisabled ? 1 : 0);
@@ -717,7 +719,8 @@ public sealed class SqliteSymlinkStore(
             SonarrRenameCommandId = ReadNullableString(reader, ref at),
             PendingUpdate = ReadJson<SymlinkSourceUpdate>(reader, ref at),
             NamingMove = ReadJson<SymlinkNameMove>(reader, ref at),
-            DeletionSourceId = ReadNullableString(reader, ref at) is { } source ? Guid.Parse(source) : null
+            DeletionSourceId = ReadNullableString(reader, ref at) is { } source ? Guid.Parse(source) : null,
+            SonarrDeletionConfirmed = ReadBoolean(reader, ref at)
         };
         link.SonarrFileId ??= ReadNullableInt(reader, ref at);
         return link;

@@ -645,6 +645,7 @@ public static class SymlinkEndpoints
         result.OperationStatus = SymlinkOperationStatus.CleanupPending;
         result.CanEdit = false;
         result.CanAcknowledgeCleanup = false;
+        result.CanFinishDeletion = false;
         return result;
     }
 
@@ -672,6 +673,7 @@ public static class SymlinkEndpoints
             SourcePath = link.SourcePath,
             CanEdit = SymlinkService.CanEdit(link),
             CanAcknowledgeCleanup = SymlinkService.IsLegacyDeletion(link),
+            CanFinishDeletion = SymlinkService.CanFinishDeletion(link),
             OperationStatus = link.OperationStatus == SymlinkOperationStatus.Active && link.SetupStep != SymlinkSetupStep.Completed
                 ? SymlinkOperationStatus.Pending : link.OperationStatus,
             SetupStep = link.SetupStep,

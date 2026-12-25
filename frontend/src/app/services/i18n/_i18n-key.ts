@@ -676,6 +676,8 @@ export type TranslationKey =
   | 'symlinks.linkPath'
   | 'symlinks.linkText'
   | 'symlinks.links.delete'
+  | 'symlinks.cleanup.finish'
+  | 'symlinks.cleanup.localPending'
   | 'symlinks.cleanup.blocked'
   | 'symlinks.cleanup.confirm'
   | 'symlinks.cleanup.question'

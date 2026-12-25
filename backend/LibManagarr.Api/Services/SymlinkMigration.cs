@@ -292,7 +292,8 @@ internal sealed class SymlinkMigration(TimeProvider clock, ILogger logger)
             UPDATE symlink_links SET deletion_file_id=sonarr_file_id, sonarr_file_id=NULL
             WHERE operation_status IN (3, 5) AND sonarr_file_id IS NOT NULL;
             """
-        )
+        ),
+        ("symlinks-v14", "ALTER TABLE symlink_links ADD COLUMN sonarr_deletion_confirmed INTEGER NOT NULL DEFAULT 0;")
     ];
 
     public async Task ApplyAsync(SqliteConnection connection, CancellationToken cancellationToken)

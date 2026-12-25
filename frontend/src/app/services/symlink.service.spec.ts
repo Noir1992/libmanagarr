@@ -811,6 +811,28 @@ describe('SymlinkService', () => {
     http.expectNone(`${base}/links/link-1?revision=4`);
   });
 
+  it('allows one explicit local cleanup after an error and locks the completed row during refresh', async () => {
+    const load = service.loadOverview();
+    await respondOverview([link('link-1', 3)]);
+    await load;
+    const pending = service.deleteLink('link-1', 3).catch((error: Error) => error.message);
+    http.expectOne(`${base}/links/link-1?revision=3`).flush({ detail: 'Read-only directory' }, { status: 503, statusText: 'Unavailable' });
+    await settle();
+    const local = { ...link('link-1', 4), operationStatus: 'CleanupPending' as const, canFinishDeletion: true };
+    await respondOverview([local]);
+    expect(await pending).toBe('Read-only directory');
+    http.expectNone((request) => request.method === 'DELETE');
+    const finish = service.deleteLink('link-1', 4);
+    await service.deleteLink('link-1', 4);
+    http.expectOne(`${base}/links/link-1?revision=4`).flush(null);
+    await settle();
+    expect(service.links()[0].canFinishDeletion).toBe(false);
+    await respondOverview([{ ...local, canFinishDeletion: false }]);
+    await finish;
+    await service.deleteLink('link-1', 4);
+    http.expectNone((request) => request.method === 'DELETE');
+  });
+
   it('removes a completed deletion with its suggestion and ignores an older overview response', async () => {
     const overview = service.loadOverview();
     const oldLinks = http.expectOne(`${base}/links`);

@@ -328,7 +328,9 @@ export class SymlinkService {
   async deleteLink(id: string, revision: number): Promise<void> {
     if (
       this.linkBusy()[id]?.deleting ||
-      this.links().some((link) => link.id === id && ['DeletePending', 'CleanupPending'].includes(link.operationStatus))
+      this.links().some(
+        (link) => link.id === id && !link.canFinishDeletion && ['DeletePending', 'CleanupPending'].includes(link.operationStatus),
+      )
     )
       return;
     this.updateState(this.linkBusy, id, { deleting: true });
@@ -342,7 +344,9 @@ export class SymlinkService {
       );
       // Keep the cleanup row locked until the server has finished refreshing its suggestions.
       this.linkReadVersion++;
-      this.linksState.update((links) => links.map((link) => (link.id === id ? { ...link, operationStatus: 'CleanupPending' } : link)));
+      this.linksState.update((links) =>
+        links.map((link) => (link.id === id ? { ...link, operationStatus: 'CleanupPending', canFinishDeletion: false } : link)),
+      );
       await this.reload(() => this.readOverview());
     } catch (error) {
       // Refresh the visible state after an error without replaying the DELETE.

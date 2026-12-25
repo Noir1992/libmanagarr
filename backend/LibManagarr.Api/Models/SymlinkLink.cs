@@ -21,7 +21,7 @@ public enum SymlinkOperationStatus
     /// </summary>
     Updating,
 
-    /// <summary>Legacy cleanup awaiting manual reconciliation. Also used for the read-only library refresh in the UI.</summary>
+    /// <summary>Awaiting local cleanup or legacy reconciliation. Also used for the read-only library refresh in the UI.</summary>
     CleanupPending
 }
 
@@ -124,6 +124,9 @@ public sealed class SymlinkLink
 
     /// <summary>Connection associated with a library refresh or a legacy deletion.</summary>
     public Guid? DeletionSourceId { get; set; }
+
+    /// <summary>Sonarr confirmed removal. Only an explicit local cleanup may finish this deletion.</summary>
+    public bool SonarrDeletionConfirmed { get; set; }
 
     public string? SonarrScanCommandId { get; set; }
 

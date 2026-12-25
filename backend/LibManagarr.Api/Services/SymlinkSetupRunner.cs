@@ -85,7 +85,7 @@ public sealed class SymlinkSetupRunner(
     /// </summary>
     private static bool HasOwedWork(SymlinkLink link)
     {
-        if (SymlinkService.IsLegacyDeletion(link)) return false;
+        if (SymlinkService.IsDeletionPending(link)) return false;
         return SymlinkService.WaitsForRestoreCheck(link)
             || link.OperationStatus == SymlinkOperationStatus.Updating
             || (link.PendingUpdate is null && (link.SetupStep is null or SymlinkSetupStep.LinkCreated))

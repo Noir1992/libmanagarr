@@ -268,7 +268,10 @@
             } @else {
               <ul class="items">
                 @for (link of links(); track link.id) {
-                  <li class="item" [attr.aria-busy]="link.canAcknowledgeCleanup ? !!linkState(link.id).busy : isDeleting(link)">
+                  <li
+                    class="item"
+                    [attr.aria-busy]="link.canAcknowledgeCleanup || link.canFinishDeletion ? !!linkState(link.id).busy : isDeleting(link)"
+                  >
                     <div class="item-head managed-head">
                       <div class="managed-heading">
                         <button
@@ -300,15 +303,15 @@
                       </div>
                       <div class="item-actions managed-actions">
                         <div class="edit-actions">
-                          @if (link.canAcknowledgeCleanup) {
+                          @if (link.canAcknowledgeCleanup || link.canFinishDeletion) {
                             <button
                               type="button"
                               mat-stroked-button
                               class="secondary-button"
                               [disabled]="!featureEnabled() || linkState(link.id).busy"
-                              (click)="acknowledgeCleanupAsync(link)"
+                              (click)="finishCleanupAsync(link)"
                             >
-                              {{ t('symlinks.cleanup.confirm') }}
+                              {{ t(link.canFinishDeletion ? 'symlinks.cleanup.finish' : 'symlinks.cleanup.confirm') }}
                             </button>
                           } @else {
                             @if (needsRepair(link)) {

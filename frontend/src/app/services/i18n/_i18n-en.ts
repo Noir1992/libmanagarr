@@ -704,6 +704,8 @@ export const i18nEn: Record<TranslationKey, string> = {
   'symlinks.linkPath': 'Link path',
   'symlinks.linkText': 'Link target',
   'symlinks.links.delete': 'Delete',
+  'symlinks.cleanup.finish': 'Finish deletion',
+  'symlinks.cleanup.localPending': 'Sonarr confirmed deletion. Local cleanup pending.',
   'symlinks.cleanup.blocked': 'Cleanup blocked',
   'symlinks.cleanup.confirm': 'Confirm manual cleanup',
   'symlinks.cleanup.question':

@@ -710,6 +710,8 @@ export const i18nFr: Record<TranslationKey, string> = {
   'symlinks.linkPath': 'Chemin du lien',
   'symlinks.linkText': 'Cible du lien',
   'symlinks.links.delete': 'Supprimer',
+  'symlinks.cleanup.finish': 'Terminer la suppression',
+  'symlinks.cleanup.localPending': 'Sonarr a confirmé la suppression. Le nettoyage local reste à effectuer.',
   'symlinks.cleanup.blocked': 'Nettoyage bloqué',
   'symlinks.cleanup.confirm': 'Confirmer le nettoyage manuel',
   'symlinks.cleanup.question':

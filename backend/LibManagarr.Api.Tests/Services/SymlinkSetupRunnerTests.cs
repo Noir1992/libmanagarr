@@ -70,15 +70,18 @@ public sealed class SymlinkSetupRunnerTests
     }
 
     [Theory]
-    [InlineData(SymlinkOperationStatus.DeletePending)]
-    [InlineData(SymlinkOperationStatus.CleanupPending)]
-    public async Task TheSweepNeverReplaysALegacyDeletion(SymlinkOperationStatus status)
+    [InlineData(SymlinkOperationStatus.DeletePending, false)]
+    [InlineData(SymlinkOperationStatus.CleanupPending, false)]
+    [InlineData(SymlinkOperationStatus.CleanupPending, true)]
+    public async Task TheSweepNeverReplaysADeletion(SymlinkOperationStatus status, bool confirmed)
     {
         InMemorySymlinkStore store = new();
         SymlinkLink owed = await SeedAsync(
             store,
             operation: status,
             setupStep: SymlinkSetupStep.Completed);
+        owed.SonarrDeletionConfirmed = confirmed;
+        Assert.True(await store.UpdateLinkAsync(owed, owed.Revision, default));
         FakeLinkFileSystem files = new();
         files.Entries[owed.LinkPath] = owed.LinkText;
         files.Entries[owed.SourcePath] = null;

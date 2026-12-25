@@ -1045,6 +1045,26 @@ describe('SymlinksPage', () => {
     expect(actionButtons(1).some((button) => button.textContent?.trim() === 'Repair')).toBe(true);
   });
 
+  it('only offers local completion after Sonarr has confirmed deletion', async () => {
+    const confirm = vi.spyOn(globalThis, 'confirm');
+    stub.links.set([createLink({ operationStatus: 'CleanupPending', canFinishDeletion: true, canEdit: false })]);
+    fixture.detectChanges();
+    expect(cards()[1].textContent).toContain('Local cleanup pending');
+    expect(cards()[1].querySelector('.item')?.getAttribute('aria-busy')).toBe('false');
+    const buttons = actionButtons(1);
+    expect(buttons).toHaveLength(1);
+    expect(buttons[0].textContent).toContain('Finish deletion');
+    buttons[0].click();
+    await settle();
+    expect(confirm).not.toHaveBeenCalled();
+    expect(stub.deleteLink).toHaveBeenCalledWith('link-1', 3);
+    expect(stub.acknowledgeCleanup).not.toHaveBeenCalled();
+    expect(stub.retryLink).not.toHaveBeenCalled();
+    stub.linkStates.set({ 'link-1': { busy: true } });
+    fixture.detectChanges();
+    expect(actionButtons(1)[0].disabled).toBe(true);
+  });
+
   it('only releases a blocked cleanup after manual confirmation', async () => {
     stub.links.set([createLink({ operationStatus: 'CleanupPending', canAcknowledgeCleanup: true })]);
     fixture.detectChanges();
