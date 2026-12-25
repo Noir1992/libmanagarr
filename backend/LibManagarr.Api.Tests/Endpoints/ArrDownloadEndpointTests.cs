@@ -2,8 +2,10 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using LibManagarr.Api.Clients;
 using LibManagarr.Api.Models;
 using LibManagarr.Api.Services;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace LibManagarr.Api.Tests.Endpoints;
@@ -145,11 +147,7 @@ public sealed class ArrDownloadEndpointTests
                 }];
         }, default);
 
-        await CsrfAsync(client);
-        const string password = "correct-horse-battery-staple";
-        using var setup = await client.PostAsJsonAsync("/api/auth/setup", new { username = "testuser", password, confirmPassword = password });
-        Assert.Equal(HttpStatusCode.Created, setup.StatusCode);
-        await CsrfAsync(client);
+        await AuthenticateAsync(client);
 
         async Task<HttpStatusCode> Lookup(Guid connectionId)
         {
@@ -191,6 +189,104 @@ public sealed class ArrDownloadEndpointTests
         Assert.Equal(HttpStatusCode.Conflict, await Lookup(original));
         cache.RetainOnly(new HashSet<ArrInstanceEvent>());
         Assert.Equal(HttpStatusCode.Conflict, await Lookup(original));
+    }
+
+    [Theory]
+    [InlineData("sonarr", ArrApplicationKind.Sonarr)]
+    [InlineData("radarr", ArrApplicationKind.Radarr)]
+    public async Task LegacyQueueLinksReadOnlyTheCurrentTitleAndNeverPromoteOldRows(string name, ArrApplicationKind kind)
+    {
+        using AuthTestAppFactory original = new();
+        string id = UuidV7.Create();
+        var legacy = new Dictionary<string, object>
+        {
+            [name + "Instances"] = new[] { new { id, name, baseUrl = "http://arr.invalid", apiKey = "test" } }
+        };
+        await File.WriteAllTextAsync(Path.Combine(original.ConfigDirectory, "settings.json"), JsonSerializer.Serialize(legacy));
+        using var provider = new UpgradeProvider();
+        using var arr = new HttpClient(provider);
+        using var factory = original.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+        {
+            services.AddSingleton(new SonarrClient(arr));
+            services.AddSingleton(new RadarrClient(arr));
+        }));
+        using var client = factory.CreateClient();
+        var settings = factory.Services.GetRequiredService<ISettingsService>();
+        var loaded = await settings.UpdateAsync(current =>
+        {
+            if (kind == ArrApplicationKind.Radarr)
+                current.RadarrSnapshots.Add(new() { InstanceId = id, Movies = [new() { MovieId = 7, Title = "Old movie" }] });
+            else
+                current.SonarrSnapshots.Add(new() { InstanceId = id, Series = [new() { SeriesId = 7, Title = "Old series" }] });
+        }, default);
+        var instance = (kind == ArrApplicationKind.Sonarr ? loaded.SonarrInstances : loaded.RadarrInstances).Single();
+        var cache = factory.Services.GetRequiredService<QueueSnapshotCache>();
+        QueueEntry entry = new() { QueueId = 1, MediaId = 7, State = "queued", Languages = [], CustomFormatNames = [], Details = new("queued", []) };
+        cache.Publish(kind, instance, [entry]);
+        Guid connection = cache.StateFor(kind, instance)!.Connection.Id;
+        await AuthenticateAsync(client);
+        Task<HttpResponseMessage> Read(Guid connectionId, int mediaId) =>
+            client.PostAsJsonAsync($"/api/{name}/instances/library", new
+            {
+                connectionId, mediaId, sonarrInstanceFilter = new[] { id }, radarrInstanceFilter = new[] { id }
+            });
+
+        using var stale = await Read(Guid.NewGuid(), 7);
+        using var unrelated = await Read(connection, 8);
+        Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, unrelated.StatusCode);
+        Assert.Empty(provider.Paths);
+
+        using var response = await Read(connection, 7);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var row = Assert.Single(body.RootElement.GetProperty("instances")[0].GetProperty("rows").EnumerateArray());
+        Assert.Equal("Live title", row.GetProperty(kind == ArrApplicationKind.Sonarr ? "seriesTitle" : "movieTitle").GetString());
+        Assert.DoesNotContain(provider.Paths, path => path is "/api/v3/movie" or "/api/v3/series");
+        var stored = await settings.GetSnapshotAsync(default);
+        IInstanceSnapshot snapshot = kind == ArrApplicationKind.Sonarr ? stored.SonarrSnapshots.Single() : stored.RadarrSnapshots.Single();
+        Assert.Null(snapshot.SourceId);
+
+        provider.WrongId = true;
+        using var failed = await Read(connection, 7);
+        Assert.Equal(HttpStatusCode.Conflict, failed.StatusCode);
+        Assert.Contains("librarySyncRequired", await failed.Content.ReadAsStringAsync());
+
+        await settings.UpdateAsync(current =>
+            (kind == ArrApplicationKind.Sonarr ? current.SonarrInstances : current.RadarrInstances)[0].ApiKey = "replacement", default);
+        instance.ApiKey = "replacement";
+        cache.Publish(kind, instance, [entry]);
+        provider.Paths.Clear();
+        using var replaced = await Read(cache.StateFor(kind, instance)!.Connection.Id, 7);
+        Assert.Equal(HttpStatusCode.Conflict, replaced.StatusCode);
+        Assert.Empty(provider.Paths);
+    }
+
+    private sealed class UpgradeProvider : HttpMessageHandler
+    {
+        public List<string> Paths { get; } = [];
+        public bool WrongId { get; set; }
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            string path = request.RequestUri!.AbsolutePath;
+            Paths.Add(path);
+            object payload = path switch
+            {
+                "/api/v3/movie/7" or "/api/v3/series/7" => new { id = WrongId ? 8 : 7, title = "Live title", hasFile = false },
+                "/api/v3/episode" => new[] { new { id = 14, episodeNumber = 1, seasonNumber = 1, hasFile = false } },
+                _ => Array.Empty<object>()
+            };
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(payload) });
+        }
+    }
+
+    private static async Task AuthenticateAsync(HttpClient client)
+    {
+        await CsrfAsync(client);
+        const string password = "correct-horse-battery-staple";
+        using var setup = await client.PostAsJsonAsync("/api/auth/setup", new { username = "testuser", password, confirmPassword = password });
+        Assert.Equal(HttpStatusCode.Created, setup.StatusCode);
+        await CsrfAsync(client);
     }
 
     private static async Task CsrfAsync(HttpClient client)

@@ -13,7 +13,9 @@ public static class SonarrEndpoints
         group.RequireAuthorization();
 
         group.MapGet("/{instanceId}/library", GetLibraryAsync).AddEndpointFilter(new ArrDownloadStatusFilter(ArrApplicationKind.Sonarr));
-        group.MapPost("/library", PostLibraryAsync).AddEndpointFilter(new ArrDownloadStatusFilter(ArrApplicationKind.Sonarr));
+        group.MapPost("/library", PostLibraryAsync)
+            .AddEndpointFilter(new QueueLibraryUpgradeFilter(ArrApplicationKind.Sonarr))
+            .AddEndpointFilter(new ArrDownloadStatusFilter(ArrApplicationKind.Sonarr));
         group.MapPost("/library/filter-values", PostFilterValuesAsync);
         group.MapGet("/{instanceId}/poster/{seriesId:int}", GetPosterAsync);
 
@@ -150,7 +152,8 @@ public static class SonarrEndpoints
         foreach (ArrInstanceSettings instance in instances)
         {
             SonarrInstanceSnapshot? snapshot =
-                settings.SonarrSnapshots.FirstOrDefault(s => s.InstanceId == instance.Id);
+                filter.LiveSnapshot is SonarrInstanceSnapshot live && live.InstanceId == instance.Id
+                    ? live : settings.SonarrSnapshots.FirstOrDefault(s => s.InstanceId == instance.Id);
 
             if (snapshot is not null && syncedAt is null)
                 syncedAt = snapshot.SyncedAt;

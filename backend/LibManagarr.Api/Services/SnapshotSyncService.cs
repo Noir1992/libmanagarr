@@ -60,8 +60,7 @@ public sealed class SnapshotSyncService(
         }
 
         logger.LogInformation("Starting Sonarr snapshot sync for instance {InstanceName}.", instance.Name);
-        SonarrInstanceSnapshot? previousSnapshot = settings.SonarrSnapshots.FirstOrDefault(
-            currentSnapshot => currentSnapshot.InstanceId == instanceId && currentSnapshot.SourceId == instance.SnapshotSourceId);
+        SonarrInstanceSnapshot? previousSnapshot = settings.SonarrSnapshots.FirstOrDefault(instance.CanResume);
         bool hasSonarrLibraryHistory = await historyStore.HasLibraryHistoryAsync(
             ArrApplicationKind.Sonarr,
             instanceId,
@@ -118,8 +117,7 @@ public sealed class SnapshotSyncService(
             AppSettings settings = await settingsService.GetAsync(cancellationToken);
             ArrInstanceSettings instance = settings.SonarrInstances.FirstOrDefault(value => value.Id == instanceId)
                 ?? throw new ApiProblemException(StatusCodes.Status404NotFound, "Sonarr instance not found", $"No Sonarr instance exists for id '{instanceId}'.");
-            SonarrInstanceSnapshot? previous = settings.SonarrSnapshots.FirstOrDefault(
-                value => value.InstanceId == instanceId && value.SourceId == instance.SnapshotSourceId);
+            SonarrInstanceSnapshot? previous = settings.SonarrSnapshots.FirstOrDefault(instance.CanResume);
             // Establish the baseline once; subsequent targeted syncs never read unrelated series.
             if (previous is null || (await historyStore.GetLibraryHistoryEventsAsync(ArrApplicationKind.Sonarr, cancellationToken))
                 .Any(e => e.InstanceId == instanceId && e.NeedsHistoryBackfill))
@@ -155,8 +153,10 @@ public sealed class SnapshotSyncService(
     private async Task PersistSonarrSnapshotAsync(ArrInstanceSettings instance, SonarrInstanceSnapshot? previous,
         SonarrInstanceSnapshot snapshot, IReadOnlyList<SonarrHistoryResource> resources, CancellationToken token, bool backfill = false, int? seriesId = null)
     {
-        snapshot.SourceId = instance.SnapshotSourceId;
-        Dictionary<int, SonarrSeriesSnapshot> priorSeries = (previous?.Series ?? []).ToDictionary(value => value.SeriesId);
+        // A single-series update cannot verify the other rows in a legacy snapshot.
+        snapshot.SourceId = seriesId.HasValue ? previous?.SourceId : instance.SnapshotSourceId;
+        Dictionary<int, SonarrSeriesSnapshot> priorSeries = previous?.SourceId is null
+            ? [] : previous.Series.ToDictionary(value => value.SeriesId);
         foreach (SonarrSeriesSnapshot series in snapshot.Series)
         {
             if (!priorSeries.TryGetValue(series.SeriesId, out SonarrSeriesSnapshot? known)
@@ -225,8 +225,7 @@ public sealed class SnapshotSyncService(
         }
 
         logger.LogInformation("Starting Radarr snapshot sync for instance {InstanceName}.", instance.Name);
-        RadarrInstanceSnapshot? previousSnapshot = settings.RadarrSnapshots.FirstOrDefault(
-            currentSnapshot => currentSnapshot.InstanceId == instanceId && currentSnapshot.SourceId == instance.SnapshotSourceId);
+        RadarrInstanceSnapshot? previousSnapshot = settings.RadarrSnapshots.FirstOrDefault(instance.CanResume);
         bool hasRadarrLibraryHistory = await historyStore.HasLibraryHistoryAsync(
             ArrApplicationKind.Radarr,
             instanceId,
@@ -235,7 +234,7 @@ public sealed class SnapshotSyncService(
         bool backfill = raw.Any(e => e.InstanceId == instanceId && e.NeedsHistoryBackfill);
         RadarrInstanceSnapshot snapshot = await radarrClient.FetchSnapshotAsync(instance, cancellationToken);
         snapshot.SourceId = instance.SnapshotSourceId;
-        ReuseRadarrTitles(snapshot.Movies, previousSnapshot?.Movies ?? []);
+        if (previousSnapshot?.SourceId is not null) ReuseRadarrTitles(snapshot.Movies, previousSnapshot.Movies);
         DateTimeOffset historyStart = previousSnapshot?.SyncedAt ?? GetRadarrBootstrapDate(snapshot);
         if (!hasRadarrLibraryHistory || backfill)
         {

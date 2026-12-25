@@ -181,6 +181,19 @@ public sealed class JsonSettingsServiceTests : IDisposable
         Assert.Equal(first.SonarrInstances[0].SnapshotSourceId, second.SonarrInstances[0].SnapshotSourceId);
         Assert.Equal("Sonarr", second.SonarrInstances[0].Name);
         Assert.Equal("http://sonarr", second.SonarrInstances[0].BaseUrl);
+        Assert.True(AllowsLegacySync(second));
+
+        var service = CreateService();
+        var updated = await service.GetAsync(default);
+        updated.SonarrInstances[0].BaseUrl = "http://replacement";
+        await service.SaveAsync(updated, default);
+        var restarted = await CreateService().GetAsync(default);
+        Assert.False(AllowsLegacySync(restarted));
+        Assert.NotEqual(second.SonarrInstances[0].SnapshotSourceId, restarted.SonarrInstances[0].SnapshotSourceId);
+
+        static bool AllowsLegacySync(AppSettings settings) =>
+            System.Text.Json.JsonSerializer.SerializeToElement(settings.SonarrInstances.Single())
+                .GetProperty("CanResumeLegacySnapshot").GetBoolean();
     }
 
     [Fact]

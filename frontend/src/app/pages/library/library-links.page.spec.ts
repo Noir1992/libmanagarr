@@ -274,6 +274,14 @@ describe('Library links from the queue', () => {
     expect(toast.mock.calls[0][1].data.message).toContain('no longer available');
   });
 
+  it('explains how to recover a link that needs a verified library snapshot', async () => {
+    const { load, movies, toast, open } = setup({ instance: 'main', movie: '7' });
+    movies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 409, error: { code: 'librarySyncRequired' } })));
+    await load();
+    expect(toast.mock.calls[0][1].data.message).toContain('Sync the library');
+    expect(open).not.toHaveBeenCalled();
+  });
+
   it('reports a failed lookup separately from a missing title', async () => {
     const { load, movies, toast, open } = setup({ instance: 'main', movie: '7' });
     movies.mockReturnValueOnce(throwError(() => new Error('offline')));

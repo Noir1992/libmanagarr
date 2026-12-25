@@ -7,6 +7,8 @@ public interface IInstanceSnapshot
 {
     string InstanceId { get; }
 
+    Guid? SourceId { get; }
+
     string InstanceName { get; }
 
     DateTimeOffset SyncedAt { get; }

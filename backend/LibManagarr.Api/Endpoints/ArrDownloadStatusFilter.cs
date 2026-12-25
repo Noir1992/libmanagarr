@@ -19,7 +19,7 @@ public sealed class ArrDownloadStatusFilter(ArrApplicationKind kind) : IEndpoint
         {
             foreach (SonarrLibraryInstanceResult instance in sonarr.Value!.Instances)
             {
-                if (!MatchesConnection(instance.InstanceId, instance.SnapshotSourceId)) return TypedResults.Conflict();
+                if (LinkError(instance.InstanceId, instance.SnapshotSourceId) is { } error) return error;
                 await SetSeriesAsync(instance.InstanceId, instance.Rows);
             }
         }
@@ -27,7 +27,7 @@ public sealed class ArrDownloadStatusFilter(ArrApplicationKind kind) : IEndpoint
         {
             foreach (RadarrLibraryInstanceResult instance in radarr.Value!.Instances)
             {
-                if (!MatchesConnection(instance.InstanceId, instance.SnapshotSourceId)) return TypedResults.Conflict();
+                if (LinkError(instance.InstanceId, instance.SnapshotSourceId) is { } error) return error;
                 await SetMoviesAsync(instance.InstanceId, instance.Rows);
             }
         }
@@ -38,14 +38,14 @@ public sealed class ArrDownloadStatusFilter(ArrApplicationKind kind) : IEndpoint
         }
         return result;
 
-        bool MatchesConnection(string id, Guid? sourceId)
+        IResult? LinkError(string id, Guid? sourceId)
         {
-            if (context.Arguments[0] is not LibraryRequestFilter { ConnectionId: Guid expected }) return true;
+            if (context.Arguments[0] is not LibraryRequestFilter { ConnectionId: Guid expected }) return null;
             var instances = kind == ArrApplicationKind.Sonarr ? settings.SonarrInstances : settings.RadarrInstances;
             var instance = instances.Find(candidate => candidate.Id == id);
-            return instance is not null && instance.SnapshotSourceId == sourceId
-                && context.HttpContext.RequestServices.GetRequiredService<QueueSnapshotCache>()
-                .MatchesConnection(kind, instance, expected);
+            if (instance is null || !context.HttpContext.RequestServices.GetRequiredService<QueueSnapshotCache>()
+                .MatchesConnection(kind, instance, expected)) return TypedResults.Conflict();
+            return instance.SnapshotSourceId == sourceId ? null : QueueLibraryUpgradeFilter.SyncRequired();
         }
 
         async Task SetSeriesAsync(string id, IReadOnlyList<SonarrLibraryEntryResponse> rows)

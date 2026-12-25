@@ -1007,9 +1007,12 @@ export class LibraryPage implements OnInit, OnDestroy {
     let dialog: ReturnType<typeof openMediaDialog>;
     const lookup = defer(() => this.loadLinkedMedia(instanceId, connectionId, id, series)).pipe(
       // A replacement connection invalidates even a previously open dialog.
-      catchError((error: unknown) =>
-        error instanceof HttpErrorResponse && (error.status === 409 || error.status === 404) ? of(undefined) : throwError(() => error),
-      ),
+      catchError((error: unknown) => {
+        if (error instanceof HttpErrorResponse && (error.status === 409 || error.status === 404)) {
+          return of(error.error?.code === 'librarySyncRequired' ? ('library.details.syncRequired' as const) : undefined);
+        }
+        return throwError(() => error);
+      }),
     );
     this.linkedMediaRequest = this.linkedMediaUpdates
       .pipe(
@@ -1025,10 +1028,10 @@ export class LibraryPage implements OnInit, OnDestroy {
       )
       .subscribe({
         next: (item) => {
-          if (!item) {
+          if (!item || typeof item === 'string') {
             this.linkedMediaRequest?.unsubscribe();
             dialog?.close();
-            openErrorToast(this.snackBar, this.i18n.t('library.details.unavailable'));
+            openErrorToast(this.snackBar, this.i18n.t(item ?? 'library.details.unavailable'));
             return;
           }
           current.set(item);

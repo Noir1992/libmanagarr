@@ -13,7 +13,9 @@ public static class RadarrEndpoints
         group.RequireAuthorization();
 
         group.MapGet("/{instanceId}/library", GetLibraryAsync).AddEndpointFilter(new ArrDownloadStatusFilter(ArrApplicationKind.Radarr));
-        group.MapPost("/library", PostLibraryAsync).AddEndpointFilter(new ArrDownloadStatusFilter(ArrApplicationKind.Radarr));
+        group.MapPost("/library", PostLibraryAsync)
+            .AddEndpointFilter(new QueueLibraryUpgradeFilter(ArrApplicationKind.Radarr))
+            .AddEndpointFilter(new ArrDownloadStatusFilter(ArrApplicationKind.Radarr));
         group.MapPost("/library/filter-values", PostFilterValuesAsync);
         group.MapGet("/{instanceId}/poster/{movieId:int}", GetPosterAsync);
 
@@ -137,7 +139,8 @@ public static class RadarrEndpoints
         foreach (ArrInstanceSettings instance in instances)
         {
             RadarrInstanceSnapshot? snapshot =
-                settings.RadarrSnapshots.FirstOrDefault(currentSnapshot => currentSnapshot.InstanceId == instance.Id);
+                filter.LiveSnapshot is RadarrInstanceSnapshot live && live.InstanceId == instance.Id
+                    ? live : settings.RadarrSnapshots.FirstOrDefault(currentSnapshot => currentSnapshot.InstanceId == instance.Id);
 
             if (snapshot is not null && syncedAt is null)
                 syncedAt = snapshot.SyncedAt;

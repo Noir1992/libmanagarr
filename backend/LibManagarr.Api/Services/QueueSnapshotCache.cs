@@ -63,9 +63,10 @@ public sealed class QueueSnapshotCache(TimeProvider clock, SymlinkChangeHub? cha
     }
 
     // Validate a library link without evicting a newer queue snapshot during a settings change.
-    public bool MatchesConnection(ArrApplicationKind kind, ArrInstanceSettings instance, Guid connectionId) =>
+    public bool MatchesConnection(ArrApplicationKind kind, ArrInstanceSettings instance, Guid connectionId, int? mediaId = null) =>
         states.TryGetValue(new(kind, instance.Id), out var state)
-        && state.Connection.Id == connectionId && state.Fingerprint == ConnectionKey(instance);
+        && state.Connection.Id == connectionId && state.Fingerprint == ConnectionKey(instance)
+        && (mediaId is null || state.Entries.Any(entry => entry.MediaId == mediaId));
 
     /// <summary>Repointing an instance id at another server drops the rows that came from the previous one.</summary>
     public QueueInstanceState? StateFor(ArrApplicationKind kind, ArrInstanceSettings instance)

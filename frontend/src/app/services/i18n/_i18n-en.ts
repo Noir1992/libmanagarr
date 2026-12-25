@@ -243,6 +243,8 @@ export const i18nEn: Record<TranslationKey, string> = {
   'libraryTrend.updated': 'Updated',
   'library.description': 'Shows all series and movies from all configured instances.',
   'library.details.open': 'Open in {name}',
+  'library.details.syncRequired':
+    'This title could not be verified. Sync the library for this instance, then reopen the title from the queue.',
   'library.details.unavailable': 'This title is no longer available in the library.',
   'library.details.yes': 'Yes',
   'library.details.no': 'No',

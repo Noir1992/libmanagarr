@@ -12,9 +12,11 @@ public sealed class SnapshotSyncServiceTests
     private readonly InMemoryHistoryStore historyStore = new();
 
     [Theory]
-    [InlineData(ArrApplicationKind.Sonarr)]
-    [InlineData(ArrApplicationKind.Radarr)]
-    public async Task InitialSyncWithoutFilesStartsHistoryAtSnapshotTime(ArrApplicationKind kind)
+    [InlineData(ArrApplicationKind.Sonarr, false)]
+    [InlineData(ArrApplicationKind.Radarr, false)]
+    [InlineData(ArrApplicationKind.Sonarr, true)]
+    [InlineData(ArrApplicationKind.Radarr, true)]
+    public async Task SyncWithoutFilesUsesSavedHistoryCursorOnlyOnUpgrade(ArrApplicationKind kind, bool upgrade)
     {
         ArrInstanceSettings instance = new() { Id = "empty", Name = "Empty", BaseUrl = "http://arr.test", ApiKey = "secret" };
         InMemorySettingsService settings = new(new AppSettings
@@ -22,6 +24,16 @@ public sealed class SnapshotSyncServiceTests
             SonarrInstances = [instance],
             RadarrInstances = [instance]
         });
+        var cursor = new DateTimeOffset(2026, 4, 20, 8, 0, 0, TimeSpan.Zero);
+        if (upgrade)
+        {
+            instance.SnapshotSourceId = Guid.NewGuid();
+            settings.CurrentSettings.RadarrSnapshots.Add(new() { InstanceId = instance.Id, SyncedAt = cursor });
+            settings.CurrentSettings.SonarrSnapshots.Add(new() { InstanceId = instance.Id, SyncedAt = cursor.AddDays(1), LastFullSyncAt = cursor });
+            var history = kind == ArrApplicationKind.Sonarr ? historyStore.SonarrLibraryHistory : historyStore.RadarrLibraryHistory;
+            history.Add(new LibraryChangeHistoryEntry { Kind = kind, InstanceId = instance.Id, SourceKey = "event:1",
+                MediaKey = "media:1", OccurredAt = cursor.AddHours(-2), ChangeType = LibraryChangeType.Added });
+        }
         StubHttpMessageHandler handler = new(new Dictionary<string, object?>
         {
             ["/api/v3/qualityprofile"] = Array.Empty<object>(),
@@ -39,7 +51,8 @@ public sealed class SnapshotSyncServiceTests
 
         Uri historyRequest = Assert.Single(handler.Requests, uri => uri.AbsolutePath == "/api/v3/history/since");
         Assert.NotNull(result.SyncedAt);
-        Assert.Contains($"date={Uri.EscapeDataString(result.SyncedAt.Value.ToString("O"))}", historyRequest.Query);
+        var expected = upgrade ? cursor : result.SyncedAt.Value;
+        Assert.Contains($"date={Uri.EscapeDataString(expected.ToString("O"))}", historyRequest.Query);
     }
 
     [Theory]
@@ -76,11 +89,31 @@ public sealed class SnapshotSyncServiceTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task TargetedSyncRebuildsTheBaselineWhenTheSnapshotSourceIsUnknownOrReplaced(bool legacy)
+    public async Task TargetedUpgradeSyncDoesNotReadUnrelatedSeriesOrCertifyLegacyRows(bool afterDeletion)
+    {
+        var scenario = CreateTargetedScenario();
+        var legacy = scenario.Settings.CurrentSettings.SonarrSnapshots[0];
+        legacy.SourceId = null;
+        scenario.Responses["/api/v3/episode?seriesId=22"] = null;
+        if (afterDeletion)
+            await scenario.Service.SyncSonarrSeriesAfterDeletionAsync("sonarr-main", 11, default);
+        else
+            await scenario.Service.SyncSonarrSeriesAsync("sonarr-main", 11, default);
+
+        var updated = scenario.Settings.CurrentSettings.SonarrSnapshots.Single(value => value.InstanceId == "sonarr-main");
+        Assert.Null(updated.SourceId);
+        Assert.Equal(legacy.SyncedAt, updated.LastFullSyncAt);
+        Assert.Equal(updated.SyncedAt, updated.SeriesSyncTimes[11]);
+        Assert.Contains(updated.Series, item => item.SeriesId == 22);
+        Assert.DoesNotContain(scenario.Handler.Requests, uri => uri.AbsolutePath == "/api/v3/series" || uri.Query.Contains("seriesId=22"));
+    }
+
+    [Fact]
+    public async Task TargetedSyncRebuildsTheBaselineWhenTheSnapshotSourceWasReplaced()
     {
         var scenario = CreateTargetedScenario();
         var settings = scenario.Settings.CurrentSettings;
-        settings.SonarrSnapshots[0].SourceId = legacy ? null : Guid.NewGuid();
+        settings.SonarrSnapshots[0].SourceId = Guid.NewGuid();
         scenario.Responses["/api/v3/series"] = new object[] { new { id = 11, title = "Replacement series" } };
         scenario.Responses["/api/v3/history/since"] = Array.Empty<object>();
 
@@ -718,10 +751,13 @@ public sealed class SnapshotSyncServiceTests
         Assert.DoesNotContain(scenario.Handler.Requests, uri => uri.AbsolutePath == "/api/v3/history/since");
     }
 
-    [Fact]
-    public async Task TargetedSeriesSyncIsIdempotentAndALaterFullSyncStillImportsOtherSeriesHistory()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task TargetedSeriesSyncIsIdempotentAndALaterFullSyncStillImportsOtherSeriesHistory(bool upgrade)
     {
         var scenario = CreateTargetedScenario();
+        if (upgrade) scenario.Settings.CurrentSettings.SonarrSnapshots[0].SourceId = null;
         DateTimeOffset fullSyncAt = scenario.Settings.CurrentSettings.SonarrSnapshots[0].SyncedAt;
         await scenario.Service.SyncSonarrSeriesAsync("sonarr-main", 11, CancellationToken.None);
         await scenario.Service.SyncSonarrSeriesAsync("sonarr-main", 11, CancellationToken.None);
@@ -736,6 +772,7 @@ public sealed class SnapshotSyncServiceTests
         Assert.Equal(-100, Assert.Single(historyStore.SonarrLibraryHistory, entry => entry.ChangeType == LibraryChangeType.Deleted).DeltaSizeBytes);
         Assert.Equal(50, Assert.Single(historyStore.SonarrLibraryHistory, entry => entry.SourceKey == "sonarr:9002").DeltaSizeBytes);
         SonarrInstanceSnapshot updated = scenario.Settings.CurrentSettings.SonarrSnapshots.Single(snapshot => snapshot.InstanceId == "sonarr-main");
+        Assert.Equal(scenario.Settings.CurrentSettings.SonarrInstances[0].SnapshotSourceId, updated.SourceId);
         Assert.Empty(updated.SeriesSyncTimes);
         Assert.Null(updated.LastFullSyncAt);
     }
