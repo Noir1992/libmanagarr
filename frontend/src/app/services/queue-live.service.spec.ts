@@ -34,6 +34,20 @@ describe('QueueLiveService', () => {
     vi.useRealTimers();
   });
 
+  it('cancels action polling at logout, including late confirmations from the old session', async () => {
+    const previous = live.actions;
+    const pending = previous.waitForResult('accepted');
+    vi.advanceTimersByTime(2000);
+    const request = http.expectOne('/api/queue/actions/accepted');
+    live.stop();
+    expect(request.cancelled).toBe(true);
+    expect(await pending).toBeUndefined();
+    expect(live.actions).not.toBe(previous);
+    expect(await previous.waitForResult('late')).toBeUndefined();
+    vi.advanceTimersByTime(10000);
+    http.verify();
+  });
+
   it('reads once as it starts and then every half minute, once per start', () => {
     live.start();
     live.start();

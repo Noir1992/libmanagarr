@@ -164,11 +164,12 @@ describe('QueuePage', () => {
     await render([
       instance({ entries: [entry({ mediaId: 7 }), entry({ queueId: 2, mediaId: null, mediaTitle: null })] }),
       sonarr([entry({ mediaId: 7 })]),
+      instance({ instanceId: 'offline', connectionId: null, entries: [entry({ mediaId: 7 })] }),
     ]);
     const links = (app: 'Radarr' | 'Sonarr') =>
       Array.from(table(app).querySelectorAll('a.queue-library-link'), (link) => link.getAttribute('href'));
-    expect(links('Radarr')).toEqual(['/library?instance=radarr-1&movie=7']);
-    expect(links('Sonarr')).toEqual(['/library?instance=sonarr-1&series=7']);
+    expect(links('Radarr')).toEqual(['/library?instance=radarr-1&connectionId=connection-1&movie=7']);
+    expect(links('Sonarr')).toEqual(['/library?instance=sonarr-1&connectionId=connection-1&series=7']);
   });
 
   it('keeps only live selections across sorting and scopes bulk actions to the application and instance', async () => {
@@ -195,8 +196,8 @@ describe('QueuePage', () => {
       ['second', [1]],
       ['same', [2]],
     ]);
-    data.report({ instance: second, queueIds: [1], issue: null });
-    data.report({ instance: first, queueIds: [2], issue: 'changed' });
+    data.monitor.report({ instance: second, queueIds: [1], issue: null });
+    data.monitor.report({ instance: first, queueIds: [2], issue: 'changed' });
     publish([series, first, second]);
     expect(selectAll.indeterminate).toBe(true);
     expect(movies.querySelectorAll('tbody input:checked')).toHaveLength(1);
@@ -205,6 +206,29 @@ describe('QueuePage', () => {
     remove.click();
     expect(open.mock.calls[1][1].data.selections).toEqual([{ instance: first, queueIds: [2] }]);
   });
+
+  it.each(['running', 'failed', 'unconfirmed'] as const)(
+    'restores a %s action after navigation only for its original connection',
+    async (issue) => {
+      const movies = instance({ entries: [entry()] });
+      await render([movies]);
+      rows('Radarr')[0].querySelector<HTMLButtonElement>('.mat-column-actions button')!.click();
+      const data: QueueDialogData = open.mock.calls[0][1].data;
+      data.monitor.report({ instance: movies, queueIds: [1], issue: 'running' });
+      fixture.destroy();
+      data.monitor.report({ instance: movies, queueIds: [1], issue });
+
+      api.fetchQueue.mockReturnValue(of({ fetchedAt: '', instances: [movies] }));
+      fixture = TestBed.createComponent(QueuePage);
+      fixture.detectChanges();
+      expect(table('Radarr').querySelector('[role=status]')?.textContent).toContain('queue.' + issue);
+      expect(rows('Radarr')[0].querySelector<HTMLButtonElement>('.mat-column-actions button')!.disabled).toBe(issue === 'running');
+      publish([{ ...movies, connectionId: 'replacement' }]);
+      data.monitor.report({ instance: movies, queueIds: [1], issue: 'failed' });
+      fixture.detectChanges();
+      expect(table('Radarr').querySelector('[role=status]')).toBeNull();
+    },
+  );
 
   it('edits only the clicked row and keeps a running import locked across refreshes', async () => {
     const movies = instance({ entries: [entry({ mediaTitle: 'Alpha' }), entry({ queueId: 2, mediaTitle: 'Beta' })] });
@@ -215,7 +239,7 @@ describe('QueuePage', () => {
     const data: QueueDialogData = open.mock.calls[0][1].data;
     expect(data.action).toBe('import');
     expect(data.selections).toEqual([{ instance: movies, queueIds: [2] }]);
-    data.report({ instance: movies, queueIds: [2], issue: 'running' });
+    data.monitor.report({ instance: movies, queueIds: [2], issue: 'running' });
     publish([movies]);
     expect(rows('Radarr')[1].querySelectorAll('button:disabled')).toHaveLength(2);
     table('Radarr').querySelector<HTMLButtonElement>('.queue-section-header button')!.click();
@@ -225,7 +249,7 @@ describe('QueuePage', () => {
     table('Radarr').querySelector<HTMLButtonElement>('.queue-section-header button')!.click();
     expect(open).toHaveBeenCalledTimes(2);
     publish([{ ...movies, entries: [] }]);
-    data.report({ instance: movies, queueIds: [2], issue: 'failed' });
+    data.monitor.report({ instance: movies, queueIds: [2], issue: 'failed' });
     publish([movies]);
     expect(table('Radarr').querySelector('tbody input:checked')).toBeNull();
     expect(table('Radarr').querySelector('[role=status]')).toBeNull();

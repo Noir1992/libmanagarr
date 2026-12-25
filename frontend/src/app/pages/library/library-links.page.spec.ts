@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
@@ -40,7 +41,7 @@ describe('Library links from the queue', () => {
     const series = vi.fn().mockReturnValue(of(batch('series')));
     TestBed.configureTestingModule({
       providers: [
-        { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap(params) } } },
+        { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap({ connectionId: 'source', ...params }) } } },
         { provide: Router, useValue: { navigate } },
         { provide: MatDialog, useValue: { open } },
         { provide: MatSnackBar, useValue: { openFromComponent: toast } },
@@ -81,7 +82,7 @@ describe('Library links from the queue', () => {
     );
     expect(navigate).toHaveBeenCalledWith(
       [],
-      expect.objectContaining({ replaceUrl: true, queryParams: { instance: null, movie: null, series: null } }),
+      expect.objectContaining({ replaceUrl: true, queryParams: { instance: null, movie: null, series: null, connectionId: null } }),
     );
   });
 
@@ -93,6 +94,7 @@ describe('Library links from the queue', () => {
     await load();
     expect(api).toHaveBeenCalledWith(
       expect.objectContaining({
+        connectionId: 'source',
         mediaId: 7,
         sonarrInstanceFilter: kind === 'series' ? ['main'] : [],
         radarrInstanceFilter: kind === 'movie' ? ['main'] : [],
@@ -249,6 +251,7 @@ describe('Library links from the queue', () => {
   );
 
   it.each([
+    { instance: 'main', movie: '7', connectionId: undefined },
     { instance: 'gone', movie: '7' },
     { instance: 'main', movie: '99' },
     { instance: 'main', series: '99' },
@@ -258,6 +261,17 @@ describe('Library links from the queue', () => {
     await vi.waitFor(() => expect(toast).toHaveBeenCalledOnce());
     expect(toast.mock.calls[0][1].data.message).toContain('no longer available');
     expect(open).not.toHaveBeenCalled();
+  });
+
+  it.each([404, 409])('closes the dialog when the original connection is gone (%i)', async (status) => {
+    const { load, movies, page, close, toast } = setup({ instance: 'main', movie: '7' });
+    await load();
+    movies.mockImplementation((filter) =>
+      filter.connectionId === 'source' ? throwError(() => new HttpErrorResponse({ status })) : of(batch('movie')),
+    );
+    await page['refreshLiveLibrary'](false);
+    expect(close).toHaveBeenCalledOnce();
+    expect(toast.mock.calls[0][1].data.message).toContain('no longer available');
   });
 
   it('reports a failed lookup separately from a missing title', async () => {

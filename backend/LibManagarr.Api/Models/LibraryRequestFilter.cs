@@ -2,6 +2,7 @@ namespace LibManagarr.Api.Models;
 
 public sealed class LibraryRequestFilter
 {
+    public Guid? ConnectionId { get; set; }
     public int? MediaId { get; set; }
     public IReadOnlyList<string> ExcludedFilters { get; set; } = [];
     public string? AiredFilter { get; set; }

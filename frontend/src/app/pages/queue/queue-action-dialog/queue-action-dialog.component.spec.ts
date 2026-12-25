@@ -5,6 +5,7 @@ import { MAT_DIALOG_DATA, MatDialogRef, MatDialogState } from '@angular/material
 import { By } from '@angular/platform-browser';
 import { of, Subject, throwError } from 'rxjs';
 import { QueueAction, QueueOutcome, QueuePreview, QueueRowResult, QueueSelection } from '../../../interfaces/queue/queue-action';
+import { QueueActionMonitor } from '../../../services/queue-action-monitor';
 import { QueueApiService } from '../../../services/queue-api.service';
 import { QueueImportTableComponent } from '../queue-import-table/queue-import-table.component';
 import { entry, episodes, importFile, instance, options, sonarr } from '../testing/queue.fixtures';
@@ -74,7 +75,9 @@ describe('QueueActionDialogComponent', () => {
       },
       onDestroy: vi.fn(),
     };
-    const data: QueueDialogData = { action, selections, report, lifetime };
+    const monitor = new QueueActionMonitor(api);
+    vi.spyOn(monitor, 'report').mockImplementation(report);
+    const data: QueueDialogData = { action, selections, lifetime, monitor };
     TestBed.configureTestingModule({
       imports: [QueueActionDialogComponent],
       providers: [
@@ -299,7 +302,7 @@ describe('QueueActionDialogComponent', () => {
     expect(button().disabled).toBe(false);
   });
 
-  it('stops monitoring an accepted command when the queue page is destroyed', async () => {
+  it('monitors a confirmed command after navigation without updating the closed dialog', async () => {
     api.confirm.mockReturnValue(of(running));
     await render();
     button().click();
@@ -307,8 +310,9 @@ describe('QueueActionDialogComponent', () => {
     pageDestroyed = true;
     await settle(4000);
     expect(api.confirm).toHaveBeenCalledOnce();
-    expect(api.status).not.toHaveBeenCalled();
-    expect(report).toHaveBeenCalledExactlyOnceWith({ ...series, issue: 'running' });
+    expect(api.status).toHaveBeenCalledExactlyOnceWith('checked');
+    expect(report).toHaveBeenLastCalledWith({ ...series, issue: null });
+    expect(dialog.close).not.toHaveBeenCalled();
   });
 
   it('does not send remaining cancellations after navigation away from the queue', async () => {

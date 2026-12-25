@@ -132,8 +132,7 @@ async function setup(page: Page, fileNames = ['Part.One.mkv', 'Part.Two.mkv'], e
   return { instances, confirmations, checks };
 }
 
-test('opens the matching series or movie in the library even when IDs overlap or the list is filtered', async ({ page }) => {
-  const { instances } = await setup(page);
+async function mockLibrary(page: Page) {
   const instance = (id: string) => ({ id, name: id, baseUrl: 'https://' + id + '.example.org' });
   await page.route('**/api/settings/instances', (route) =>
     route.fulfill({ json: { sonarrInstances: [instance('first'), instance('second')], radarrInstances: [instance('first')] } }),
@@ -143,16 +142,22 @@ test('opens the matching series or movie in the library even when IDs overlap or
     instanceName: id,
     rows: [{ seriesId: 7, seriesTitle: title, seriesTitleSlug: title, seasons: [], status: 'continuing' }],
   });
-  await page.route('**/api/sonarr/instances/library', (route) =>
-    route.fulfill({ json: { instances: [series('second', 'Alpha'), series('first', 'Beta')] } }),
-  );
+  await page.route('**/api/sonarr/instances/library', (route) => {
+    const filter = route.request().postDataJSON();
+    if (filter.mediaId && filter.connectionId !== 'connection-first') return route.fulfill({ status: 409 });
+    return route.fulfill({ json: { instances: [series('second', 'Alpha'), series('first', 'Beta')] } });
+  });
   await page.route('**/api/radarr/instances/library', (route) => {
     const filter = route.request().postDataJSON();
     const movie = { movieId: 7, movieTitle: 'Beta Movie', movieTitleSlug: 'beta', status: 'released' };
-    const rows = filter.radarrInstanceFilter.includes('first') && !filter.excludedFilters ? [movie] : [];
+    const rows = filter.radarrInstanceFilter.includes('first') && filter.connectionId === 'connection-first' ? [movie] : [];
     return route.fulfill({ json: { instances: [{ instanceId: 'first', instanceName: 'first', rows }] } });
   });
+}
 
+test('opens the matching series or movie in the library even when IDs overlap or the list is filtered', async ({ page }) => {
+  const { instances } = await setup(page);
+  await mockLibrary(page);
   const dialog = page.getByRole('dialog');
   await page.getByRole('link', { name: 'Open Beta in the library' }).first().click();
   await expect(page).toHaveURL(/\/library$/);
@@ -170,6 +175,44 @@ test('opens the matching series or movie in the library even when IDs overlap or
   await page.locator('[data-application="Radarr"]').getByRole('link', { name: 'Open Beta in the library' }).first().tap();
   await expect(page).toHaveURL(/\/library$/);
   await expect(dialog.getByRole('heading')).toHaveText('Beta Movie');
+});
+
+test('rejects an old queue link even if the new connection has the same series ID', async ({ page }) => {
+  const { instances } = await setup(page);
+  await mockLibrary(page);
+  instances[0].connectionId = 'previous-connection';
+  await page.evaluate(() => window.dispatchEvent(new Event('queue-snapshot')));
+  const link = page.getByRole('link', { name: 'Open Beta in the library' }).first();
+  await expect(link).toHaveAttribute('href', /connectionId=previous-connection/);
+  await link.click();
+  await expect(page).toHaveURL(/\/library$/);
+  await expect(page.getByText(/no longer available in the library/i).first()).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test('reports an import failure after following the busy row to the library and returning', async ({ page }) => {
+  const { confirmations } = await setup(page);
+  await mockLibrary(page);
+  let inLibrary = false;
+  await page.route('**/api/queue/actions/first', (route) =>
+    route.fulfill({ json: { state: inLibrary ? 'failed' : 'running', succeeded: [], imported: [] } }),
+  );
+  const row = page.locator('tbody tr').filter({ hasText: 'Beta' }).first();
+  await row.getByRole('button', { name: 'Adjust for import' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Import', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await expect(row.getByRole('status')).toContainText('In progress');
+  await row.getByRole('link', { name: 'Open Beta in the library' }).click();
+  await expect(dialog.getByRole('heading')).toHaveText('Beta');
+  const outcome = page.waitForResponse('**/api/queue/actions/first');
+  inLibrary = true;
+  await outcome;
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await page.goBack();
+  await expect(row.getByRole('status')).toHaveText('Action failed.');
+  expect(confirmations).toEqual(['first']);
 });
 
 test('updates download progress in place without dropping the selection', async ({ page }) => {

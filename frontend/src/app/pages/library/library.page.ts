@@ -42,6 +42,7 @@ import {
   switchMap,
   takeUntil,
   timer,
+  throwError,
 } from 'rxjs';
 import { AiredStatus } from '../../enums/aired-status';
 import { MonitoredStatus } from '../../enums/monitored-status';
@@ -992,14 +993,24 @@ export class LibraryPage implements OnInit, OnDestroy {
     // Consume the link once so closing the dialog and reloading the library does not reopen it.
     void this.router.navigate([], {
       relativeTo: this.route,
-      queryParams: { instance: null, movie: null, series: null },
+      queryParams: { instance: null, movie: null, series: null, connectionId: null },
       queryParamsHandling: 'merge',
       replaceUrl: true,
     });
+    const connectionId = params?.get('connectionId');
+    if (!connectionId) {
+      openErrorToast(this.snackBar, this.i18n.t('library.details.unavailable'));
+      return;
+    }
     // Read the complete title separately. List filters can hide an instance or just some episodes.
     const current = signal<MediaGridItem | undefined>(undefined);
     let dialog: ReturnType<typeof openMediaDialog>;
-    const lookup = defer(() => this.loadLinkedMedia(instanceId, id, series));
+    const lookup = defer(() => this.loadLinkedMedia(instanceId, connectionId, id, series)).pipe(
+      // A replacement connection invalidates even a previously open dialog.
+      catchError((error: unknown) =>
+        error instanceof HttpErrorResponse && (error.status === 409 || error.status === 404) ? of(undefined) : throwError(() => error),
+      ),
+    );
     this.linkedMediaRequest = this.linkedMediaUpdates
       .pipe(
         // A new event supersedes both the previous lookup and any delayed retry.
@@ -1031,11 +1042,12 @@ export class LibraryPage implements OnInit, OnDestroy {
     this.linkedMediaUpdates.next();
   }
 
-  private loadLinkedMedia(instanceId: string, id: number, series: boolean): Observable<MediaGridItem | undefined> {
+  private loadLinkedMedia(instanceId: string, connectionId: string, id: number, series: boolean): Observable<MediaGridItem | undefined> {
     const instances = series ? this.sonarrInstances() : this.radarrInstances();
     const instance = instances.find((candidate) => candidate.id === instanceId);
     if (!instance) return of(undefined);
     const filter: LibraryRequestFilter = {
+      connectionId,
       mediaId: id,
       sonarrInstanceFilter: series ? [instanceId] : [],
       radarrInstanceFilter: series ? [] : [instanceId],

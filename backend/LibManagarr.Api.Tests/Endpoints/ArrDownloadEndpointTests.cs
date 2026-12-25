@@ -119,6 +119,56 @@ public sealed class ArrDownloadEndpointTests
         Assert.Equal(0, stored);
     }
 
+    [Theory]
+    [InlineData("sonarr", ArrApplicationKind.Sonarr)]
+    [InlineData("radarr", ArrApplicationKind.Radarr)]
+    public async Task LibraryLinksRejectReusedMediaIdsOnReplacementServers(string name, ArrApplicationKind kind)
+    {
+        using AuthTestAppFactory factory = new();
+        using HttpClient client = factory.CreateClient();
+        var settings = factory.Services.GetRequiredService<ISettingsService>();
+        var cache = factory.Services.GetRequiredService<QueueSnapshotCache>();
+        var instance = new ArrInstanceSettings { Id = UuidV7.Create(), Name = "Test", BaseUrl = "http://arr.invalid", ApiKey = "test" };
+        await settings.UpdateAsync(current =>
+        {
+            (kind == ArrApplicationKind.Sonarr ? current.SonarrInstances : current.RadarrInstances).Add(instance);
+            current.RadarrSnapshots.Add(new() { InstanceId = instance.Id, Movies = [new() { MovieId = 7 }] });
+            current.SonarrSnapshots.Add(new() { InstanceId = instance.Id, Series = [new() { SeriesId = 7, Seasons = [new() { SeasonNumber = 1, Episodes = [new() { EpisodeId = 10 }] }] }] });
+        }, default);
+        await CsrfAsync(client);
+        const string password = "correct-horse-battery-staple";
+        using var setup = await client.PostAsJsonAsync("/api/auth/setup", new { username = "testuser", password, confirmPassword = password });
+        Assert.Equal(HttpStatusCode.Created, setup.StatusCode);
+        await CsrfAsync(client);
+
+        async Task<HttpStatusCode> Lookup(Guid connectionId)
+        {
+            using var response = await client.PostAsJsonAsync($"/api/{name}/instances/library", new
+            {
+                connectionId, mediaId = 7, sonarrInstanceFilter = new[] { instance.Id }, radarrInstanceFilter = new[] { instance.Id }
+            });
+            if (response.IsSuccessStatusCode)
+            {
+                using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+                Assert.Single(body.RootElement.GetProperty("instances")[0].GetProperty("rows").EnumerateArray());
+            }
+            return response.StatusCode;
+        }
+
+        cache.Publish(kind, instance, []);
+        Guid original = cache.StateFor(kind, instance)!.Connection.Id;
+        Assert.Equal(HttpStatusCode.OK, await Lookup(original));
+        instance.BaseUrl = "http://replacement.invalid";
+        await settings.UpdateAsync(current =>
+            (kind == ArrApplicationKind.Sonarr ? current.SonarrInstances : current.RadarrInstances)[0].BaseUrl = instance.BaseUrl, default);
+        Assert.Equal(HttpStatusCode.Conflict, await Lookup(original));
+        cache.Publish(kind, instance, []);
+        Assert.Equal(HttpStatusCode.Conflict, await Lookup(original));
+        Assert.Equal(HttpStatusCode.OK, await Lookup(cache.StateFor(kind, instance)!.Connection.Id));
+        cache.RetainOnly(new HashSet<ArrInstanceEvent>());
+        Assert.Equal(HttpStatusCode.Conflict, await Lookup(original));
+    }
+
     private static async Task CsrfAsync(HttpClient client)
     {
         using HttpResponseMessage response = await client.GetAsync("/api/auth/csrf");

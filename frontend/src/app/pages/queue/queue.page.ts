@@ -7,13 +7,15 @@ import { MatSortModule, Sort } from '@angular/material/sort';
 import { MatTableModule } from '@angular/material/table';
 import { MatCheckbox } from '@angular/material/checkbox';
 import { MatDialog } from '@angular/material/dialog';
-import { QueueAction, QueueGrab, QueueIssue, QueueRowResult } from '../../interfaces/queue/queue-action';
+import { QueueAction, QueueGrab } from '../../interfaces/queue/queue-action';
 import { QueueActionDialogComponent, QueueDialogData } from './queue-action-dialog/queue-action-dialog.component';
 import { firstValueFrom, Subscription } from 'rxjs';
 import { QueueEntry, QueueInstanceStatus, QueueState } from '../../interfaces/queue/queue-entry';
 import { AppI18nService } from '../../services/app-i18n.service';
 import { AppSettingsService } from '../../services/app-settings.service';
 import { FileSizeService } from '../../services/file-size.service';
+import { rowKey } from '../../services/queue-action-monitor';
+import { QueueLiveService } from '../../services/queue-live.service';
 import { QueueApiService } from '../../services/queue-api.service';
 import { QueueRefreshService } from '../../services/queue-refresh.service';
 import { persistMatSort, restoreMatSort } from '../../utils/table-sort-utils';
@@ -36,15 +38,11 @@ import {
   queueTitle,
 } from './queue.utils';
 
-function rowKey(instance: QueueInstanceStatus, id: number): string {
-  return [instance.application, instance.instanceId, id].join(':');
-}
-
 interface QueueRow {
   readonly key: string;
   readonly grab: QueueGrab | null;
   readonly title: string;
-  readonly libraryLink: { instance: string; movie?: number; series?: number } | null;
+  readonly libraryLink: { instance: string; connectionId: string; movie?: number; series?: number } | null;
   readonly instanceName: string | null;
   readonly year: string;
   readonly episode: string;
@@ -106,7 +104,8 @@ export class QueuePage implements OnInit, OnDestroy {
   private readonly lifetime = inject(DestroyRef);
   private readonly dialog = inject(MatDialog);
   protected readonly selection = signal(new Set<string>());
-  protected readonly issues = signal(new Map<string, QueueIssue | 'running' | 'grabbing'>());
+  private readonly monitor = inject(QueueLiveService).actions;
+  protected readonly issues = this.monitor.issues;
   private subscription?: Subscription;
   protected readonly trackRow = (_index: number, row: QueueRow): string => row.key;
 
@@ -135,12 +134,13 @@ export class QueuePage implements OnInit, OnDestroy {
         this.instances.set(response.instances);
         const live = new Set(response.instances.flatMap((instance) => instance.entries.map((row) => rowKey(instance, row.queueId))));
         this.selection.update((keys) => new Set([...keys].filter((key) => live.has(key))));
-        this.issues.update((issues) => new Map([...issues].filter(([key]) => live.has(key))));
+        this.monitor.retain(live);
         this.loadError.set(null);
         this.received.set(true);
       },
       () => this.loadError.set(this.i18n.t('common.error.loadData')),
     );
+    this.subscription.add(this.monitor.selectionChanges.subscribe(({ keys, selected }) => this.toggle(keys, selected)));
   }
 
   ngOnDestroy(): void {
@@ -205,20 +205,8 @@ export class QueuePage implements OnInit, OnDestroy {
       width: action === 'cancel' ? '34rem' : '74rem',
       maxWidth: '96vw',
       maxHeight: '96dvh',
-      data: { action, selections, lifetime: this.lifetime, report: (result) => this.report(result) },
+      data: { action, selections, lifetime: this.lifetime, monitor: this.monitor },
     });
-  }
-
-  private report({ instance, queueIds, issue }: QueueRowResult): void {
-    const live = this.instances().find((i) => i.application === instance.application && i.instanceId === instance.instanceId);
-    const keys = queueIds.filter((id) => live?.entries.some((row) => row.queueId === id)).map((id) => rowKey(instance, id));
-    if (issue !== 'running') this.toggle(keys, !!issue);
-    const issues = new Map(this.issues());
-    for (const key of keys) {
-      if (issue) issues.set(key, issue);
-      else issues.delete(key);
-    }
-    this.issues.set(issues);
   }
 
   protected columnLabel(column: string): string {
@@ -299,8 +287,12 @@ export class QueuePage implements OnInit, OnDestroy {
           : null,
       title: queueTitle(entry) ?? na,
       libraryLink:
-        entry.mediaId && entry.mediaId > 0
-          ? { instance: instance.instanceId, [instance.application === 'Sonarr' ? 'series' : 'movie']: entry.mediaId }
+        instance.connectionId && entry.mediaId && entry.mediaId > 0
+          ? {
+              instance: instance.instanceId,
+              connectionId: instance.connectionId,
+              [instance.application === 'Sonarr' ? 'series' : 'movie']: entry.mediaId,
+            }
           : null,
       instanceName: showInstanceName ? instance.name : null,
       year: entry.year === null ? na : String(entry.year),
