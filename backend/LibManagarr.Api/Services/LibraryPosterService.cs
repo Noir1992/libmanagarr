@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using LibManagarr.Api.Models;
 using Microsoft.Extensions.Caching.Memory;
 
@@ -24,7 +26,8 @@ public sealed class LibraryPosterService(IMemoryCache live, QueueSnapshotCache q
             if (url is null || snapshot?.SourceId != instance.SnapshotSourceId)
                 url = live.Get<string>((connection, (Guid?)instance.SnapshotSourceId, mediaId));
             if (!TrustedArtwork(url)) return Task.FromResult<PosterImage?>(null);
-            key += $"_{instance.SnapshotSourceId:N}";
+            string artwork = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(url!)));
+            key += $"_{instance.SnapshotSourceId:N}_{artwork}";
         }
         return posters.GetOrDownloadPosterAsync(key, url, width, token);
     }

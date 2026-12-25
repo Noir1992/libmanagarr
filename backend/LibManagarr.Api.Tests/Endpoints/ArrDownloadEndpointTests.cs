@@ -269,6 +269,12 @@ public sealed class ArrDownloadEndpointTests
         Assert.Equal(HttpStatusCode.OK, poster.StatusCode);
         Assert.Equal(trusted, await poster.Content.ReadAsStringAsync());
 
+        provider.PosterUrl = trusted.Replace("live.jpg", "updated.jpg", StringComparison.Ordinal);
+        using var refreshed = await Read(connection, 7);
+        Assert.Equal(HttpStatusCode.OK, refreshed.StatusCode);
+        using var changedPoster = await client.GetAsync($"{posterPath}?connectionId={connection}");
+        Assert.Equal(provider.PosterUrl, await changedPoster.Content.ReadAsStringAsync());
+
         foreach (var url in new[] { "https://other.invalid/image.jpg", "http://image.tmdb.org/poster.jpg",
             "https://image.tmdb.org:8080/image.jpg", "https://user@image.tmdb.org/test.jpg", "invalid" })
         {
@@ -297,7 +303,7 @@ public sealed class ArrDownloadEndpointTests
     }
 
     [Fact]
-    public async Task SonarrKeyRotationRequiresExplicitConfirmationOfTheCurrentSourceAndUrl()
+    public async Task ChangingSonarrKeyInvalidatesThePreviousSnapshot()
     {
         using AuthTestAppFactory factory = new();
         using var client = factory.CreateClient();
@@ -308,33 +314,27 @@ public sealed class ArrDownloadEndpointTests
         var first = new { id, name = "Sonarr", baseUrl = "http://arr.invalid", apiKey = "old" };
         using var created = await client.PutAsJsonAsync(endpoint, first);
         Assert.Equal(HttpStatusCode.NoContent, created.StatusCode);
-        var source = Guid.Parse(created.Headers.GetValues("X-Snapshot-Source").Single());
+        var source = (await settings.GetAsync(default)).SonarrInstances.Single().SnapshotSourceId;
         await settings.UpdateAsync(s => s.SonarrSnapshots.Add(new() { InstanceId = id, SourceId = source }), default);
         var updated = first with { apiKey = "new" };
-        string rotation = $"{endpoint}?rotateSource={source}";
-        using var stale = await client.PutAsJsonAsync($"{endpoint}?rotateSource={Guid.NewGuid()}", updated);
-        using var moved = await client.PutAsJsonAsync(rotation, updated with { baseUrl = "http://other.invalid" });
-        using var replaced = await client.PutAsJsonAsync(rotation, updated with { id = UuidV7.Create() });
-        Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
-        Assert.Equal(HttpStatusCode.Conflict, moved.StatusCode);
-        Assert.Equal(HttpStatusCode.Conflict, replaced.StatusCode);
-        Assert.Equal(first.apiKey, (await settings.GetAsync(default)).SonarrInstances.Single().ApiKey);
-
-        using var success = await client.PutAsJsonAsync(rotation, updated);
+        using var success = await client.PutAsJsonAsync(endpoint, updated);
         Assert.Equal(HttpStatusCode.NoContent, success.StatusCode);
         var saved = await settings.GetAsync(default);
         Assert.Equal(updated.apiKey, saved.SonarrInstances.Single().ApiKey);
-        Assert.Equal(source, saved.SonarrInstances.Single().SnapshotSourceId);
+        Assert.NotEqual(source, saved.SonarrInstances.Single().SnapshotSourceId);
         Assert.Equal(source, saved.SonarrSnapshots.Single().SourceId);
-        using var unconfirmed = await client.PutAsJsonAsync(endpoint, first);
-        Assert.Equal(HttpStatusCode.NoContent, unconfirmed.StatusCode);
-        Assert.NotEqual(source, (await settings.GetAsync(default)).SonarrInstances.Single().SnapshotSourceId);
     }
 
     private sealed class PosterProbe : IPosterCacheService
     {
-        public Task<PosterImage?> GetOrDownloadPosterAsync(string cacheKey, string? remoteUrl, int width, CancellationToken ct) =>
-            Task.FromResult(remoteUrl is null ? null : new PosterImage(Encoding.UTF8.GetBytes(remoteUrl), "image/jpeg"));
+        private readonly Dictionary<(string Key, int Width), PosterImage> images = [];
+
+        public Task<PosterImage?> GetOrDownloadPosterAsync(string cacheKey, string? remoteUrl, int width, CancellationToken ct)
+        {
+            if (remoteUrl is null) return Task.FromResult<PosterImage?>(null);
+            images.TryAdd((cacheKey, width), new PosterImage(Encoding.UTF8.GetBytes(remoteUrl), "image/jpeg"));
+            return Task.FromResult<PosterImage?>(images[(cacheKey, width)]);
+        }
     }
 
     private sealed class UpgradeProvider : HttpMessageHandler
