@@ -5,7 +5,11 @@ import type { MockInstance } from 'vitest';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { computed, signal, WritableSignal } from '@angular/core';
-import { provideRouter } from '@angular/router';
+import { By } from '@angular/platform-browser';
+import { provideRouter, Router } from '@angular/router';
+import { of } from 'rxjs';
+import { QueuePage } from './pages/queue/queue.page';
+import { QueueApiService } from './services/queue-api.service';
 import { ReleaseOverview } from './interfaces/releases/release-overview';
 import { ReleaseVersion } from './interfaces/releases/release-version';
 import { ReleasesService } from './services/releases.service';
@@ -595,9 +599,36 @@ describe('App', () => {
     expect(drawer.checkVisibility({ visibilityProperty: true })).toBe(false);
   });
 
+  it('refreshes queue rows and the badge without destroying the page monitoring confirmed actions', async () => {
+    const router = TestBed.inject(Router);
+    router.resetConfig([{ path: 'queue', component: QueuePage }]);
+    const api = TestBed.inject(QueueApiService);
+    const rows = vi.spyOn(api, 'fetchQueue').mockReturnValue(of({ fetchedAt: '', instances: [] }));
+    const count = vi.spyOn(api, 'fetchCount').mockReturnValue(of({ count: 3, stale: false }));
+    const fixture = TestBed.createComponent(App);
+    const reload = vi.spyOn(fixture.componentInstance, 'reloadPage').mockImplementation(() => undefined);
+    fixture.detectChanges();
+    await router.navigateByUrl('/queue?source=test#top');
+    fixture.detectChanges();
+    const page = fixture.debugElement.query(By.directive(QueuePage)).componentInstance;
+    const live = TestBed.inject(QueueLiveService);
+    live.start();
+    try {
+      expect(rows).toHaveBeenCalledOnce();
+      expect(count).toHaveBeenCalledOnce();
+      fixture.componentInstance['refreshPage']();
+      expect(rows).toHaveBeenCalledTimes(2);
+      expect(count).toHaveBeenCalledTimes(2);
+      expect(reload).not.toHaveBeenCalled();
+      expect(fixture.debugElement.query(By.directive(QueuePage)).componentInstance).toBe(page);
+    } finally {
+      live.stop();
+    }
+  });
+
   it('refreshes only on release after a deliberate single-finger pull from the top', () => {
     const fixture = TestBed.createComponent(App);
-    const reload = vi.spyOn(fixture.componentInstance, 'refreshPage').mockImplementation(() => undefined);
+    const reload = vi.spyOn(fixture.componentInstance, 'reloadPage').mockImplementation(() => undefined);
     fixture.detectChanges();
     const host = makeScrollable(fixture.nativeElement);
     const nested = document.createElement('div');

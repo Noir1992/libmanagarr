@@ -7,7 +7,6 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
-  DestroyRef,
   effect,
   inject,
   linkedSignal,
@@ -18,7 +17,6 @@ import {
   Signal,
   WritableSignal,
 } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
@@ -28,7 +26,23 @@ import { MatIconButton } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInput } from '@angular/material/input';
 import { Sort } from '@angular/material/sort';
-import { finalize, firstValueFrom, forkJoin, Observable, Subject, Subscription, takeUntil } from 'rxjs';
+import {
+  catchError,
+  defer,
+  EMPTY,
+  finalize,
+  firstValueFrom,
+  forkJoin,
+  map,
+  Observable,
+  of,
+  retry,
+  Subject,
+  Subscription,
+  switchMap,
+  takeUntil,
+  timer,
+} from 'rxjs';
 import { AiredStatus } from '../../enums/aired-status';
 import { MonitoredStatus } from '../../enums/monitored-status';
 import { LibrarySortDirection } from '../../enums/library-sort-direction';
@@ -126,7 +140,6 @@ export class LibraryPage implements OnInit, OnDestroy {
   private readonly sonarrApi: SonarrApiService = inject(SonarrApiService);
   private readonly radarrApi: RadarrApiService = inject(RadarrApiService);
   private readonly live = inject(SymlinkLiveService);
-  private readonly destroyRef = inject(DestroyRef);
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
   private readonly router = inject(Router);
@@ -708,7 +721,8 @@ export class LibraryPage implements OnInit, OnDestroy {
   private filterValuesSequence = 0;
   private readonly cancelFilterValues = new Subject<void>();
 
-  private refreshLinkedMedia?: () => Promise<void>;
+  private readonly linkedMediaUpdates = new Subject<void>();
+  private linkedMediaRequest?: Subscription;
   private readonly mediaTitles = inject(MediaTitlesService);
 
   constructor() {
@@ -728,7 +742,7 @@ export class LibraryPage implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     this.unsubscribeLive?.();
     this.destroyed = true;
-    this.refreshLinkedMedia = undefined;
+    this.linkedMediaRequest?.unsubscribe();
     this.cancelFilterValues.next();
     this.cancelFilterValues.complete();
     this.loadSequence++;
@@ -750,7 +764,7 @@ export class LibraryPage implements OnInit, OnDestroy {
 
   private async refreshLiveLibrary(refreshFilters: boolean): Promise<void> {
     // A slow or unavailable dialog must not delay other live subscribers or the sidebar count.
-    void this.refreshLinkedMedia?.();
+    this.linkedMediaUpdates.next();
     if (this.destroyed || !this.initialLoadComplete()) return;
     // The live service retains and retries an invalidation while a user request is running.
     if (this.loading() || this.userLoadScheduled) throw new Error('Library user request in progress');
@@ -985,43 +999,42 @@ export class LibraryPage implements OnInit, OnDestroy {
     // Read the complete title separately. List filters can hide an instance or just some episodes.
     const current = signal<MediaGridItem | undefined>(undefined);
     let dialog: ReturnType<typeof openMediaDialog>;
-    let sequence = 0;
-    const refresh = async () => {
-      const request = ++sequence;
-      let item: MediaGridItem | undefined;
-      try {
-        item = await this.loadLinkedMedia(instanceId, id, series);
-      } catch {
-        // Keep the last snapshot on a background failure and retry on the next live event.
-        if (!dialog && request === sequence && this.refreshLinkedMedia === refresh) {
-          this.refreshLinkedMedia = undefined;
-          openErrorToast(this.snackBar, this.i18n.t('common.error.loadData'));
-        }
-        return;
-      }
-      if (request !== sequence || this.refreshLinkedMedia !== refresh) return;
-      if (!item) {
-        dialog?.close();
-        this.refreshLinkedMedia = undefined;
-        openErrorToast(this.snackBar, this.i18n.t('library.details.unavailable'));
-        return;
-      }
-      current.set(item);
-      if (!dialog) {
-        dialog = openMediaDialog(this.dialog, item, current);
-        dialog?.beforeClosed().subscribe(() => {
-          this.refreshLinkedMedia = undefined;
-        });
-      }
-    };
-    this.refreshLinkedMedia = refresh;
-    void refresh();
+    const lookup = defer(() => this.loadLinkedMedia(instanceId, id, series));
+    this.linkedMediaRequest = this.linkedMediaUpdates
+      .pipe(
+        // A new event supersedes both the previous lookup and any delayed retry.
+        switchMap(() => {
+          if (!dialog) return lookup;
+          return lookup.pipe(
+            retry({ count: 3, delay: (_, attempt) => timer(1000 * 2 ** (attempt - 1)) }),
+            // Keep the last snapshot and listen for future updates after retries run out.
+            catchError(() => EMPTY),
+          );
+        }),
+      )
+      .subscribe({
+        next: (item) => {
+          if (!item) {
+            this.linkedMediaRequest?.unsubscribe();
+            dialog?.close();
+            openErrorToast(this.snackBar, this.i18n.t('library.details.unavailable'));
+            return;
+          }
+          current.set(item);
+          if (!dialog) {
+            dialog = openMediaDialog(this.dialog, item, current);
+            dialog?.beforeClosed().subscribe(() => this.linkedMediaRequest?.unsubscribe());
+          }
+        },
+        error: () => openErrorToast(this.snackBar, this.i18n.t('common.error.loadData')),
+      });
+    this.linkedMediaUpdates.next();
   }
 
-  private async loadLinkedMedia(instanceId: string, id: number, series: boolean): Promise<MediaGridItem | undefined> {
+  private loadLinkedMedia(instanceId: string, id: number, series: boolean): Observable<MediaGridItem | undefined> {
     const instances = series ? this.sonarrInstances() : this.radarrInstances();
     const instance = instances.find((candidate) => candidate.id === instanceId);
-    if (!instance) return undefined;
+    if (!instance) return of(undefined);
     const filter: LibraryRequestFilter = {
       mediaId: id,
       sonarrInstanceFilter: series ? [instanceId] : [],
@@ -1030,15 +1043,21 @@ export class LibraryPage implements OnInit, OnDestroy {
       sortDirection: this.sortDirection(),
     };
     if (series) {
-      const result = await firstValueFrom(this.sonarrApi.fetchLibrary(filter).pipe(takeUntilDestroyed(this.destroyRef)));
-      const table = result.instances.find((t) => t.instanceId === instanceId);
-      const row = table?.rows.find((s) => s.seriesId === id);
-      return table && row ? this.seriesItem(table, this.buildSeriesRows([row], instance)[0]) : undefined;
+      return this.sonarrApi.fetchLibrary(filter).pipe(
+        map((result) => {
+          const table = result.instances.find((t) => t.instanceId === instanceId);
+          const row = table?.rows.find((s) => s.seriesId === id);
+          return table && row ? this.seriesItem(table, this.buildSeriesRows([row], instance)[0]) : undefined;
+        }),
+      );
     }
-    const result = await firstValueFrom(this.radarrApi.fetchLibrary(filter).pipe(takeUntilDestroyed(this.destroyRef)));
-    const table = result.instances.find((t) => t.instanceId === instanceId);
-    const row = table?.rows.find((m) => m.movieId === id);
-    return table && row ? this.movieItem(table, this.buildMovieRows([row], instance)[0]) : undefined;
+    return this.radarrApi.fetchLibrary(filter).pipe(
+      map((result) => {
+        const table = result.instances.find((t) => t.instanceId === instanceId);
+        const row = table?.rows.find((m) => m.movieId === id);
+        return table && row ? this.movieItem(table, this.buildMovieRows([row], instance)[0]) : undefined;
+      }),
+    );
   }
 
   private upsertRadarrInstanceTable(instanceResult: RadarrLibraryInstanceResult): void {

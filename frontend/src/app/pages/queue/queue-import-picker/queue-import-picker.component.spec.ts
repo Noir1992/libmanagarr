@@ -80,6 +80,9 @@ describe('QueueImportPickerComponent', () => {
     const selected = [11, 12];
     render({ episodeSelection: true, options: episodes.filter((option) => option.id !== 12), selected });
     expect(root.querySelector('[role=alert]')?.textContent).toContain('IDs 12');
+    const checkboxes = root.querySelectorAll<HTMLInputElement>('input[type=checkbox]');
+    expect(checkboxes.length).toBeGreaterThan(0);
+    for (const checkbox of checkboxes) expect(checkbox.disabled).toBe(true);
     const apply = root.querySelector<HTMLButtonElement>('.primary-button')!;
     expect(apply.disabled).toBe(true);
     apply.click();

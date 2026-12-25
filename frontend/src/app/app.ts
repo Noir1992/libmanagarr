@@ -15,13 +15,14 @@ import {
 } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
-import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { isActive, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AppI18nService } from './services/app-i18n.service';
 import { AuthService } from './services/auth.service';
 import { ReleasesService } from './services/releases.service';
 import { SymlinkLiveService } from './services/symlink-live.service';
 import { SymlinkService } from './services/symlink.service';
 import { RequestLiveService } from './services/request-live.service';
+import { QueueRefreshService } from './services/queue-refresh.service';
 import { QueueLiveService } from './services/queue-live.service';
 import { PullToRefreshWidget } from './widgets/pull-to-refresh/pull-to-refresh.widget';
 import { bindFavicon } from './utils/favicon';
@@ -44,6 +45,8 @@ export class App implements OnInit, OnDestroy {
   private readonly symlinks = inject(SymlinkService);
   private readonly symlinkLive = inject(SymlinkLiveService);
   private readonly requestLive = inject(RequestLiveService);
+  private readonly queueActive = isActive('/queue', inject(Router), { paths: 'exact' });
+  private readonly queueUpdates = inject(QueueRefreshService);
   private readonly queueLive = inject(QueueLiveService);
   private readonly requestCountLabel = computed(() => {
     const count = this.requestLive.pending() ?? 0;
@@ -192,6 +195,12 @@ export class App implements OnInit, OnDestroy {
   }
 
   protected refreshPage(): void {
+    // A document reload would discard status polling for confirmed queue actions.
+    if (this.queueActive()) this.queueUpdates.refresh();
+    else this.reloadPage();
+  }
+
+  protected reloadPage(): void {
     globalThis.location.reload();
   }
 

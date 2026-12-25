@@ -135,6 +135,81 @@ describe('Library links from the queue', () => {
     expect(open).toHaveBeenCalledOnce();
   });
 
+  it('retries a failed dialog read independently until the title can be refreshed', async () => {
+    const { load, page, movies, open, toast } = setup({ instance: 'main', movie: '7' });
+    await load();
+    const updated = batch('movie');
+    updated.instances[1].rows[1]['movieTitle'] = 'Recovered';
+    const details = vi
+      .fn()
+      .mockReturnValueOnce(throwError(() => new Error('offline')))
+      .mockReturnValue(of(updated));
+    const list = vi.fn(() => of(updated));
+    movies.mockImplementation((filter) => (filter.mediaId ? details() : list()));
+
+    vi.useFakeTimers();
+    try {
+      await page['refreshLiveLibrary'](false);
+      vi.advanceTimersByTime(999);
+      expect(details).toHaveBeenCalledOnce();
+      vi.advanceTimersByTime(1);
+      expect(open.mock.calls[0][1].data.liveData().title).toBe('Recovered');
+      vi.advanceTimersByTime(10000);
+      expect(details).toHaveBeenCalledTimes(2);
+      expect(list).toHaveBeenCalledOnce();
+      expect(toast).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('bounds retries with backoff and still handles a later event after exhausting them', async () => {
+    const { load, page, series, close, toast } = setup({ instance: 'main', series: '7' });
+    await load();
+    const details = vi.fn().mockReturnValue(throwError(() => new Error('offline')));
+    series.mockImplementation((filter) => (filter.mediaId ? details() : of(batch('series'))));
+    vi.useFakeTimers();
+    try {
+      await page['refreshLiveLibrary'](false);
+      vi.advanceTimersByTime(2999);
+      expect(details).toHaveBeenCalledTimes(2);
+      vi.advanceTimersByTime(4000);
+      expect(details).toHaveBeenCalledTimes(3);
+      vi.advanceTimersByTime(60000);
+      expect(details).toHaveBeenCalledTimes(4);
+      expect(close).not.toHaveBeenCalled();
+      expect(toast).not.toHaveBeenCalled();
+
+      details.mockReturnValue(of({ instances: [] }));
+      await page['refreshLiveLibrary'](false);
+      expect(close).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each(['close', 'destroy', 'update'])('cancels a scheduled retry on %s', async (action) => {
+    const { load, page, movies, close } = setup({ instance: 'main', movie: '7' });
+    await load();
+    const details = vi
+      .fn()
+      .mockReturnValueOnce(throwError(() => new Error('offline')))
+      .mockReturnValue(of(batch('movie')));
+    movies.mockImplementation((filter) => (filter.mediaId ? details() : of(batch('movie'))));
+    vi.useFakeTimers();
+    try {
+      await page['refreshLiveLibrary'](false);
+      expect(details).toHaveBeenCalledOnce();
+      if (action === 'close') close();
+      if (action === 'destroy') page.ngOnDestroy();
+      if (action === 'update') await page['refreshLiveLibrary'](false);
+      vi.advanceTimersByTime(10000);
+      expect(details).toHaveBeenCalledTimes(action === 'update' ? 2 : 1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('still propagates list refresh failures for the live service to retry', async () => {
     const { load, page, series } = setup({ instance: 'main', movie: '7' });
     await load();
