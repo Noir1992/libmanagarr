@@ -212,7 +212,8 @@ public sealed class ArrDownloadEndpointTests
             [name + "Instances"] = new[] { new { id, name, baseUrl = "http://arr.invalid", apiKey = "test" } }
         };
         await File.WriteAllTextAsync(Path.Combine(original.ConfigDirectory, "settings.json"), JsonSerializer.Serialize(legacy));
-        using var provider = new UpgradeProvider();
+        string trusted = kind == ArrApplicationKind.Radarr ? "https://image.tmdb.org/t/p/original/live.jpg" : "https://artworks.thetvdb.com/banners/live.jpg";
+        using var provider = new UpgradeProvider { PosterUrl = trusted };
         using var arr = new HttpClient(provider);
         using var factory = original.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
         {
@@ -266,7 +267,17 @@ public sealed class ArrDownloadEndpointTests
         Assert.Equal(HttpStatusCode.NotFound, regular.StatusCode);
         using var poster = await client.GetAsync($"{posterPath}?connectionId={connection}");
         Assert.Equal(HttpStatusCode.OK, poster.StatusCode);
-        Assert.Equal("https://image.test/live.jpg", await poster.Content.ReadAsStringAsync());
+        Assert.Equal(trusted, await poster.Content.ReadAsStringAsync());
+
+        foreach (var url in new[] { "https://other.invalid/image.jpg", "http://image.tmdb.org/poster.jpg",
+            "https://image.tmdb.org:8080/image.jpg", "https://user@image.tmdb.org/test.jpg", "invalid" })
+        {
+            provider.PosterUrl = url;
+            using var title = await Read(connection, 7);
+            Assert.Equal(HttpStatusCode.OK, title.StatusCode);
+            using var denied = await client.GetAsync($"{posterPath}?connectionId={connection}");
+            Assert.Equal(HttpStatusCode.NotFound, denied.StatusCode);
+        }
 
         provider.WrongId = true;
         using var failed = await Read(connection, 7);
@@ -330,6 +341,7 @@ public sealed class ArrDownloadEndpointTests
     {
         public List<string> Paths { get; } = [];
         public bool WrongId { get; set; }
+        public required string PosterUrl { get; set; }
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             string path = request.RequestUri!.AbsolutePath;
@@ -339,7 +351,7 @@ public sealed class ArrDownloadEndpointTests
                 "/api/v3/movie/7" or "/api/v3/series/7" => new
                 {
                     id = WrongId ? 8 : 7, title = "Live title", hasFile = false,
-                    images = new[] { new { coverType = "poster", remoteUrl = "https://image.test/live.jpg" } }
+                    images = new[] { new { coverType = "poster", remoteUrl = PosterUrl } }
                 },
                 "/api/v3/episode" => new[] { new { id = 14, episodeNumber = 1, seasonNumber = 1, hasFile = false } },
                 _ => Array.Empty<object>()

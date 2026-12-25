@@ -454,6 +454,19 @@ make sure the mounted `/config` and `/app/data` directories are writable for tha
 
 ---
 
+## Sonarr key changes and rollback
+
+After testing a new Sonarr API key at the same address, choose **Same server** only if the
+installation and database are unchanged. This resumes pending deletions. Choose **New server**
+after replacing the instance or rebuilding its database. Check blocked cleanup on the original
+server before confirming manual cleanup in **Symlinks**.
+
+Before starting an older image on the same configuration, finish all pending symlink deletions
+and back up the configuration and database together. If cleanup is still pending, disable
+symlinks before the downgrade and keep them disabled until you have reconciled the entries.
+Older releases cannot verify which Sonarr database owns a file ID. They may also retire a
+pending entry without finishing remote cleanup.
+
 ## Documentation
 
 | Resource                                       | Description                                              |

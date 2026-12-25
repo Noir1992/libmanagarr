@@ -278,15 +278,14 @@ export class SettingsArrInstanceCardWidget implements OnInit, OnDestroy {
       const tested = mapInstanceToSettings(instanceGroup.getRawValue());
       const saved = this.getSavedInstanceFromSettings();
       const fingerprint = buildInstanceFingerprint(tested);
+      const current = () =>
+        this.instanceGroup() === instanceGroup &&
+        tested.id === instanceGroup.controls.id.value &&
+        fingerprint === buildInstanceFingerprint(instanceGroup.getRawValue());
       await this.appSettingsService.testConnection(this.instanceKind(), tested);
+      if (!current()) return;
       const rotation = await this.confirmRotation(saved, tested);
-      if (
-        rotation === null ||
-        fingerprint !== buildInstanceFingerprint(instanceGroup.getRawValue()) ||
-        tested.id !== instanceGroup.controls.id.value ||
-        this.instanceGroup() !== instanceGroup
-      )
-        return;
+      if (rotation === null || !current()) return;
 
       instanceGroup.controls.testSucceeded.setValue(true);
       instanceGroup.controls.lastTestedFingerprint.setValue(fingerprint);

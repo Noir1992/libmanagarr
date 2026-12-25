@@ -23,8 +23,14 @@ public sealed class LibraryPosterService(IMemoryCache live, QueueSnapshotCache q
 
             if (url is null || snapshot?.SourceId != instance.SnapshotSourceId)
                 url = live.Get<string>((connection, (Guid?)instance.SnapshotSourceId, mediaId));
+            if (!TrustedArtwork(url)) return Task.FromResult<PosterImage?>(null);
             key += $"_{instance.SnapshotSourceId:N}";
         }
         return posters.GetOrDownloadPosterAsync(key, url, width, token);
     }
+
+    private static bool TrustedArtwork(string? url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps
+        && uri.IsDefaultPort && uri.UserInfo.Length == 0
+        && uri.IdnHost is "image.tmdb.org" or "artworks.thetvdb.com";
 }

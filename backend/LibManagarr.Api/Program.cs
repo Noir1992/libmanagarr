@@ -130,9 +130,9 @@ static async Task<int> RunHostAsync(string[] args, ApplicationRestart restart)
     builder.Services.AddSingleton<RequestCountService>();
     builder.Services.AddSingleton<SeerrWebhookService>();
     builder.Services.AddHostedService<RequestUpdatesBackgroundService>();
-    builder.Services.AddHttpClient<PosterCacheService>();
-    builder.Services.AddSingleton<IPosterCacheService, PosterCacheService>();
-    builder.Services.AddSingleton<LibraryPosterService>();
+    builder.Services.AddHttpClient<IPosterCacheService, PosterCacheService>()
+        .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+    builder.Services.AddTransient<LibraryPosterService>();
 
     builder.Services.AddHttpClient<GitHubReleasesClient>((client) => client.Timeout = TimeSpan.FromSeconds(10));
 

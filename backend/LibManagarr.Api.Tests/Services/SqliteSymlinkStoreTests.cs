@@ -133,14 +133,50 @@ public sealed class SqliteSymlinkStoreTests : IDisposable
         using SqliteCommand command = connection.CreateCommand();
         command.CommandText = "SELECT migration_id FROM schema_migrations ORDER BY migration_id";
         Assert.Equal(
-            ["symlinks-v1", "symlinks-v10", "symlinks-v11", "symlinks-v12", "symlinks-v2", "symlinks-v3", "symlinks-v4", "symlinks-v5", "symlinks-v6", "symlinks-v7", "symlinks-v8", "symlinks-v9"],
+            ["symlinks-v1", "symlinks-v10", "symlinks-v11", "symlinks-v12", "symlinks-v13", "symlinks-v2", "symlinks-v3", "symlinks-v4", "symlinks-v5", "symlinks-v6", "symlinks-v7", "symlinks-v8", "symlinks-v9"],
             await ReadAllAsync(command));
     }
 
     private Task RestorePreV12SchemaAsync() => ExecuteSqlAsync("""
+        ALTER TABLE symlink_links DROP COLUMN deletion_file_id;
         ALTER TABLE symlink_links DROP COLUMN deletion_source_id;
-        DELETE FROM schema_migrations WHERE migration_id='symlinks-v12';
+        DELETE FROM schema_migrations WHERE migration_id IN ('symlinks-v12','symlinks-v13');
         """);
+
+    [Theory]
+    [InlineData(SymlinkOperationStatus.DeletePending)]
+    [InlineData(SymlinkOperationStatus.CleanupPending)]
+    public async Task PendingFileIdsSurviveMigrationButAreInvisibleToLegacyDeletionWorkers(SymlinkOperationStatus status)
+    {
+        var row = NewLink("pending");
+        row.SonarrFileId = 99;
+        row.SetupStep = SymlinkSetupStep.Completed;
+        await CreateStore().InsertLinkAsync(row, default);
+        await RestorePreV12SchemaAsync();
+        await ExecuteSqlAsync(status == SymlinkOperationStatus.DeletePending
+            ? "UPDATE symlink_links SET operation_status=3"
+            : "UPDATE symlink_links SET operation_status=5");
+
+        var store = CreateStore();
+        var migrated = Assert.Single(await store.GetLinksAsync(default));
+        Assert.Equal(99, migrated.SonarrFileId);
+        await AssertLegacyTargetIsEmptyAsync();
+        migrated.DeletionSourceId = Guid.NewGuid();
+        Assert.True(await store.UpdateLinkAsync(migrated, migrated.Revision, default));
+        await AssertLegacyTargetIsEmptyAsync();
+        var reopened = Assert.Single(await CreateStore().GetLinksAsync(default));
+        Assert.Equal(migrated.DeletionSourceId, reopened.DeletionSourceId);
+        Assert.Equal(99, reopened.SonarrFileId);
+
+        async Task AssertLegacyTargetIsEmptyAsync()
+        {
+            await using SqliteConnection connection = new($"Data Source={Paths.DatabasePath}");
+            await connection.OpenAsync();
+            using var command = connection.CreateCommand();
+            command.CommandText = "SELECT sonarr_file_id FROM symlink_links WHERE id='pending'";
+            Assert.Equal(DBNull.Value, await command.ExecuteScalarAsync());
+        }
+    }
 
     [Fact]
     public async Task Migration_ASecondInstallationAlreadyOnV1AddsOnlyTheMissingStep()
@@ -163,7 +199,7 @@ public sealed class SqliteSymlinkStoreTests : IDisposable
         await connection.OpenAsync();
         using SqliteCommand command = connection.CreateCommand();
         command.CommandText = "SELECT migration_id FROM schema_migrations ORDER BY migration_id";
-        Assert.Equal(["symlinks-v1", "symlinks-v10", "symlinks-v11", "symlinks-v12", "symlinks-v2", "symlinks-v3", "symlinks-v4", "symlinks-v5", "symlinks-v6", "symlinks-v7", "symlinks-v8", "symlinks-v9"], await ReadAllAsync(command));
+        Assert.Equal(["symlinks-v1", "symlinks-v10", "symlinks-v11", "symlinks-v12", "symlinks-v13", "symlinks-v2", "symlinks-v3", "symlinks-v4", "symlinks-v5", "symlinks-v6", "symlinks-v7", "symlinks-v8", "symlinks-v9"], await ReadAllAsync(command));
         // A step is marked once, so reopening an installed database does not replay it — which for the
         // widening step matters more than for a create, because the second ALTER would fail outright.
         await CreateStore().InitializeAsync(CancellationToken.None);
