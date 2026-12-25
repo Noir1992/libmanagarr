@@ -322,9 +322,10 @@ public static class RadarrEndpoints
         string instanceId,
         int movieId,
         [FromQuery] int width = 342,
+        [FromQuery] Guid? connectionId = null,
         HttpResponse httpResponse = null!,
         ISettingsService settingsService = null!,
-        IPosterCacheService posterCache = null!,
+        LibraryPosterService posters = null!,
         CancellationToken cancellationToken = default)
     {
         AppSettings settings = await settingsService.GetSnapshotAsync(cancellationToken);
@@ -344,14 +345,8 @@ public static class RadarrEndpoints
         RadarrInstanceSnapshot? snapshot =
             settings.RadarrSnapshots.FirstOrDefault((currentSnapshot) => currentSnapshot.InstanceId == instanceId);
 
-        string? remoteUrl = null;
-        if (snapshot is not null && snapshot.PosterUrls.TryGetValue(movieId, out string? url))
-        {
-            remoteUrl = url;
-        }
-
-        PosterImage? poster = await posterCache.GetOrDownloadPosterAsync(
-            $"radarr_{movieId}", remoteUrl, width, cancellationToken);
+        PosterImage? poster = await posters.GetAsync(ArrApplicationKind.Radarr, instance, snapshot,
+            movieId, connectionId, width, cancellationToken);
 
         if (poster is null)
         {

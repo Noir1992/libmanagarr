@@ -9,6 +9,8 @@ public interface IInstanceSnapshot
 
     Guid? SourceId { get; }
 
+    Dictionary<int, string?> PosterUrls { get; }
+
     string InstanceName { get; }
 
     DateTimeOffset SyncedAt { get; }

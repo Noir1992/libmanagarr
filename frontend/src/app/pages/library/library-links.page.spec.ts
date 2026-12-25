@@ -80,6 +80,7 @@ describe('Library links from the queue', () => {
       kind === 'series' ? SonarrSeriesDialogWidget : MediaDetailsDialogWidget,
       expect.objectContaining({ data: expect.objectContaining({ title: 'main ' + kind + ' 7' }) }),
     );
+    expect(open.mock.calls[0][1].data.posterUrl).toContain('/poster/7?w=342&connectionId=source');
     expect(navigate).toHaveBeenCalledWith(
       [],
       expect.objectContaining({ replaceUrl: true, queryParams: { instance: null, movie: null, series: null, connectionId: null } }),

@@ -1,0 +1,30 @@
+using LibManagarr.Api.Models;
+using Microsoft.Extensions.Caching.Memory;
+
+namespace LibManagarr.Api.Services;
+
+/// <summary>Keep verified queue posters separate from the last saved library, including during upgrades.</summary>
+public sealed class LibraryPosterService(IMemoryCache live, QueueSnapshotCache queue, IPosterCacheService posters)
+{
+    internal void Remember(Guid connectionId, int mediaId, IInstanceSnapshot snapshot)
+    {
+        live.Set((connectionId, snapshot.SourceId, mediaId), snapshot.PosterUrls.GetValueOrDefault(mediaId), TimeSpan.FromMinutes(10));
+    }
+
+    internal Task<PosterImage?> GetAsync(ArrApplicationKind kind, ArrInstanceSettings instance, IInstanceSnapshot? snapshot,
+        int mediaId, Guid? connectionId, int width, CancellationToken token)
+    {
+        string? url = snapshot?.PosterUrls.GetValueOrDefault(mediaId);
+        string key = $"{kind.ToString().ToLowerInvariant()}_{mediaId}";
+        if (connectionId is Guid connection)
+        {
+            if (!queue.MatchesConnection(kind, instance, connection))
+                return Task.FromResult<PosterImage?>(null);
+
+            if (snapshot?.SourceId != instance.SnapshotSourceId)
+                url = live.Get<string>((connection, (Guid?)instance.SnapshotSourceId, mediaId));
+            key += $"_{instance.SnapshotSourceId:N}";
+        }
+        return posters.GetOrDownloadPosterAsync(key, url, width, token);
+    }
+}

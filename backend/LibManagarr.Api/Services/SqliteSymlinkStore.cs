@@ -20,7 +20,7 @@ public sealed class SqliteSymlinkStore(
         operation_status,setup_step,suggestion_id,sonarr_file_id,sonarr_scan_command_id,monitoring_original,
         monitoring_disabled,auto_follow_up,desired_filename,applied_filename,naming_revision,source_version,
         update_revision,expected_metadata,confirmed_metadata,created_at,updated_at,last_checked_at,
-        last_successful_check_at,findings,sonarr_rename_command_id,pending_update,naming_move
+        last_successful_check_at,findings,sonarr_rename_command_id,pending_update,naming_move,deletion_source_id
         """;
 
     /// <summary>
@@ -196,7 +196,8 @@ public sealed class SqliteSymlinkStore(
                     update_revision=$update_revision,expected_metadata=$expected_metadata,confirmed_metadata=$confirmed_metadata,
                     created_at=$created_at,updated_at=$updated_at,last_checked_at=$last_checked_at,
                     last_successful_check_at=$last_successful_check_at,findings=$findings,
-                    sonarr_rename_command_id=$sonarr_rename_command_id,pending_update=$pending_update,naming_move=$naming_move,revision=revision+1
+                    sonarr_rename_command_id=$sonarr_rename_command_id,pending_update=$pending_update,naming_move=$naming_move,
+                    deletion_source_id=$deletion_source_id,revision=revision+1
                 WHERE id=$id AND revision=$expected
                 """;
             AddLinkParameters(command, link);
@@ -630,6 +631,7 @@ public sealed class SqliteSymlinkStore(
         command.Parameters.AddWithValue("$pending_update", link.PendingUpdate is null
             ? DBNull.Value : JsonSerializer.Serialize(link.PendingUpdate, Json));
         command.Parameters.AddWithValue("$naming_move", WriteJson(link.NamingMove));
+        command.Parameters.AddWithValue("$deletion_source_id", (object?)link.DeletionSourceId?.ToString() ?? DBNull.Value);
     }
 
     private static void AddSuggestionParameters(SqliteCommand command, SymlinkSuggestion suggestion)
@@ -710,7 +712,8 @@ public sealed class SqliteSymlinkStore(
             Findings = ReadJson<List<SymlinkFinding>>(reader, ref at) ?? [],
             SonarrRenameCommandId = ReadNullableString(reader, ref at),
             PendingUpdate = ReadJson<SymlinkSourceUpdate>(reader, ref at),
-            NamingMove = ReadJson<SymlinkNameMove>(reader, ref at)
+            NamingMove = ReadJson<SymlinkNameMove>(reader, ref at),
+            DeletionSourceId = ReadNullableString(reader, ref at) is { } source ? Guid.Parse(source) : null
         };
     }
 

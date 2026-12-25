@@ -565,6 +565,8 @@ public sealed class SymlinkService(
                 "The file at that path is not one LibManagarr created. Remove it yourself if it is truly unwanted, then delete this entry again.");
         }
 
+        link.DeletionSourceId = (await settings.GetSnapshotAsync(cancellationToken)).SonarrInstances
+            .Find(instance => instance.Id == link.SonarrInstanceId)?.SnapshotSourceId;
         link.OperationStatus = SymlinkOperationStatus.DeletePending;
         link.SonarrScanCommandId = null;
         link.UpdatedAt = clock.GetUtcNow();
@@ -683,11 +685,14 @@ public sealed class SymlinkService(
             link.Revision++;
         }
 
-        if (!await CleanupDeletedEpisodeFileAsync(link, cancellationToken))
+        var cleanup = await CleanupDeletedEpisodeFileAsync(link, cancellationToken);
+        if (cleanup != SymlinkSetupOutcome.Completed)
         {
-            Note(link, "sonarr-cleanup-pending", "The recorded Sonarr episode-file deletion is still pending.");
+            Note(link, "sonarr-cleanup-pending", cleanup == SymlinkSetupOutcome.Blocked
+                ? "The Sonarr connection changed. Check the original server manually. No file was deleted on the replacement."
+                : "The recorded Sonarr episode-file deletion is still pending.");
             await store.UpdateLinkAsync(link, link.Revision, cancellationToken);
-            return SymlinkSetupOutcome.Waiting;
+            return cleanup;
         }
 
         // The deletion is complete. Save the remaining library work atomically with removing
@@ -1626,18 +1631,19 @@ public sealed class SymlinkService(
         return mapped.Success && IsSameLocalPath(mapped.Path!, link.LinkPath);
     }
 
-    private async Task<bool> CleanupDeletedEpisodeFileAsync(SymlinkLink link, CancellationToken token)
+    private async Task<SymlinkSetupOutcome> CleanupDeletedEpisodeFileAsync(SymlinkLink link, CancellationToken token)
     {
-        // A link without a confirmed Sonarr file ID has no registered file record to remove.
-        // Never substitute the episode's current file for the ID recorded by this managed link.
-        if (link.SonarrFileId is not > 0) return true;
+        // Never substitute the episode's current file or a replacement server for the recorded file.
+        if (link.SonarrFileId is not > 0) return SymlinkSetupOutcome.Completed;
         ArrInstanceSettings? instance = (await settings.GetSnapshotAsync(token)).SonarrInstances
-            .FirstOrDefault(value => value.Id == link.SonarrInstanceId);
-        if (instance is null) return false;
+            .Find(value => value.Id == link.SonarrInstanceId);
+        if (instance is null) return SymlinkSetupOutcome.Waiting;
+        if (!instance.CanResumeSource(link.DeletionSourceId)) return SymlinkSetupOutcome.Blocked;
+        link.DeletionSourceId = instance.SnapshotSourceId;
         // The client treats 404 as already deleted. Every other unsuccessful response is an
         // error; keep the journal for a retry instead of querying or deleting another file.
         await sonarr.DeleteEpisodeFileAsync(instance, link.SonarrFileId.Value, token);
-        return true;
+        return SymlinkSetupOutcome.Completed;
     }
 
     private async Task<string?> FinishCleanupAsync(SpecialMoviePair pair, string? commandId, CancellationToken token)

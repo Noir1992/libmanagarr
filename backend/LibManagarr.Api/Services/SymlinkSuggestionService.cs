@@ -46,29 +46,16 @@ public sealed class SymlinkSuggestionService(
     /// </summary>
     private static readonly SemaphoreSlim PassLock = new(1, 1);
 
+    public Task<SymlinkMatchingRun> RefreshDeletedEpisodeAsync(SpecialMoviePair pair, CancellationToken cancellationToken, Guid? sourceId = null) =>
+        RunAsync(true, cancellationToken, pair, sourceId);
+
     public async Task<SymlinkMatchingRun> RefreshAsync(bool force, CancellationToken cancellationToken)
     {
-        return await RefreshCoreAsync(force, cancellationToken);
-    }
-
-    public async Task<SymlinkMatchingRun> RefreshDeletedEpisodeAsync(SpecialMoviePair pair, CancellationToken cancellationToken)
-    {
-        return await RefreshCoreAsync(true, cancellationToken, episodeScope: pair);
-    }
-
-    private async Task<SymlinkMatchingRun> RefreshCoreAsync(bool force, CancellationToken cancellationToken,
-        SpecialMoviePair? episodeScope = null)
-    {
-        if (episodeScope is not null)
-        {
-            return await RunAsync(force, cancellationToken, episodeScope);
-        }
-
         await PassLock.WaitAsync(cancellationToken);
 
         try
         {
-            return await RunAsync(force, cancellationToken, episodeScope);
+            return await RunAsync(force, cancellationToken, null);
         }
         finally
         {
@@ -120,9 +107,11 @@ public sealed class SymlinkSuggestionService(
     /// signature is for. <paramref name="force"/> is the „refresh suggestions" action, which re-reads
     /// even when nothing looks different, because the user just asked for it.
     /// </summary>
-    private async Task<SymlinkMatchingRun> RunAsync(bool force, CancellationToken cancellationToken, SpecialMoviePair? episodeScope)
+    private async Task<SymlinkMatchingRun> RunAsync(bool force, CancellationToken cancellationToken, SpecialMoviePair? episodeScope, Guid? sourceId = null)
     {
         AppSettings settings = await settingsService.GetSnapshotAsync(cancellationToken);
+        if (sourceId.HasValue && !settings.SonarrInstances.Any(i => i.Id == episodeScope?.SonarrInstanceId && i.SnapshotSourceId == sourceId))
+            return new SymlinkMatchingRun(0, 0, 0, 0, 0);
         if (!settings.Symlinks.Enabled) return new SymlinkMatchingRun(0, 0, 0, 0, 0);
         List<InstanceSignature> signatures = episodeScope is null ? CollectSignatures(settings) : [];
         Dictionary<string, SymlinkMatchingState> storedStates = [];

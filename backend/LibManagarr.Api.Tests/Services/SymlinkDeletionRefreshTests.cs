@@ -10,15 +10,18 @@ public sealed class SymlinkDeletionRefreshTests
     public async Task FailedRefreshRemainsQueuedAndASubsequentPassFinishesIt()
     {
         InMemorySymlinkStore store = new();
-        for (int id = 1; id <= 2; id++)
+        var settings = new Settings();
+        for (int id = 1; id <= 3; id++)
         {
             SymlinkLink link = new() { Id = $"link-{id}", SonarrInstanceId = "sonarr", SonarrSeriesId = 12, SonarrEpisodeId = id };
+            // The first two legacy tasks still belong to this server. The third belongs to a predecessor.
+            if (id == 3) link.DeletionSourceId = Guid.NewGuid();
             await store.InsertLinkAsync(link, CancellationToken.None);
             Assert.True(await store.CompleteDeletionAsync(link, CancellationToken.None));
         }
         SyncProbe snapshots = new();
-        SymlinkSuggestionService matching = new(new Settings(), store, TimeProvider.System, NullLogger<SymlinkSuggestionService>.Instance);
-        SymlinkDeletionRefreshService service = new(store, snapshots, matching, NullLogger<SymlinkDeletionRefreshService>.Instance);
+        SymlinkSuggestionService matching = new(settings, store, TimeProvider.System, NullLogger<SymlinkSuggestionService>.Instance);
+        SymlinkDeletionRefreshService service = new(store, snapshots, matching, settings, NullLogger<SymlinkDeletionRefreshService>.Instance);
 
         Assert.True(await service.RunAsync(CancellationToken.None));
         Assert.Equal(2, (await store.GetDeletionRefreshesAsync(CancellationToken.None)).Count);
@@ -45,7 +48,11 @@ public sealed class SymlinkDeletionRefreshTests
 
     private sealed class Settings : ISettingsService
     {
-        public Task<AppSettings> GetAsync(CancellationToken token) => Task.FromResult(new AppSettings());
+        private readonly AppSettings current = new()
+        {
+            SonarrInstances = [new() { Id = "sonarr", SnapshotSourceId = Guid.NewGuid() }]
+        };
+        public Task<AppSettings> GetAsync(CancellationToken token) => Task.FromResult(current);
         public Task<AppSettings> SaveAsync(AppSettings settings, CancellationToken token) => Task.FromResult(settings);
     }
 

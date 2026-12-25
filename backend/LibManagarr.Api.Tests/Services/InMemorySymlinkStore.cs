@@ -191,6 +191,7 @@ internal sealed class InMemorySymlinkStore : ISymlinkStore
         SetupStep = source.SetupStep,
         SuggestionId = source.SuggestionId,
         SonarrFileId = source.SonarrFileId,
+        DeletionSourceId = source.DeletionSourceId,
         SonarrScanCommandId = source.SonarrScanCommandId,
         SonarrRenameCommandId = source.SonarrRenameCommandId,
         MonitoringOriginal = source.MonitoringOriginal,

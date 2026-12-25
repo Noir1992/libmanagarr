@@ -132,6 +132,7 @@ static async Task<int> RunHostAsync(string[] args, ApplicationRestart restart)
     builder.Services.AddHostedService<RequestUpdatesBackgroundService>();
     builder.Services.AddHttpClient<PosterCacheService>();
     builder.Services.AddSingleton<IPosterCacheService, PosterCacheService>();
+    builder.Services.AddSingleton<LibraryPosterService>();
 
     builder.Services.AddHttpClient<GitHubReleasesClient>((client) => client.Timeout = TimeSpan.FromSeconds(10));
 

@@ -209,6 +209,7 @@ public sealed class ArrDownloadEndpointTests
         {
             services.AddSingleton(new SonarrClient(arr));
             services.AddSingleton(new RadarrClient(arr));
+            services.AddSingleton<IPosterCacheService>(new PosterProbe());
         }));
         using var client = factory.CreateClient();
         var settings = factory.Services.GetRequiredService<ISettingsService>();
@@ -246,6 +247,14 @@ public sealed class ArrDownloadEndpointTests
         var stored = await settings.GetSnapshotAsync(default);
         IInstanceSnapshot snapshot = kind == ArrApplicationKind.Sonarr ? stored.SonarrSnapshots.Single() : stored.RadarrSnapshots.Single();
         Assert.Null(snapshot.SourceId);
+        Assert.Empty(snapshot.PosterUrls);
+
+        string posterPath = $"/api/{name}/instances/{id}/poster/7";
+        using var regular = await client.GetAsync(posterPath);
+        Assert.Equal(HttpStatusCode.NotFound, regular.StatusCode);
+        using var poster = await client.GetAsync($"{posterPath}?connectionId={connection}");
+        Assert.Equal(HttpStatusCode.OK, poster.StatusCode);
+        Assert.Equal("https://image.test/live.jpg", await poster.Content.ReadAsStringAsync());
 
         provider.WrongId = true;
         using var failed = await Read(connection, 7);
@@ -259,7 +268,15 @@ public sealed class ArrDownloadEndpointTests
         provider.Paths.Clear();
         using var replaced = await Read(cache.StateFor(kind, instance)!.Connection.Id, 7);
         Assert.Equal(HttpStatusCode.Conflict, replaced.StatusCode);
+        using var stalePoster = await client.GetAsync($"{posterPath}?connectionId={connection}");
+        Assert.Equal(HttpStatusCode.NotFound, stalePoster.StatusCode);
         Assert.Empty(provider.Paths);
+    }
+
+    private sealed class PosterProbe : IPosterCacheService
+    {
+        public Task<PosterImage?> GetOrDownloadPosterAsync(string cacheKey, string? remoteUrl, int width, CancellationToken ct) =>
+            Task.FromResult(remoteUrl is null ? null : new PosterImage(Encoding.UTF8.GetBytes(remoteUrl), "image/jpeg"));
     }
 
     private sealed class UpgradeProvider : HttpMessageHandler
@@ -272,7 +289,11 @@ public sealed class ArrDownloadEndpointTests
             Paths.Add(path);
             object payload = path switch
             {
-                "/api/v3/movie/7" or "/api/v3/series/7" => new { id = WrongId ? 8 : 7, title = "Live title", hasFile = false },
+                "/api/v3/movie/7" or "/api/v3/series/7" => new
+                {
+                    id = WrongId ? 8 : 7, title = "Live title", hasFile = false,
+                    images = new[] { new { coverType = "poster", remoteUrl = "https://image.test/live.jpg" } }
+                },
                 "/api/v3/episode" => new[] { new { id = 14, episodeNumber = 1, seasonNumber = 1, hasFile = false } },
                 _ => Array.Empty<object>()
             };

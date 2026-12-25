@@ -12,7 +12,10 @@ public sealed class ArrInstanceSettings
     internal bool CanResumeLegacySnapshot { get; set; } = true;
 
     internal bool CanResume(IInstanceSnapshot snapshot) =>
-        snapshot.InstanceId == Id && (snapshot.SourceId == SnapshotSourceId || (snapshot.SourceId is null && CanResumeLegacySnapshot));
+        snapshot.InstanceId == Id && CanResumeSource(snapshot.SourceId);
+
+    internal bool CanResumeSource(Guid? sourceId) =>
+        sourceId.HasValue ? sourceId == SnapshotSourceId : CanResumeLegacySnapshot;
 
     public string Name { get; set; } = string.Empty;
 

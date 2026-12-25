@@ -485,12 +485,35 @@ public sealed class SymlinkServiceTests
         files.Entries[link.LinkPath] = link.LinkText;
         ControlledDeleteHandler handler = new();
         handler.Reply.SetResult(new HttpResponseMessage(response));
-        SymlinkService service = CreateService(handler, files);
+        var settings = Settings();
+        var source = settings.SonarrInstances[0].SnapshotSourceId = Guid.NewGuid();
+        SymlinkService service = CreateService(handler, files, settings);
 
         Assert.True(await service.DeleteAndCleanupAsync(link.Id, link.Revision, CancellationToken.None));
         Assert.Equal(1, handler.Requests);
         Assert.Null(await store.GetLinkAsync(link.Id, CancellationToken.None));
-        Assert.Single(await store.GetDeletionRefreshesAsync(CancellationToken.None));
+        var pending = Assert.Single(await store.GetDeletionRefreshesAsync(CancellationToken.None));
+        Assert.Equal(source, pending.Link?.DeletionSourceId);
+    }
+
+    [Fact]
+    public async Task PendingFileDeletionDoesNotRunOnAReplacementServer()
+    {
+        var link = await SeedLinkAsync();
+        link.SonarrFileId = 99;
+        await store.UpdateLinkAsync(link, link.Revision, default);
+        var settings = Settings();
+        settings.SonarrInstances[0].SnapshotSourceId = Guid.NewGuid();
+        var handler = new ControlledDeleteHandler();
+        handler.Reply.SetResult(new HttpResponseMessage(System.Net.HttpStatusCode.NoContent));
+        var service = CreateService(handler, new FakeLinkFileSystem(), settings);
+        Assert.True(await service.DeleteAsync(link.Id, (await StoredAsync(link.Id)).Revision, default));
+        settings.SonarrInstances[0].SnapshotSourceId = Guid.NewGuid();
+
+        Assert.Equal(SymlinkSetupOutcome.Blocked, await service.FinishDeletionAsync(await StoredAsync(link.Id), default));
+        Assert.Contains((await StoredAsync(link.Id)).Findings, finding => finding.Detail?.Contains("connection changed") == true);
+        Assert.Equal(0, handler.Requests);
+        Assert.Empty(await store.GetDeletionRefreshesAsync(default));
     }
 
     [Fact]

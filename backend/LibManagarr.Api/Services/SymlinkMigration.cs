@@ -284,7 +284,8 @@ internal sealed class SymlinkMigration(TimeProvider clock, ILogger logger)
             CREATE INDEX IF NOT EXISTS symlink_suggestions_episode_lookup
                 ON symlink_suggestions (sonarr_instance_id,sonarr_series_id,sonarr_episode_id);
             """
-        )
+        ),
+        ("symlinks-v12", "ALTER TABLE symlink_links ADD COLUMN deletion_source_id TEXT;")
     ];
 
     public async Task ApplyAsync(SqliteConnection connection, CancellationToken cancellationToken)

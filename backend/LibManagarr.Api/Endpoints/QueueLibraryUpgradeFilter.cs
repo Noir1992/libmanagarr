@@ -28,6 +28,7 @@ internal sealed class QueueLibraryUpgradeFilter(ArrApplicationKind kind) : IEndp
         try
         {
             filter.LiveSnapshot = await ReadTitleAsync(services, instance, mediaId, token);
+            services.GetRequiredService<LibraryPosterService>().Remember(connectionId, mediaId, filter.LiveSnapshot);
         }
         catch (Exception error) when (!token.IsCancellationRequested && error is HttpRequestException or JsonException or OperationCanceledException)
         {
@@ -59,7 +60,7 @@ internal sealed class QueueLibraryUpgradeFilter(ArrApplicationKind kind) : IEndp
             return new SonarrInstanceSnapshot
             {
                 InstanceId = instance.Id, InstanceName = instance.Name, SourceId = instance.SnapshotSourceId,
-                SyncedAt = DateTimeOffset.UtcNow, Series = [series]
+                SyncedAt = DateTimeOffset.UtcNow, Series = [series], PosterUrls = new() { [id] = series.PosterRemoteUrl }
             };
         }
 

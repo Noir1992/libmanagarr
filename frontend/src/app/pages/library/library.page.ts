@@ -909,8 +909,17 @@ export class LibraryPage implements OnInit, OnDestroy {
     return buildTitleSortKey(title, this.appSettingsService.titleSorting());
   }
 
-  private movieItem(table: Pick<RadarrLibraryTable, 'instanceId' | 'instanceName'>, movie: RadarrLibraryMovieTable): MediaGridItem {
-    const posterUrl: string | null = `/api/radarr/instances/${table.instanceId}/poster/${movie.id}?w=342`;
+  private posterUrl(provider: 'sonarr' | 'radarr', instanceId: string, mediaId: number, connectionId?: string): string {
+    const url = `/api/${provider}/instances/${instanceId}/poster/${mediaId}?w=342`;
+    return connectionId ? `${url}&connectionId=${encodeURIComponent(connectionId)}` : url;
+  }
+
+  private movieItem(
+    table: Pick<RadarrLibraryTable, 'instanceId' | 'instanceName'>,
+    movie: RadarrLibraryMovieTable,
+    connectionId?: string,
+  ): MediaGridItem {
+    const posterUrl = this.posterUrl('radarr', table.instanceId, movie.id, connectionId);
     return {
       kind: 'movie',
       downloadActivity: movie.downloadActivity,
@@ -934,8 +943,12 @@ export class LibraryPage implements OnInit, OnDestroy {
     };
   }
 
-  private seriesItem(table: Pick<SonarrLibraryTable, 'instanceId' | 'instanceName'>, series: SonarrLibrarySeriesTable): MediaGridItem {
-    const posterUrl: string | null = `/api/sonarr/instances/${table.instanceId}/poster/${series.id}?w=342`;
+  private seriesItem(
+    table: Pick<SonarrLibraryTable, 'instanceId' | 'instanceName'>,
+    series: SonarrLibrarySeriesTable,
+    connectionId?: string,
+  ): MediaGridItem {
+    const posterUrl = this.posterUrl('sonarr', table.instanceId, series.id, connectionId);
     return {
       kind: 'series',
       downloadActivity: series.downloadActivity,
@@ -1062,7 +1075,7 @@ export class LibraryPage implements OnInit, OnDestroy {
         map((result) => {
           const table = result.instances.find((t) => t.instanceId === instanceId);
           const row = table?.rows.find((s) => s.seriesId === id);
-          return table && row ? this.seriesItem(table, this.buildSeriesRows([row], instance)[0]) : undefined;
+          return table && row ? this.seriesItem(table, this.buildSeriesRows([row], instance)[0], connectionId) : undefined;
         }),
       );
     }
@@ -1070,7 +1083,7 @@ export class LibraryPage implements OnInit, OnDestroy {
       map((result) => {
         const table = result.instances.find((t) => t.instanceId === instanceId);
         const row = table?.rows.find((m) => m.movieId === id);
-        return table && row ? this.movieItem(table, this.buildMovieRows([row], instance)[0]) : undefined;
+        return table && row ? this.movieItem(table, this.buildMovieRows([row], instance)[0], connectionId) : undefined;
       }),
     );
   }

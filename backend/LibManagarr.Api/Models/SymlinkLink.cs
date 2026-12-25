@@ -121,6 +121,9 @@ public sealed class SymlinkLink
 
     public int? SonarrFileId { get; set; }
 
+    /// <summary>Connection that owns the pending deletion and its subsequent library refresh.</summary>
+    public Guid? DeletionSourceId { get; set; }
+
     public string? SonarrScanCommandId { get; set; }
 
     /// <summary>

@@ -45,7 +45,8 @@ public sealed class SnapshotSyncService(
     private async Task<SyncInstanceResult> SyncSonarrAsync(
         string instanceId,
         AppSettings settings,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool requestMatching = true)
     {
         ArrInstanceSettings? instance = settings.SonarrInstances.FirstOrDefault(
             currentInstance => currentInstance.Id == instanceId);
@@ -89,7 +90,7 @@ public sealed class SnapshotSyncService(
 
         // The specials of this instance may have moved, so the candidate search is asked for it — but
         // only asked, because the search must not run inside the sync lock.
-        symlinkMatching.Request();
+        if (requestMatching) symlinkMatching.Request();
 
         return new SyncInstanceResult
         {
@@ -101,12 +102,12 @@ public sealed class SnapshotSyncService(
 
     /// <summary>Refreshes one series through the same persistence pipeline as a full sync.</summary>
     public Task<SyncInstanceResult> SyncSonarrSeriesAsync(string instanceId, int seriesId, CancellationToken cancellationToken) =>
-        SyncSonarrSeriesCoreAsync(instanceId, seriesId, true, cancellationToken);
+        SyncSonarrSeriesCoreAsync(instanceId, seriesId, null, cancellationToken);
 
-    public Task<SyncInstanceResult> SyncSonarrSeriesAfterDeletionAsync(string instanceId, int seriesId, CancellationToken cancellationToken) =>
-        SyncSonarrSeriesCoreAsync(instanceId, seriesId, false, cancellationToken);
+    public Task<SyncInstanceResult> SyncSonarrSeriesAfterDeletionAsync(string instanceId, int seriesId, Guid sourceId, CancellationToken cancellationToken) =>
+        SyncSonarrSeriesCoreAsync(instanceId, seriesId, sourceId, cancellationToken);
 
-    private async Task<SyncInstanceResult> SyncSonarrSeriesCoreAsync(string instanceId, int seriesId, bool requestMatching, CancellationToken cancellationToken)
+    private async Task<SyncInstanceResult> SyncSonarrSeriesCoreAsync(string instanceId, int seriesId, Guid? deletionSourceId, CancellationToken cancellationToken)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(seriesId);
 
@@ -117,12 +118,15 @@ public sealed class SnapshotSyncService(
             AppSettings settings = await settingsService.GetAsync(cancellationToken);
             ArrInstanceSettings instance = settings.SonarrInstances.FirstOrDefault(value => value.Id == instanceId)
                 ?? throw new ApiProblemException(StatusCodes.Status404NotFound, "Sonarr instance not found", $"No Sonarr instance exists for id '{instanceId}'.");
+            if (deletionSourceId.HasValue && deletionSourceId != instance.SnapshotSourceId)
+                throw new ApiProblemException(409, "Sonarr connection changed", "The deletion belongs to a previous connection.");
+            bool requestMatching = !deletionSourceId.HasValue;
             SonarrInstanceSnapshot? previous = settings.SonarrSnapshots.FirstOrDefault(instance.CanResume);
             // Establish the baseline once; subsequent targeted syncs never read unrelated series.
             if (previous is null || (await historyStore.GetLibraryHistoryEventsAsync(ArrApplicationKind.Sonarr, cancellationToken))
                 .Any(e => e.InstanceId == instanceId && e.NeedsHistoryBackfill))
             {
-                return await SyncSonarrAsync(instanceId, settings, cancellationToken);
+                return await SyncSonarrAsync(instanceId, settings, cancellationToken, requestMatching);
             }
 
             DateTimeOffset observedAt = DateTimeOffset.UtcNow;

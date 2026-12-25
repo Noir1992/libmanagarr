@@ -92,6 +92,7 @@ public sealed class SqliteSymlinkStoreTests : IDisposable
     {
         SqliteSymlinkStore store = CreateStore();
         SymlinkLink link = NewLink("deleted");
+        link.DeletionSourceId = Guid.NewGuid();
         await store.InsertLinkAsync(link, CancellationToken.None);
         link.Revision++;
         Assert.False(await store.CompleteDeletionAsync(link, CancellationToken.None));
@@ -105,6 +106,7 @@ public sealed class SqliteSymlinkStoreTests : IDisposable
         SymlinkDeletionRefresh pending = Assert.Single(await reopened.GetDeletionRefreshesAsync(CancellationToken.None));
         Assert.Equal(link.Pair, pending.Pair);
         Assert.NotNull(pending.Link);
+        Assert.Equal(link.DeletionSourceId, pending.Link.DeletionSourceId);
         Assert.Equal(link.LinkPath, pending.Link.LinkPath);
         Assert.Equal(link.SourcePath, pending.Link.SourcePath);
         Assert.Equal(link.CreatedAt, pending.Link.CreatedAt);
@@ -131,14 +133,20 @@ public sealed class SqliteSymlinkStoreTests : IDisposable
         using SqliteCommand command = connection.CreateCommand();
         command.CommandText = "SELECT migration_id FROM schema_migrations ORDER BY migration_id";
         Assert.Equal(
-            ["symlinks-v1", "symlinks-v10", "symlinks-v11", "symlinks-v2", "symlinks-v3", "symlinks-v4", "symlinks-v5", "symlinks-v6", "symlinks-v7", "symlinks-v8", "symlinks-v9"],
+            ["symlinks-v1", "symlinks-v10", "symlinks-v11", "symlinks-v12", "symlinks-v2", "symlinks-v3", "symlinks-v4", "symlinks-v5", "symlinks-v6", "symlinks-v7", "symlinks-v8", "symlinks-v9"],
             await ReadAllAsync(command));
     }
+
+    private Task RestorePreV12SchemaAsync() => ExecuteSqlAsync("""
+        ALTER TABLE symlink_links DROP COLUMN deletion_source_id;
+        DELETE FROM schema_migrations WHERE migration_id='symlinks-v12';
+        """);
 
     [Fact]
     public async Task Migration_ASecondInstallationAlreadyOnV1AddsOnlyTheMissingStep()
     {
         await CreateStore().InitializeAsync(CancellationToken.None);
+        await RestorePreV12SchemaAsync();
         await ExecuteSqlAsync("""
             DELETE FROM schema_migrations WHERE migration_id IN ('symlinks-v2','symlinks-v3','symlinks-v4','symlinks-v5','symlinks-v6','symlinks-v7','symlinks-v8');
             DROP TABLE symlink_matching_state;
@@ -155,7 +163,7 @@ public sealed class SqliteSymlinkStoreTests : IDisposable
         await connection.OpenAsync();
         using SqliteCommand command = connection.CreateCommand();
         command.CommandText = "SELECT migration_id FROM schema_migrations ORDER BY migration_id";
-        Assert.Equal(["symlinks-v1", "symlinks-v10", "symlinks-v11", "symlinks-v2", "symlinks-v3", "symlinks-v4", "symlinks-v5", "symlinks-v6", "symlinks-v7", "symlinks-v8", "symlinks-v9"], await ReadAllAsync(command));
+        Assert.Equal(["symlinks-v1", "symlinks-v10", "symlinks-v11", "symlinks-v12", "symlinks-v2", "symlinks-v3", "symlinks-v4", "symlinks-v5", "symlinks-v6", "symlinks-v7", "symlinks-v8", "symlinks-v9"], await ReadAllAsync(command));
         // A step is marked once, so reopening an installed database does not replay it — which for the
         // widening step matters more than for a create, because the second ALTER would fail outright.
         await CreateStore().InitializeAsync(CancellationToken.None);
@@ -193,6 +201,7 @@ public sealed class SqliteSymlinkStoreTests : IDisposable
         SqliteSymlinkStore store = CreateStore();
         SymlinkLink link = NewLink("existing-link");
         await store.InsertLinkAsync(link, CancellationToken.None);
+        await RestorePreV12SchemaAsync();
         await using (SqliteConnection connection = new($"Data Source={Paths.DatabasePath}"))
         {
             await connection.OpenAsync();
@@ -303,6 +312,7 @@ public sealed class SqliteSymlinkStoreTests : IDisposable
         SqliteSymlinkStore initial = CreateStore();
         SymlinkLink link = NewLink("old-managed-link");
         await initial.InsertLinkAsync(link, CancellationToken.None);
+        await RestorePreV12SchemaAsync();
         await using (SqliteConnection connection = new($"Data Source={Paths.DatabasePath}"))
         {
             await connection.OpenAsync();
@@ -322,10 +332,13 @@ public sealed class SqliteSymlinkStoreTests : IDisposable
         SymlinkLink restored = (await upgraded.GetLinkAsync(link.Id, CancellationToken.None))!;
         Assert.Equal(link.SourcePath, restored.SourcePath);
         Assert.Equal(link.LinkText, restored.LinkText);
+        Assert.Null(restored.DeletionSourceId);
         restored.OperationStatus = SymlinkOperationStatus.CleanupPending;
+        restored.DeletionSourceId = Guid.NewGuid();
         Assert.True(await upgraded.UpdateLinkAsync(restored, restored.Revision, CancellationToken.None));
-        Assert.Equal(SymlinkOperationStatus.CleanupPending,
-            (await CreateStore().GetLinkAsync(link.Id, CancellationToken.None))!.OperationStatus);
+        var pending = (await CreateStore().GetLinkAsync(link.Id, CancellationToken.None))!;
+        Assert.Equal(SymlinkOperationStatus.CleanupPending, pending.OperationStatus);
+        Assert.Equal(restored.DeletionSourceId, pending.DeletionSourceId);
         await Assert.ThrowsAsync<SqliteException>(() => upgraded.InsertLinkAsync(NewLink("duplicate"), CancellationToken.None));
     }
 

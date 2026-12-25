@@ -96,7 +96,8 @@ public sealed class SnapshotSyncServiceTests
         legacy.SourceId = null;
         scenario.Responses["/api/v3/episode?seriesId=22"] = null;
         if (afterDeletion)
-            await scenario.Service.SyncSonarrSeriesAfterDeletionAsync("sonarr-main", 11, default);
+            await scenario.Service.SyncSonarrSeriesAfterDeletionAsync("sonarr-main", 11,
+                scenario.Settings.CurrentSettings.SonarrInstances[0].SnapshotSourceId, default);
         else
             await scenario.Service.SyncSonarrSeriesAsync("sonarr-main", 11, default);
 
@@ -106,6 +107,17 @@ public sealed class SnapshotSyncServiceTests
         Assert.Equal(updated.SyncedAt, updated.SeriesSyncTimes[11]);
         Assert.Contains(updated.Series, item => item.SeriesId == 22);
         Assert.DoesNotContain(scenario.Handler.Requests, uri => uri.AbsolutePath == "/api/v3/series" || uri.Query.Contains("seriesId=22"));
+    }
+
+    [Fact]
+    public async Task ReplacedDeletionSourceDoesNotReadTheSuccessorEvenWhenTheIdIsReused()
+    {
+        var scenario = CreateTargetedScenario();
+        var error = await Assert.ThrowsAsync<ApiProblemException>(() =>
+            scenario.Service.SyncSonarrSeriesAfterDeletionAsync("sonarr-main", 11, Guid.NewGuid(), default));
+        Assert.Equal(409, error.StatusCode);
+        Assert.Empty(scenario.Handler.Requests);
+        Assert.Equal(0, scenario.Settings.SaveCount);
     }
 
     [Fact]
