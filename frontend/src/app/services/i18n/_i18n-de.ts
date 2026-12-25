@@ -485,11 +485,6 @@ export const i18nDe: Record<TranslationKey, string> = {
   'settings.general.localeUnits': 'Ländereinstellung & Einheiten',
   'settings.general.language.info': 'Wähle die Sprache für die Benutzeroberfläche und die Vorschau übersetzter Texte.',
   'settings.general.theme.info': 'Wähle das visuelle Design. System folgt der Betriebssystem-Einstellung.',
-  'settings.sonarrKey.title': 'Hat sich nur der Sonarr-API-Schlüssel geändert?',
-  'settings.sonarrKey.description':
-    'Wähle „Gleicher Server“ nur bei unveränderter Sonarr-Installation und Datenbank. Ausstehende Löschungen werden fortgesetzt. Wähle bei einem Austausch oder einer neuen Datenbank „Neuer Server“.',
-  'settings.sonarrKey.replace': 'Neuer Server',
-  'settings.sonarrKey.rotate': 'Gleicher Server',
   'settings.instanceApiKey': 'API-Schlüssel',
   'settings.instanceApiKey.info': 'Gib den API-Schlüssel aus den Instanzeinstellungen an. Er muss zur konfigurierten Basis-URL passen.',
   'settings.instanceApiKeyRequired': 'Der API-Schlüssel ist erforderlich.',
@@ -716,7 +711,7 @@ export const i18nDe: Record<TranslationKey, string> = {
   'symlinks.cleanup.question':
     'Hast du die Bereinigung auf dem ursprünglichen Sonarr-Server geprüft und abgeschlossen? Damit gibst du die Episode frei und entfernst den offenen Auftrag. Es werden keine Dateien gelöscht.',
   'symlinks.links.delete.question':
-    'Diesen Symlink wirklich löschen? Es wird nur die Symlink-Datei gelöscht. Die originale Filmdatei, auf die sie verweist, bleibt unverändert erhalten.',
+    'Diesen Symlink und den zugehörigen Dateieintrag in Sonarr löschen? Die originale Filmdatei bleibt unverändert.',
   'symlinks.links.empty': 'Noch keine Verknüpfung angelegt.',
   'symlinks.links.followUp.disable': 'Aktualisierungen der Quelle nicht folgen',
   'symlinks.links.followUp.enable': 'Aktualisierungen der Quelle folgen',
@@ -730,6 +725,7 @@ export const i18nDe: Record<TranslationKey, string> = {
     'Konfiguriere vor dem Anlegen von Verknüpfungen das gemeinsame Medienverzeichnis in den Symlink-Einstellungen.',
   'symlinks.operation.Active': 'Aktiv',
   'symlinks.operation.Conflict': 'Konflikt',
+  'symlinks.operation.CleanupPending': 'Gelöscht. Bibliothek wird aktualisiert…',
   'symlinks.operation.DeletePending': 'Löschen ausstehend',
   'symlinks.operation.Pending': 'Wird eingerichtet',
   'symlinks.operation.Updating': 'Wird aktualisiert',

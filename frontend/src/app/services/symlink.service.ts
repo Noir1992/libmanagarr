@@ -333,58 +333,23 @@ export class SymlinkService {
       return;
     this.updateState(this.linkBusy, id, { deleting: true });
     try {
-      const target = this.links().find((link) => link.id === id);
-      await this.perform(this.linkBusy, id, () => this.deleteCurrentRevision(id, revision, target));
+      await this.perform(this.linkBusy, id, () =>
+        firstValueFrom(
+          this.http.delete<void>(`${this.url}/links/${encodeURIComponent(id)}`, {
+            params: new HttpParams().set('revision', String(revision)),
+          }),
+        ),
+      );
       // Keep the cleanup row locked until the server has finished refreshing its suggestions.
       this.linkReadVersion++;
       this.linksState.update((links) => links.map((link) => (link.id === id ? { ...link, operationStatus: 'CleanupPending' } : link)));
       await this.reload(() => this.readOverview());
     } catch (error) {
-      // A failed response may still have left a durable deletion queued on the server.
+      // Refresh the visible state after an error without replaying the DELETE.
       await this.reload(() => this.readOverview());
       this.updateState(this.linkBusy, id, { deleting: false });
       throw error;
     }
-  }
-
-  private async deleteCurrentRevision(id: string, revision: number, target: SymlinkLink | undefined): Promise<void> {
-    for (let attempt = 0; attempt < 3; attempt++) {
-      try {
-        await firstValueFrom(
-          this.http.delete<void>(`${this.url}/links/${encodeURIComponent(id)}`, {
-            params: new HttpParams().set('revision', String(revision)),
-          }),
-        );
-        return;
-      } catch (error) {
-        if (!(error instanceof HttpErrorResponse) || error.status !== 409 || !target || attempt === 2) throw error;
-        const next = await this.retryRevision(id, revision, target, error);
-        if (next === null) return;
-        revision = next;
-      }
-    }
-  }
-
-  private async retryRevision(id: string, revision: number, target: SymlinkLink, error: HttpErrorResponse): Promise<number | null> {
-    const rows = await firstValueFrom(this.http.get<SymlinkLink[]>(`${this.url}/links`));
-    const current = rows.find((link) => link.id === id);
-    // A deletion completed by another pass already fulfils the request.
-    if (!current) return null;
-    // Setup may advance the revision and rename the link; changing its pairing or source needs a new decision.
-    if (
-      current.radarrInstanceId !== target.radarrInstanceId ||
-      current.radarrMovieId !== target.radarrMovieId ||
-      current.sonarrInstanceId !== target.sonarrInstanceId ||
-      current.sonarrSeriesId !== target.sonarrSeriesId ||
-      current.sonarrEpisodeId !== target.sonarrEpisodeId ||
-      current.radarrFileId !== target.radarrFileId ||
-      current.sourcePath !== target.sourcePath ||
-      current.sourceVersion !== target.sourceVersion
-    )
-      throw error;
-    if (['DeletePending', 'CleanupPending'].includes(current.operationStatus)) return null;
-    if (!['Pending', 'Active'].includes(current.operationStatus) || current.revision <= revision) throw error;
-    return current.revision;
   }
 
   loadChoices(): Promise<SymlinkChoices> {

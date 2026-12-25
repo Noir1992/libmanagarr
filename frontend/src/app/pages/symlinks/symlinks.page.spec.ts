@@ -921,6 +921,7 @@ describe('SymlinksPage', () => {
     expect(actionButtons(1).every((button) => button.disabled)).toBe(true);
     expect(cards()[1].querySelector('.danger-button .feedback-icon.spinning')).not.toBeNull();
 
+    expect(cards()[1].textContent).toContain('Deleted. Refreshing library');
     expect(intervals.mock.calls.some((args) => args[1] === 5000)).toBe(false);
     await stub.refreshProgress();
     await settle();
@@ -1061,6 +1062,15 @@ describe('SymlinksPage', () => {
     expect(stub.retryLink).not.toHaveBeenCalled();
   });
 
+  it('shows deletion failures on the healthy link without suggesting a repair', () => {
+    stub.links.set([createLink({ findings: [] })]);
+    stub.linkStates.set({ 'link-1': { error: 'Sonarr did not confirm deletion.' } });
+    fixture.detectChanges();
+    expect(cards()[1].querySelector('[role="alert"]')?.textContent).toContain('Sonarr did not confirm deletion.');
+    expect(actionButtons(1).some((button) => button.textContent?.includes('Repair'))).toBe(false);
+    expect(actionButtons(1).find((button) => button.textContent?.includes('Delete'))?.disabled).toBe(false);
+  });
+
   it('only deletes a link after the question was answered', async () => {
     stub.links.set([createLink()]);
     fixture.detectChanges();
@@ -1071,7 +1081,7 @@ describe('SymlinksPage', () => {
       .click();
     await settle();
     expect(stub.deleteLink).not.toHaveBeenCalled();
-    expect(question.mock.lastCall![0]).toContain('Only the symlink file will be deleted.');
+    expect(question.mock.lastCall![0]).toContain('episode file entry in Sonarr');
     expect(question.mock.lastCall![0]).toContain('original movie file');
 
     question.mockReturnValue(true);

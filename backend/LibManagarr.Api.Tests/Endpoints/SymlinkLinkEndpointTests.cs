@@ -329,7 +329,7 @@ public sealed class SymlinkLinkEndpointTests
         files.Entries[other.LinkPath] = other.LinkText;
         Dictionary<string, List<string>> routes = SymlinkFixture.HappyRoutes();
         routes[$"GET /api/v3/episode/{other.SonarrEpisodeId}"] =
-            [$$"""{"id":{{other.SonarrEpisodeId}},"hasFile":false,"episodeFileId":0}"""];
+            [$$"""{"id":{{other.SonarrEpisodeId}},"seriesId":{{other.SonarrSeriesId}},"hasFile":false,"episodeFileId":0}"""];
         SymlinkService service = Links(new StubArrHandler(routes), files);
 
         using IDisposable busy = await service.LockLinkAsync(first.Id, CancellationToken.None);
@@ -343,7 +343,7 @@ public sealed class SymlinkLinkEndpointTests
     }
 
     [Fact]
-    public async Task OnlyAnUnfinishedCleanupOnAnotherSourceCanBeAcknowledged()
+    public async Task LegacyCleanupCanBeAcknowledgedAfterManualReview()
     {
         var row = await SeedRowAsync("blocked", operation: SymlinkOperationStatus.CleanupPending);
         row.DeletionSourceId = Guid.NewGuid();
@@ -408,6 +408,22 @@ public sealed class SymlinkLinkEndpointTests
         // Deleting a link does not reject the pairing.
         Assert.Empty(await store.GetRejectionsAsync(CancellationToken.None));
         Assert.Empty(await store.GetRejectionsAsync(CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Delete_SonarrErrorIsReturnedToTheCaller()
+    {
+        var row = await SeedRowAsync("link-1");
+        FakeLinkFileSystem files = new();
+        files.Entries[row.LinkPath] = row.LinkText;
+        var handler = new StubArrHandler([]) { Throws = new HttpRequestException("offline") };
+        var result = await Invoke<Results<NoContent, NotFound, ProblemHttpResult>>(
+            "DeleteLinkAsync", row.Id, row.Revision, Links(handler, files), CancellationToken.None);
+        var error = Assert.IsType<ProblemHttpResult>(result.Result).ProblemDetails;
+        Assert.Equal(502, error.Status);
+        Assert.Contains("Sonarr", error.Detail);
+        Assert.Empty(files.Removed);
+        Assert.Empty(await store.GetDeletionRefreshesAsync(default));
     }
 
     [Fact]

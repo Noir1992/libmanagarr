@@ -43,7 +43,7 @@ const operationStatusKeys: Record<SymlinkOperationStatus, TranslationKey> = {
   Active: 'symlinks.operation.Active',
   Conflict: 'symlinks.operation.Conflict',
   DeletePending: 'symlinks.operation.DeletePending',
-  CleanupPending: 'symlinks.operation.DeletePending',
+  CleanupPending: 'symlinks.operation.CleanupPending',
   Updating: 'symlinks.operation.Updating',
 };
 

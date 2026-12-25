@@ -63,7 +63,6 @@ public sealed class SymlinkService(
     /// </summary>
     private const string LinkNotCreatedCode = "link-not-created";
     private const string EntryNotALinkCode = "delete-entry-not-a-link";
-    private const string DeletionRefusedCode = "delete-not-removed";
 
     /// <summary>
     /// What the register says about an entry that owes something nobody has carried out yet: the source
@@ -519,36 +518,9 @@ public sealed class SymlinkService(
         return workable ? SymlinkSetupOutcome.Waiting : SymlinkSetupOutcome.Blocked;
     }
 
-    /// <summary>
-    /// Removes an entry: the intent is written down first, the link is deleted as a link — never through
-    /// it — and only then does the row go. What is not a link anymore is left where it is, because a
-    /// file this feature did not make is not this call's to remove. Sonarr keeps its episode as it is;
-    /// neither monitoring is restored nor is any download started.
-    /// </summary>
-    public async Task<bool> DeleteAndCleanupAsync(string id, long expectedRevision, CancellationToken cancellationToken)
-    {
-        if (!await DeleteAsync(id, expectedRevision, cancellationToken)) return false;
-        // Await Sonarr's DELETE response. The recorded file ID is the deletion target;
-        // no separate deadline or confirmation GET is needed.
-        try
-        {
-            SymlinkLink? link = await store.GetLinkAsync(id, cancellationToken);
-            if (link is not null) await FinishDeletionAsync(link, cancellationToken);
-        }
-        catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested)
-        {
-            logger.LogDebug(exception, "Sonarr cleanup for deleted link {LinkId} was interrupted by the HTTP transport and remains queued for retry.", id);
-        }
-        catch (HttpRequestException exception)
-        {
-            logger.LogWarning(exception, "Sonarr cleanup for deleted link {LinkId} is queued for retry.", id);
-        }
-        return true;
-    }
-
-    internal static bool CanAcknowledgeCleanup(SymlinkLink link, AppSettings current) =>
-        link.OperationStatus == SymlinkOperationStatus.CleanupPending && link.SonarrFileId is > 0
-        && !current.SonarrInstances.Any(instance => instance.Id == link.SonarrInstanceId && instance.CanResumeSource(link.DeletionSourceId));
+    // Pending deletions from older installations require manual reconciliation. Never replay a DELETE.
+    internal static bool IsLegacyDeletion(SymlinkLink link) =>
+        link.OperationStatus is SymlinkOperationStatus.DeletePending or SymlinkOperationStatus.CleanupPending;
 
     // The operator has checked the original server. Retire only the journal, never a file on either server.
     public async Task<bool> AcknowledgeCleanupAsync(string id, long revision, CancellationToken token)
@@ -557,7 +529,7 @@ public sealed class SymlinkService(
         var link = await store.GetLinkAsync(id, token);
         if (link is null) return false;
         if (link.Revision != revision) throw StaleRevision();
-        if (!CanAcknowledgeCleanup(link, await settings.GetSnapshotAsync(token)) || files.EntryExists(link.LinkPath))
+        if (!IsLegacyDeletion(link) || files.EntryExists(link.LinkPath))
             throw Conflict("Cannot acknowledge cleanup.", "Check the link path and the Sonarr connection, then reload the register.");
         if (!await store.DeleteLinkAsync(id, revision, token)) throw StaleRevision();
         return true;
@@ -572,24 +544,14 @@ public sealed class SymlinkService(
         if (!CanEdit(link))
             throw Conflict("The managed link is not ready for deletion.", "Finish or retry its setup before deleting this entry.");
 
-        SymlinkPathGuard.CheckParents(files, link.LinkPath);
-        if (files.EntryExists(link.LinkPath) && !IsOwnLinkAt(link, link.LinkPath))
-        {
-            // Said before anything is written down, because this row is not owed a deletion at all: what
-            // stands at its path is not something this feature made.
-            await MarkConflictAsync(link, EntryNotALinkCode, EntryNotALinkDetail(link.LinkPath), cancellationToken);
-            throw Conflict($"'{link.LinkPath}' is not a link anymore, so nothing was deleted.",
-                "The file at that path is not one LibManagarr created. Remove it yourself if it is truly unwanted, then delete this entry again.");
-        }
+        await VerifyOwnedEntryAsync(link, cancellationToken);
+        var instance = (await settings.GetSnapshotAsync(cancellationToken)).SonarrInstances
+            .Find(value => value.Id == link.SonarrInstanceId)
+            ?? throw Conflict("Sonarr is not configured.", "Restore the Sonarr connection before deleting this link.");
+        await RemoveFromSonarrAsync(instance, link, cancellationToken);
 
-        link.DeletionSourceId = (await settings.GetSnapshotAsync(cancellationToken)).SonarrInstances
-            .Find(instance => instance.Id == link.SonarrInstanceId)?.SnapshotSourceId;
-        link.OperationStatus = SymlinkOperationStatus.DeletePending;
-        link.SonarrScanCommandId = null;
-        link.UpdatedAt = clock.GetUtcNow();
-        if (!await store.UpdateLinkAsync(link, expectedRevision, cancellationToken)) throw StaleRevision();
-
-        if (files.EntryExists(link.LinkPath))
+        // A successful DELETE may have removed the link itself. Finish locally even if the caller disconnected.
+        if (await VerifyOwnedEntryAsync(link, CancellationToken.None))
         {
             try
             {
@@ -597,22 +559,76 @@ public sealed class SymlinkService(
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
-                // The owed deletion stays written down, so the next start finishes it instead of
-                // forgetting an entry that is still sitting in the media tree.
                 throw new ApiProblemException(StatusCodes.Status503ServiceUnavailable,
-                    "The link could not be removed",
-                    DeletionRefusedDetail(link.LinkPath, exception.Message));
+                    "The link could not be removed", $"Sonarr confirmed removal, but '{link.LinkPath}' is still there: {exception.Message}");
             }
         }
 
-        // The file is gone. Retain the cleanup journal until the complete workflow finishes.
-        link.OperationStatus = SymlinkOperationStatus.CleanupPending;
-        link.UpdatedAt = clock.GetUtcNow();
-        if (!await store.UpdateLinkAsync(link, expectedRevision + 1, cancellationToken)) throw StaleRevision();
-        setupRequests.Request();
+        // Only the read-only library refresh can outlive the request.
+        link.DeletionSourceId = instance.SnapshotSourceId;
+        if (!await store.CompleteDeletionAsync(link, CancellationToken.None)) throw StaleRevision();
+        deletionRefresh?.Request();
         logger.LogInformation("Removed the managed link {LinkId} at {LinkPath}.", link.Id, link.LinkPath);
         return true;
     }
+
+    private async Task<bool> VerifyOwnedEntryAsync(SymlinkLink link, CancellationToken token)
+    {
+        SymlinkPathGuard.CheckParents(files, link.LinkPath);
+        if (!files.EntryExists(link.LinkPath)) return false;
+        if (IsOwnLinkAt(link, link.LinkPath)) return true;
+        await MarkConflictAsync(link, EntryNotALinkCode, EntryNotALinkDetail(link.LinkPath), token);
+        throw Conflict($"'{link.LinkPath}' is not a link anymore, so nothing was deleted.",
+            "The file at that path is not one LibManagarr created. Remove it yourself if it is truly unwanted, then delete this entry again.");
+    }
+
+    private async Task RemoveFromSonarrAsync(ArrInstanceSettings instance, SymlinkLink link, CancellationToken token)
+    {
+        try
+        {
+            int? fileId = await VerifyEpisodeFileAsync(instance, link, token);
+            AppSettings current = await settings.GetSnapshotAsync(token);
+            if (!current.Symlinks.Enabled || !current.SonarrInstances.Any(value => value.Id == instance.Id
+                && value.SnapshotSourceId == instance.SnapshotSourceId && value.BaseUrl == instance.BaseUrl && value.ApiKey == instance.ApiKey))
+                throw Conflict("The Sonarr connection changed.", "Reload the register and verify the link before deleting it.");
+            if (fileId is null) return;
+            if (!await VerifyOwnedEntryAsync(link, token)) throw UnverifiedEpisodeFile();
+            await sonarr.DeleteEpisodeFileAsync(instance, fileId.Value, token);
+        }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested)
+        {
+            throw new ApiProblemException(StatusCodes.Status504GatewayTimeout,
+                "Sonarr timed out.", "Sonarr did not confirm deletion in time. Check the episode before trying again.");
+        }
+        catch (Exception exception) when (exception is HttpRequestException or JsonException)
+        {
+            string reason = exception is HttpRequestException { StatusCode: { } status }
+                ? $"Sonarr returned HTTP {(int)status}."
+                : "Sonarr could not be reached or returned an invalid response.";
+            throw new ApiProblemException(StatusCodes.Status502BadGateway,
+                "Sonarr did not confirm deletion.", $"{reason} Check the episode before trying again.");
+        }
+    }
+
+    private async Task<int?> VerifyEpisodeFileAsync(ArrInstanceSettings instance, SymlinkLink link, CancellationToken token)
+    {
+        var episode = await sonarr.FetchEpisodeAsync(instance, link.SonarrEpisodeId, token);
+        if (episode?.Id != link.SonarrEpisodeId || episode.SeriesId != link.SonarrSeriesId) throw UnverifiedEpisodeFile();
+        // A previous response may have been lost. Only an explicit report of no file is conclusive.
+        if (episode.HasFile == false && episode.EpisodeFileId is null) return null;
+        if (episode.HasFile != true || link.SonarrFileId is not > 0 || episode.EpisodeFileId != link.SonarrFileId)
+            throw UnverifiedEpisodeFile();
+
+        int fileId = link.SonarrFileId.Value;
+        var file = await sonarr.FetchEpisodeFileAsync(instance, fileId, token);
+        if (file?.Id != fileId || string.IsNullOrWhiteSpace(file.Path)) throw UnverifiedEpisodeFile();
+        var mapped = await paths.TranslateToLibManagarrPathAsync(instance.Id, ArrApplicationKind.Sonarr, file.Path, token);
+        if (!mapped.Success || !IsSameLocalPath(mapped.Path!, link.LinkPath)) throw UnverifiedEpisodeFile();
+        return fileId;
+    }
+
+    private static ApiProblemException UnverifiedEpisodeFile() =>
+        Conflict("The Sonarr episode file could not be verified.", "Check the episode, file and link path in Sonarr before deleting this link.");
 
     /// <summary>
     /// Resumes a create that an interrupted run owed, which is the state a start finds rows in when the
@@ -663,61 +679,6 @@ public sealed class SymlinkService(
 
         logger.LogInformation("Resumed the managed link {LinkId} at {LinkPath}.", link.Id, link.LinkPath);
         setupRequests.Request();
-        return SymlinkSetupOutcome.Completed;
-    }
-
-    /// <summary>
-    /// Resumes a delete that an interrupted run owed: the entry goes as a link — never through it — and
-    /// only then does the row go. What is not a link anymore stays where it is and the row keeps the
-    /// finding, because a file this feature did not make is not this operation's to remove.
-    /// </summary>
-    public async Task<SymlinkSetupOutcome> FinishDeletionAsync(SymlinkLink link, CancellationToken cancellationToken)
-    {
-        if (!await IsEnabledAsync(cancellationToken)) return SymlinkSetupOutcome.Waiting;
-        SymlinkPathGuard.CheckParents(files, link.LinkPath);
-        if (files.EntryExists(link.LinkPath) && !IsOwnLinkAt(link, link.LinkPath))
-        {
-            await MarkConflictAsync(link, EntryNotALinkCode, EntryNotALinkDetail(link.LinkPath), cancellationToken);
-            return SymlinkSetupOutcome.Blocked;
-        }
-
-        if (files.EntryExists(link.LinkPath))
-        {
-            try
-            {
-                files.DeleteEntry(link.LinkPath);
-            }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-            {
-                await MarkConflictAsync(link, DeletionRefusedCode,
-                    DeletionRefusedDetail(link.LinkPath, exception.Message), cancellationToken);
-                return SymlinkSetupOutcome.Blocked;
-            }
-        }
-
-        if (link.OperationStatus != SymlinkOperationStatus.CleanupPending)
-        {
-            link.OperationStatus = SymlinkOperationStatus.CleanupPending;
-            if (!await store.UpdateLinkAsync(link, link.Revision, cancellationToken)) return SymlinkSetupOutcome.Blocked;
-            link.Revision++;
-        }
-
-        var cleanup = await CleanupDeletedEpisodeFileAsync(link, cancellationToken);
-        if (cleanup != SymlinkSetupOutcome.Completed)
-        {
-            Note(link, "sonarr-cleanup-pending", cleanup == SymlinkSetupOutcome.Blocked
-                ? "The Sonarr connection changed. Check the original server manually. No file was deleted on the replacement."
-                : "The recorded Sonarr episode-file deletion is still pending.");
-            await store.UpdateLinkAsync(link, link.Revision, cancellationToken);
-            return cleanup;
-        }
-
-        // The deletion is complete. Save the remaining library work atomically with removing
-        // the row so a slow refresh neither delays the user nor gets lost across a restart.
-        if (!await store.CompleteDeletionAsync(link, cancellationToken)) return SymlinkSetupOutcome.Blocked;
-        deletionRefresh?.Request();
-
-        logger.LogInformation("Removed the managed link {LinkId} that an earlier run owed.", link.Id);
         return SymlinkSetupOutcome.Completed;
     }
 
@@ -1648,21 +1609,6 @@ public sealed class SymlinkService(
         return mapped.Success && IsSameLocalPath(mapped.Path!, link.LinkPath);
     }
 
-    private async Task<SymlinkSetupOutcome> CleanupDeletedEpisodeFileAsync(SymlinkLink link, CancellationToken token)
-    {
-        // Never substitute the episode's current file or a replacement server for the recorded file.
-        if (link.SonarrFileId is not > 0) return SymlinkSetupOutcome.Completed;
-        ArrInstanceSettings? instance = (await settings.GetSnapshotAsync(token)).SonarrInstances
-            .Find(value => value.Id == link.SonarrInstanceId);
-        if (instance is null) return SymlinkSetupOutcome.Waiting;
-        if (!instance.CanResumeSource(link.DeletionSourceId)) return SymlinkSetupOutcome.Blocked;
-        link.DeletionSourceId = instance.SnapshotSourceId;
-        // The client treats 404 as already deleted. Every other unsuccessful response is an
-        // error; keep the journal for a retry instead of querying or deleting another file.
-        await sonarr.DeleteEpisodeFileAsync(instance, link.SonarrFileId.Value, token);
-        return SymlinkSetupOutcome.Completed;
-    }
-
     private async Task<string?> FinishCleanupAsync(SpecialMoviePair pair, string? commandId, CancellationToken token)
     {
         ArrInstanceSettings? instance = (await settings.GetSnapshotAsync(token)).SonarrInstances.FirstOrDefault(value => value.Id == pair.SonarrInstanceId);
@@ -1714,12 +1660,13 @@ public sealed class SymlinkService(
         SymlinkLink? link = await store.GetLinkAsync(id, token);
         if (link is null) return null;
         if (link.Revision != revision) throw StaleRevision();
+        if (IsLegacyDeletion(link))
+            throw Conflict("This deletion cannot be retried.", "Check the original Sonarr server and confirm manual cleanup.");
         if (files.EntryExists(link.LinkPath) && !IsOwnLinkAt(link, link.LinkPath)
             && !(link.PendingUpdate is { RepairAdoption: true } && files.ReadLinkTarget(link.LinkPath) == link.LinkText)
             && !(link.PendingUpdate is { } pending && IsOwnLinkAt(new SymlinkLink { SourcePath = pending.SourcePath, LinkText = pending.LinkText }, link.LinkPath)))
             throw Conflict("The entry is foreign or was changed externally.", "Resolve the conflict at the registered path first.");
         if (link.NamingMove is null && link.PendingUpdate is null
-            && link.OperationStatus is not (SymlinkOperationStatus.DeletePending or SymlinkOperationStatus.CleanupPending)
             && !files.EntryExists(link.LinkPath))
         {
             await RecoverMissingLinkAsync(link, token);
@@ -1728,11 +1675,8 @@ public sealed class SymlinkService(
         link.SonarrRenameCommandId = null;
         if (link.NamingMove is { } move) link.NamingMove = move with { ScanCommandId = null };
         if (link.PendingUpdate is { } update) link.PendingUpdate = update with { CleanupCommandId = null };
-        if (link.OperationStatus is not (SymlinkOperationStatus.DeletePending or SymlinkOperationStatus.CleanupPending))
-        {
-            link.OperationStatus = link.PendingUpdate is null ? SymlinkOperationStatus.Pending : SymlinkOperationStatus.Updating;
-            if (link.SetupStep == SymlinkSetupStep.Completed) link.SetupStep = SymlinkSetupStep.MonitoringDisabled;
-        }
+        link.OperationStatus = link.PendingUpdate is null ? SymlinkOperationStatus.Pending : SymlinkOperationStatus.Updating;
+        if (link.SetupStep == SymlinkSetupStep.Completed) link.SetupStep = SymlinkSetupStep.MonitoringDisabled;
         link.Findings = [.. link.Findings.Where(value => value.Code == RestoredUncheckedCode)];
         link.UpdatedAt = clock.GetUtcNow();
         if (!await store.UpdateLinkAsync(link, revision, token)) throw StaleRevision();
@@ -1788,9 +1732,6 @@ public sealed class SymlinkService(
 
     private static string EntryNotALinkDetail(string linkPath) =>
         $"'{linkPath}' is not a symbolic link anymore, so nothing was removed. Clear that entry by hand and delete this row again.";
-
-    private static string DeletionRefusedDetail(string linkPath, string reason) =>
-        $"'{linkPath}' is still there and marked for deletion: {reason}";
 
     private static bool IsSameLocalPath(string left, string right) =>
         string.Equals(Path.GetFullPath(left), Path.GetFullPath(right),

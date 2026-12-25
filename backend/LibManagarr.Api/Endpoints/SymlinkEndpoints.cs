@@ -428,7 +428,7 @@ public static class SymlinkEndpoints
         using IDisposable lease = await links.LockLinkAsync(id, cancellationToken);
         try
         {
-            return await links.DeleteAndCleanupAsync(id, revision, cancellationToken)
+            return await links.DeleteAsync(id, revision, cancellationToken)
                 ? TypedResults.NoContent()
                 : TypedResults.NotFound();
         }
@@ -671,7 +671,7 @@ public static class SymlinkEndpoints
             LinkText = link.LinkText,
             SourcePath = link.SourcePath,
             CanEdit = SymlinkService.CanEdit(link),
-            CanAcknowledgeCleanup = titles.CanAcknowledgeCleanup(link),
+            CanAcknowledgeCleanup = SymlinkService.IsLegacyDeletion(link),
             OperationStatus = link.OperationStatus == SymlinkOperationStatus.Active && link.SetupStep != SymlinkSetupStep.Completed
                 ? SymlinkOperationStatus.Pending : link.OperationStatus,
             SetupStep = link.SetupStep,
@@ -709,9 +709,8 @@ public static class SymlinkEndpoints
     /// A pair whose movie or episode is gone keeps its row and shows without a title — that absence is
     /// the finding, not a gap to fill with a guess.
     /// </summary>
-    private sealed class SnapshotTitles(AppSettings current)
+    private sealed class SnapshotTitles
     {
-        public bool CanAcknowledgeCleanup(SymlinkLink link) => SymlinkService.CanAcknowledgeCleanup(link, current);
         private readonly Dictionary<(string InstanceId, int MovieId), MovieTitles> movies = [];
         private readonly Dictionary<string, string> instances = [];
         private readonly Dictionary<(string InstanceId, int MovieId), IReadOnlyList<string>> movieSearch = [];
@@ -726,7 +725,7 @@ public static class SymlinkEndpoints
 
         public static SnapshotTitles Collect(AppSettings settings)
         {
-            SnapshotTitles titles = new(settings);
+            SnapshotTitles titles = new();
             foreach (ArrInstanceSettings instance in settings.SonarrInstances.Concat(settings.RadarrInstances)) titles.instances[instance.Id] = instance.Name;
             foreach (RadarrInstanceSnapshot radarr in settings.RadarrSnapshots)
             {

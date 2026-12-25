@@ -1,7 +1,5 @@
 import {
   Component,
-  TemplateRef,
-  viewChild,
   computed,
   inject,
   input,
@@ -20,7 +18,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { firstValueFrom, Subscription } from 'rxjs';
-import { MatDialog, MatDialogTitle, MatDialogContent, MatDialogActions, MatDialogClose } from '@angular/material/dialog';
+import { MatDialog } from '@angular/material/dialog';
 import { ArrWebhookApiService } from '../../../../services/arr-webhook-api.service';
 import { ArrWebhookStatus } from '../../../../interfaces/settings/arr-webhook-status';
 import { ArrWebhookDialogComponent, ArrWebhookDialogResult } from '../arr-webhook-dialog/arr-webhook-dialog.component';
@@ -30,7 +28,6 @@ import { ArrInstanceFormGroup } from '../../../../interfaces/settings/arr-instan
 import { ArrInstanceSettings } from '../../../../interfaces/settings/arr-instance-settings';
 import { AppI18nService } from '../../../../services/app-i18n.service';
 import { AppSettingsService, ValidationProblemError } from '../../../../services/app-settings.service';
-import { normalizeBaseUrl } from '../../../../utils/base-utils';
 import { FeedbackIconWidget } from '../../../../widgets/feedback-icon/feedback-icon.widget';
 import { InfoIconWidget } from '../../../../widgets/info-icon/info-icon.widget';
 import {
@@ -43,28 +40,16 @@ import {
 
 @Component({
   selector: 'app-settings-arr-instance-card',
-  imports: [
-    MatDialogTitle,
-    MatDialogContent,
-    MatDialogActions,
-    MatDialogClose,
-    ReactiveFormsModule,
-    MatButtonModule,
-    MatInputModule,
-    MatIconModule,
-    FeedbackIconWidget,
-    InfoIconWidget,
-  ],
+  imports: [ReactiveFormsModule, MatButtonModule, MatInputModule, MatIconModule, FeedbackIconWidget, InfoIconWidget],
   templateUrl: './settings-arr-instance-card.widget.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './settings-arr-instance-card.widget.scss',
 })
 export class SettingsArrInstanceCardWidget implements OnInit, OnDestroy {
-  protected readonly i18n: AppI18nService = inject(AppI18nService);
+  private readonly i18n: AppI18nService = inject(AppI18nService);
   private readonly appSettingsService: AppSettingsService = inject(AppSettingsService);
   private readonly webhooks = inject(ArrWebhookApiService);
   private readonly dialogs = inject(MatDialog);
-  private readonly rotationDialog = viewChild.required<TemplateRef<unknown>>('rotationDialog');
   protected readonly webhookStatus = signal<ArrWebhookStatus | null>(null);
   protected readonly webhookBusy = signal(false);
   protected readonly webhookFailed = signal(false);
@@ -276,22 +261,20 @@ export class SettingsArrInstanceCardWidget implements OnInit, OnDestroy {
 
     try {
       const tested = mapInstanceToSettings(instanceGroup.getRawValue());
-      const saved = this.getSavedInstanceFromSettings();
-      const fingerprint = buildInstanceFingerprint(tested);
-      const current = () =>
-        this.instanceGroup() === instanceGroup &&
-        tested.id === instanceGroup.controls.id.value &&
-        fingerprint === buildInstanceFingerprint(instanceGroup.getRawValue());
+      const fingerprint = buildInstanceFingerprint(instanceGroup.getRawValue());
       await this.appSettingsService.testConnection(this.instanceKind(), tested);
-      if (!current()) return;
-      const rotation = await this.confirmRotation(saved, tested);
-      if (rotation === null || !current()) return;
+      if (
+        this.instanceGroup() !== instanceGroup ||
+        tested.id !== instanceGroup.controls.id.value ||
+        fingerprint !== buildInstanceFingerprint(instanceGroup.getRawValue())
+      )
+        return;
 
       instanceGroup.controls.testSucceeded.setValue(true);
       instanceGroup.controls.lastTestedFingerprint.setValue(fingerprint);
       instanceGroup.controls.testMessage.setValue('');
       this.connectionHintMessageState.set(null);
-      await this.saveInstanceAsync(rotation);
+      await this.saveInstanceAsync();
       this.initialInstanceFingerprintState.set(fingerprint);
       this.setConnectionFeedback('success', null);
       this.instanceSaved.emit();
@@ -379,36 +362,13 @@ export class SettingsArrInstanceCardWidget implements OnInit, OnDestroy {
     this.setNameFeedback(null, null);
   }
 
-  private async confirmRotation(saved: ArrInstanceSettings | undefined, tested: ArrInstanceSettings): Promise<string | null | undefined> {
-    if (
-      this.instanceKind() !== ARR_APPLICATION_KINDS.SONARR ||
-      !saved?.snapshotSourceId ||
-      saved.id !== tested.id ||
-      normalizeBaseUrl(saved.baseUrl.trim()) !== normalizeBaseUrl(tested.baseUrl.trim()) ||
-      saved.apiKey.trim() === tested.apiKey.trim()
-    ) {
-      return undefined;
-    }
-    const choice = await firstValueFrom(
-      this.dialogs
-        .open(this.rotationDialog(), {
-          width: '520px',
-          panelClass: 'libmanagarr-dialog-panel',
-        })
-        .afterClosed(),
-    );
-    if (choice === 'rotate') return saved.snapshotSourceId;
-    return choice === 'replace' ? undefined : null;
-  }
-
-  private async saveInstanceAsync(rotateSource?: string): Promise<void> {
+  private async saveInstanceAsync(): Promise<void> {
     const instanceGroup: ArrInstanceFormGroup = this.instanceGroup();
     const payload: ArrInstanceSettings = mapInstanceToSettings(instanceGroup.getRawValue());
 
     try {
       if (this.instanceKind() === ARR_APPLICATION_KINDS.SONARR) {
-        if (rotateSource) await this.appSettingsService.saveSonarrInstance(this.instanceIndex(), payload, rotateSource);
-        else await this.appSettingsService.saveSonarrInstance(this.instanceIndex(), payload);
+        await this.appSettingsService.saveSonarrInstance(this.instanceIndex(), payload);
       } else {
         await this.appSettingsService.saveRadarrInstance(this.instanceIndex(), payload);
       }

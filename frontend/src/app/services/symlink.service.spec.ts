@@ -682,7 +682,7 @@ describe('SymlinkService', () => {
     http.expectOne(`${base}/rejections`).flush([]);
   }
 
-  it('deletes a freshly recreated link despite setup revision changes and an older progress response', async () => {
+  it('deletes a freshly recreated link despite an older progress response', async () => {
     const load = service.loadOverview();
     await respondOverview([link('old-link', 3)]);
     await load;
@@ -704,16 +704,8 @@ describe('SymlinkService', () => {
     expect(service.links().map((value) => value.id)).toEqual(['new-link']);
 
     const secondDelete = service.deleteLink('new-link', 1);
-    http
-      .expectOne(`${base}/links/new-link?revision=1`)
-      .flush({ detail: 'Reload the register and apply the change again.' }, { status: 409, statusText: 'Conflict' });
-    await settle();
-    http.expectOne(`${base}/links`).flush([{ ...link('new-link', 7), linkPath: '/media/series/specials/final-name.mkv' }]);
-    await settle();
-    expect(service.linkStates()['new-link'].busy).toBe(true);
     expect(service.linkStates()['new-link'].deleting).toBe(true);
-    expect(service.linkStates()['new-link'].error).toBeNull();
-    http.expectOne(`${base}/links/new-link?revision=7`).flush(null);
+    http.expectOne(`${base}/links/new-link?revision=1`).flush(null);
     await settle();
     await respondOverview([], [suggestion('again-2')]);
     await secondDelete;
@@ -725,6 +717,8 @@ describe('SymlinkService', () => {
   });
 
   for (const [name, changes] of [
+    ['revision', {}],
+    ['legacy deletion', { operationStatus: 'CleanupPending' }],
     ['pairing', { sonarrEpisodeId: 901 }],
     ['source', { sourcePath: '/media/movies/other.mkv' }],
     ['source version', { sourceVersion: 'different-source-version' }],
@@ -738,8 +732,6 @@ describe('SymlinkService', () => {
       http.expectOne(`${base}/links/link-1?revision=3`).flush({ detail: 'The entry changed.' }, { status: 409, statusText: 'Conflict' });
       await settle();
       const changed = { ...link('link-1', 7), ...changes };
-      http.expectOne(`${base}/links`).flush([changed]);
-      await settle();
       await respondOverview([changed]);
       expect(await pending).toBe('The entry changed.');
       http.expectNone(`${base}/links/link-1?revision=7`);
@@ -748,43 +740,19 @@ describe('SymlinkService', () => {
     });
   }
 
-  it('accepts a deletion already queued while refreshing a conflicting revision', async () => {
-    const load = service.loadOverview();
-    await respondOverview([link('link-1', 3)]);
-    await load;
-    const pending = service.deleteLink('link-1', 3);
-    http.expectOne(`${base}/links/link-1?revision=3`).flush({}, { status: 409, statusText: 'Conflict' });
-    await settle();
-    const queued = { ...link('link-1', 4), operationStatus: 'CleanupPending' as const };
-    http.expectOne(`${base}/links`).flush([queued]);
-    await settle();
-    await respondOverview([queued]);
-    await pending;
-    http.expectNone(`${base}/links/link-1?revision=4`);
-    expect(service.linkStates()['link-1'].error).toBeNull();
-    expect(service.linkStates()['link-1'].deleting).toBe(true);
-  });
-
-  it('bounds repeated revision conflicts and leaves the refreshed row available for another action', async () => {
+  it('shows the Sonarr error and leaves the link available without retrying', async () => {
     const load = service.loadOverview();
     await respondOverview([link('link-1', 1)]);
     await load;
     const pending = service.deleteLink('link-1', 1).catch((error: Error) => error.message);
-    for (let revision = 1; revision <= 3; revision++) {
-      http
-        .expectOne(`${base}/links/link-1?revision=${revision}`)
-        .flush({ detail: 'Still changing' }, { status: 409, statusText: 'Conflict' });
-      await settle();
-      if (revision < 3) {
-        http.expectOne(`${base}/links`).flush([link('link-1', revision + 1)]);
-        await settle();
-      }
-    }
-    await respondOverview([link('link-1', 4)]);
-    expect(await pending).toBe('Still changing');
-    expect(service.links()[0].revision).toBe(4);
-    expect(service.linkStates()['link-1'].deleting).toBe(false);
-    http.expectNone(`${base}/links/link-1?revision=4`);
+    http
+      .expectOne(`${base}/links/link-1?revision=1`)
+      .flush({ detail: 'Sonarr did not confirm deletion.' }, { status: 502, statusText: 'Bad Gateway' });
+    await settle();
+    await respondOverview([link('link-1', 1)]);
+    expect(await pending).toBe('Sonarr did not confirm deletion.');
+    expect(service.linkStates()['link-1']).toMatchObject({ deleting: false, busy: false, error: 'Sonarr did not confirm deletion.' });
+    http.expectNone((request) => request.method === 'DELETE');
   });
 
   it('retains the deleting row when its replacement suggestions fail to load', async () => {

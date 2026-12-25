@@ -150,13 +150,3 @@
     </div>
   }
 </div>
-
-<ng-template #rotationDialog>
-  <h2 mat-dialog-title>{{ i18n.t('settings.sonarrKey.title') }}</h2>
-  <mat-dialog-content>{{ i18n.t('settings.sonarrKey.description') }}</mat-dialog-content>
-  <mat-dialog-actions align="end">
-    <button type="button" mat-button mat-dialog-close>{{ i18n.t('common.cancel') }}</button>
-    <button type="button" mat-stroked-button mat-dialog-close="replace">{{ i18n.t('settings.sonarrKey.replace') }}</button>
-    <button type="button" mat-flat-button mat-dialog-close="rotate">{{ i18n.t('settings.sonarrKey.rotate') }}</button>
-  </mat-dialog-actions>
-</ng-template>

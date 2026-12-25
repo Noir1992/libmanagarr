@@ -366,7 +366,7 @@ export class SymlinksPage implements OnInit {
       Updating: 'symlinks.operation.Updating',
       Conflict: 'symlinks.operation.Conflict',
       DeletePending: 'symlinks.operation.DeletePending',
-      CleanupPending: 'symlinks.operation.DeletePending',
+      CleanupPending: 'symlinks.operation.CleanupPending',
     };
     return this.t(keys[status]);
   }
@@ -512,7 +512,7 @@ export class SymlinksPage implements OnInit {
     return (
       this.isRepairing(link) ||
       link.operationStatus === 'Conflict' ||
-      !!this.linkState(link.id).error ||
+      (link.setupStep !== 'Completed' && !!this.linkState(link.id).error) ||
       link.findings.some(
         (finding) =>
           !this.isInformationalFinding(finding) && !['renaming-disabled', 'source-replaced', 'restored-unchecked'].includes(finding.code),

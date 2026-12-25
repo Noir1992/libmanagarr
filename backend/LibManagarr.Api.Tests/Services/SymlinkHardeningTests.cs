@@ -131,26 +131,18 @@ public sealed class SymlinkHardeningTests
     }
 
     [Fact]
-    public async Task FailedDeleteKeepsTheJournalAndRetriesOnlyTheRecordedSonarrFile()
+    public async Task UnreachableSonarrLeavesTheLinkIntactAndActive()
     {
         SymlinkLink link = await Service().CreateAsync(Pair, 4321, settings.Symlinks.Revision, null, CancellationToken.None);
         link.SonarrFileId = 99;
         link = await CompleteSetupAsync(link);
         StubArrHandler unavailable = new([]) { Throws = new HttpRequestException("Sonarr is offline") };
-        Assert.True(await Service(unavailable).DeleteAndCleanupAsync(link.Id, link.Revision, CancellationToken.None));
-        SymlinkLink pending = (await store.GetLinkAsync(link.Id, CancellationToken.None))!;
-        Assert.Equal(SymlinkOperationStatus.CleanupPending, pending.OperationStatus);
-        Assert.Empty(await store.GetDeletionRefreshesAsync(CancellationToken.None));
-        Assert.False(files.EntryExists(link.LinkPath));
-
-        StubArrHandler recovered = new([]);
-        Assert.Equal(SymlinkSetupOutcome.Completed, await Service(recovered).FinishDeletionAsync(pending, CancellationToken.None));
-        RecordedRequest request = Assert.Single(recovered.Requests);
-        Assert.Equal("DELETE", request.Method);
-        Assert.Equal("/api/v3/episodefile/99", request.Path);
-        Assert.Null(await store.GetLinkAsync(link.Id, CancellationToken.None));
-        Assert.Single(await store.GetDeletionRefreshesAsync(CancellationToken.None));
-        Assert.Single(files.Removed);
+        var error = await Assert.ThrowsAsync<ApiProblemException>(() => Service(unavailable).DeleteAsync(link.Id, link.Revision, default));
+        Assert.Equal(502, error.StatusCode);
+        Assert.Equal(SymlinkOperationStatus.Active, (await store.GetLinkAsync(link.Id, default))!.OperationStatus);
+        Assert.Empty(await store.GetDeletionRefreshesAsync(default));
+        Assert.True(files.EntryExists(link.LinkPath));
+        Assert.Empty(files.Removed);
         Assert.True(files.EntryExists(link.SourcePath));
     }
 
@@ -317,10 +309,8 @@ public sealed class SymlinkHardeningTests
         Assert.True(files.EntryExists(link.LinkPath));
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task SlowLiveSweepDoesNotBlockDeletingALinkOrOverwriteItsChangedRevision(bool removeRow)
+    [Fact]
+    public async Task SlowLiveSweepDoesNotBlockDeletingALinkOrRestoreTheRow()
     {
         SymlinkLink link = await Service().CreateAsync(Pair, 4321, settings.Symlinks.Revision, null, CancellationToken.None);
         link = await CompleteSetupAsync(link);
@@ -341,11 +331,6 @@ public sealed class SymlinkHardeningTests
             using (await service.LockLinkAsync(link.Id, deadline.Token))
             {
                 Assert.True(await service.DeleteAsync(link.Id, link.Revision, deadline.Token));
-                if (removeRow)
-                {
-                    SymlinkLink journal = (await store.GetLinkAsync(link.Id, deadline.Token))!;
-                    Assert.True(await store.CompleteDeletionAsync(journal, deadline.Token));
-                }
             }
         }
         finally

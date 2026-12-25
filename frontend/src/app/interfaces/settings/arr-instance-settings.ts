@@ -3,5 +3,4 @@ export interface ArrInstanceSettings {
   name: string;
   baseUrl: string;
   apiKey: string;
-  snapshotSourceId?: string;
 }

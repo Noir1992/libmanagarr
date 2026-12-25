@@ -38,8 +38,8 @@ public sealed class SonarrClientSymlinkWriteTests
 
     [Theory]
     [InlineData(HttpStatusCode.NoContent)]
-    [InlineData(HttpStatusCode.NotFound)]
-    public async Task Delete_RemovesOnlyTheSelectedFileAndAcceptsAnAlreadyMissingRecord(HttpStatusCode status)
+    [InlineData(HttpStatusCode.OK)]
+    public async Task Delete_RemovesOnlyTheSelectedFile(HttpStatusCode status)
     {
         StubArrHandler handler = new([], status);
         SonarrClient client = new(new HttpClient(handler));

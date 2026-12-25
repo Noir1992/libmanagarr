@@ -218,25 +218,16 @@ describe('ArrInstanceCardWidget', () => {
     expect(fixture.componentInstance['connectionFeedbackMessage']()).toBe('Connection changed');
   });
 
-  it.each(['rotate', 'replace', 'cancel'])('asks how to handle a tested key change and respects %s', async (choice) => {
-    sonarrInstancesSignal.set([{ ...sonarrInstances[0], id: 'arr-1', snapshotSourceId: 'original' }]);
+  it('saves a tested Sonarr key without a confirmation dialog', async () => {
     fixture = TestBed.createComponent(SettingsArrInstanceCardWidget);
     setCommonInputs();
     fixture.detectChanges();
     fixture.componentInstance.instanceGroup().controls.apiKey.setValue('new-key');
-    const pending = fixture.componentInstance['testConnectionAsync']();
-    await vi.waitFor(() => expect(document.querySelector('mat-dialog-actions')).not.toBeNull());
-    const buttons = document.querySelectorAll<HTMLButtonElement>('mat-dialog-actions button');
-    const buttonIndex = ['cancel', 'replace', 'rotate'].indexOf(choice);
-    buttons[buttonIndex].click();
-    await pending;
-    const expected = choice === 'rotate' ? 'original' : undefined;
-    const calls = saveSonarrInstanceSpy.mock.calls.map(([, instance, source]) => [instance.apiKey, source]);
-    expect(calls).toEqual(choice === 'cancel' ? [] : [['new-key', expected]]);
+    await fixture.componentInstance['testConnectionAsync']();
+    expect(saveSonarrInstanceSpy).toHaveBeenCalledWith(expect.any(Number), expect.objectContaining({ apiKey: 'new-key' }));
   });
 
-  it('does not open a rotation dialog for an outdated connection test', async () => {
-    sonarrInstancesSignal.set([{ ...sonarrInstances[0], id: 'arr-1', snapshotSourceId: 'original' }]);
+  it('does not save a different key entered during the connection test', async () => {
     fixture = TestBed.createComponent(SettingsArrInstanceCardWidget);
     setCommonInputs();
     fixture.detectChanges();
@@ -244,22 +235,6 @@ describe('ArrInstanceCardWidget', () => {
     key.setValue('tested');
     const pending = fixture.componentInstance['testConnectionAsync']();
     key.setValue('untested');
-    await pending;
-    expect(document.querySelector('mat-dialog-actions')).toBeNull();
-    expect(saveSonarrInstanceSpy).not.toHaveBeenCalled();
-  });
-
-  it('discards the rotation choice if the key changes while the dialog is open', async () => {
-    sonarrInstancesSignal.set([{ ...sonarrInstances[0], id: 'arr-1', snapshotSourceId: 'original' }]);
-    fixture = TestBed.createComponent(SettingsArrInstanceCardWidget);
-    setCommonInputs();
-    fixture.detectChanges();
-    const key = fixture.componentInstance.instanceGroup().controls.apiKey;
-    key.setValue('tested');
-    const pending = fixture.componentInstance['testConnectionAsync']();
-    await vi.waitFor(() => expect(document.querySelector('mat-dialog-actions')).not.toBeNull());
-    key.setValue('untested');
-    document.querySelectorAll<HTMLButtonElement>('mat-dialog-actions button')[2].click();
     await pending;
     expect(saveSonarrInstanceSpy).not.toHaveBeenCalled();
   });

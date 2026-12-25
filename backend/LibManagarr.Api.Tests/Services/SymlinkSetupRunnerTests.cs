@@ -69,13 +69,15 @@ public sealed class SymlinkSetupRunnerTests
         Assert.Equal(SymlinkSetupStep.MonitoringDisabled, stored.SetupStep);
     }
 
-    [Fact]
-    public async Task TheSweepFinishesAnOwedDeletionWithoutRejectingThePair()
+    [Theory]
+    [InlineData(SymlinkOperationStatus.DeletePending)]
+    [InlineData(SymlinkOperationStatus.CleanupPending)]
+    public async Task TheSweepNeverReplaysALegacyDeletion(SymlinkOperationStatus status)
     {
         InMemorySymlinkStore store = new();
         SymlinkLink owed = await SeedAsync(
             store,
-            operation: SymlinkOperationStatus.DeletePending,
+            operation: status,
             setupStep: SymlinkSetupStep.Completed);
         FakeLinkFileSystem files = new();
         files.Entries[owed.LinkPath] = owed.LinkText;
@@ -84,9 +86,10 @@ public sealed class SymlinkSetupRunnerTests
         int waiting = await RunAsync(store, files);
 
         Assert.Equal(0, waiting);
-        Assert.Equal([owed.LinkPath], files.Removed);
+        Assert.Empty(files.Removed);
+        Assert.True(files.EntryExists(owed.LinkPath));
         Assert.True(files.Entries.ContainsKey(owed.SourcePath));
-        Assert.Null(await store.GetLinkAsync(owed.Id, CancellationToken.None));
+        Assert.Equal(status, (await store.GetLinkAsync(owed.Id, default))!.OperationStatus);
         Assert.Empty(await store.GetRejectionsAsync(CancellationToken.None));
     }
 

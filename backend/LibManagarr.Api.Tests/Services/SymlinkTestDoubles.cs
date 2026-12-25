@@ -153,6 +153,7 @@ internal sealed class FakeLinkFileSystem : ISymlinkFileSystem
 
     public void DeleteEntry(string path)
     {
+        if (RefusedWrites.Contains(path)) throw new UnauthorizedAccessException("Read-only directory.");
         Removed.Add(path);
         Entries.Remove(path);
         AfterEntryDeleted?.Invoke(path);
