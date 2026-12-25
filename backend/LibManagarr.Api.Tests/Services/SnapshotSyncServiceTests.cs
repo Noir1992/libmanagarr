@@ -42,6 +42,56 @@ public sealed class SnapshotSyncServiceTests
         Assert.Contains($"date={Uri.EscapeDataString(result.SyncedAt.Value.ToString("O"))}", historyRequest.Query);
     }
 
+    [Theory]
+    [InlineData(ArrApplicationKind.Sonarr, false)]
+    [InlineData(ArrApplicationKind.Sonarr, true)]
+    [InlineData(ArrApplicationKind.Radarr, false)]
+    public async Task RepointingDuringRemoteReadsCannotPublishOldSnapshotsOrHistory(ArrApplicationKind kind, bool targeted)
+    {
+        var scenario = CreateTargetedScenario();
+        var settings = scenario.Settings.CurrentSettings;
+        var source = settings.SonarrInstances[0];
+        settings.RadarrInstances = [source];
+        scenario.Responses["/api/v3/movie"] = Array.Empty<object>();
+        scenario.Responses["/api/v3/history/since"] = Array.Empty<object>();
+        scenario.Handler.OnHistoryRead = () =>
+        {
+            var instances = kind == ArrApplicationKind.Sonarr ? settings.SonarrInstances : settings.RadarrInstances;
+            instances[0] = new() { Id = source.Id, BaseUrl = "http://replacement.test", SnapshotSourceId = Guid.NewGuid() };
+        };
+        using var client = new HttpClient(scenario.Handler);
+        SnapshotSyncService service = new(scenario.Settings, historyStore, new SonarrClient(client), new RadarrClient(client),
+            new SymlinkMatchingRequests(), NullLogger<SnapshotSyncService>.Instance);
+
+        var error = await Assert.ThrowsAsync<ApiProblemException>(() => targeted
+            ? service.SyncSonarrSeriesAsync(source.Id, 11, default)
+            : service.SyncAsync(new() { Kind = kind, InstanceId = source.Id }, default));
+
+        Assert.Equal(409, error.StatusCode);
+        Assert.Empty(historyStore.SnapshotHistory);
+        Assert.Empty(settings.LibraryFilterValues);
+        Assert.Equal(0, scenario.Settings.SaveCount);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task TargetedSyncRebuildsTheBaselineWhenTheSnapshotSourceIsUnknownOrReplaced(bool legacy)
+    {
+        var scenario = CreateTargetedScenario();
+        var settings = scenario.Settings.CurrentSettings;
+        settings.SonarrSnapshots[0].SourceId = legacy ? null : Guid.NewGuid();
+        scenario.Responses["/api/v3/series"] = new object[] { new { id = 11, title = "Replacement series" } };
+        scenario.Responses["/api/v3/history/since"] = Array.Empty<object>();
+
+        await scenario.Service.SyncSonarrSeriesAsync("sonarr-main", 11, default);
+
+        var snapshot = settings.SonarrSnapshots.Single(value => value.InstanceId == "sonarr-main");
+        Assert.Equal(settings.SonarrInstances[0].SnapshotSourceId, snapshot.SourceId);
+        Assert.Equal("Replacement series", Assert.Single(snapshot.Series).Title);
+        Assert.Contains(scenario.Handler.Requests, uri => uri.AbsolutePath == "/api/v3/series");
+    }
+
     [Fact]
     public async Task SyncAsync_ShouldPersistSonarrSnapshot_ForExistingInstance()
     {
@@ -148,6 +198,7 @@ public sealed class SnapshotSyncServiceTests
             CancellationToken.None);
 
         SonarrInstanceSnapshot snapshot = Assert.Single(settingsService.CurrentSettings.SonarrSnapshots);
+        Assert.Equal(settingsService.CurrentSettings.SonarrInstances[0].SnapshotSourceId, snapshot.SourceId);
         SonarrSeriesSnapshot series = Assert.Single(snapshot.Series);
         SonarrSeasonSnapshot season = Assert.Single(series.Seasons);
         SonarrEpisodeSnapshot episode = Assert.Single(season.Episodes);
@@ -258,6 +309,7 @@ public sealed class SnapshotSyncServiceTests
             CancellationToken.None);
 
         RadarrInstanceSnapshot snapshot = Assert.Single(settingsService.CurrentSettings.RadarrSnapshots);
+        Assert.Equal(settingsService.CurrentSettings.RadarrInstances[0].SnapshotSourceId, snapshot.SourceId);
         RadarrMovieSnapshot movie = Assert.Single(snapshot.Movies);
 
         Assert.Equal("Radarr data synchronized.", result.Message);
@@ -278,6 +330,14 @@ public sealed class SnapshotSyncServiceTests
         RadarrMovieSnapshot refreshed = Assert.Single(Assert.Single(settingsService.CurrentSettings.RadarrSnapshots).Movies);
         Assert.Equal("Der Wüstenplanet", refreshed.Titles.Translations["de"].Title);
         Assert.Equal("Dune", refreshed.Title);
+
+        // A replacement may reuse both the movie ID and the TMDB ID. Its translations must start fresh.
+        settingsService.CurrentSettings.RadarrInstances[0].SnapshotSourceId = Guid.NewGuid();
+        settingsService.CurrentSettings.RadarrSnapshots.Insert(0, new() { InstanceId = "other" });
+        await service.SyncAsync(new() { Kind = ArrApplicationKind.Radarr, InstanceId = "radarr-main" }, default);
+        var replacement = settingsService.CurrentSettings.RadarrSnapshots.Single(value => value.InstanceId == "radarr-main");
+        Assert.Equal(settingsService.CurrentSettings.RadarrInstances[0].SnapshotSourceId, replacement.SourceId);
+        Assert.DoesNotContain("de", Assert.Single(replacement.Movies).Titles.Translations.Keys);
     }
 
     [Fact]
@@ -863,6 +923,8 @@ public sealed class SnapshotSyncServiceTests
             SonarrSnapshots = [new SonarrInstanceSnapshot { InstanceId = "sonarr-main", InstanceName = "Main", SyncedAt = lastFull,
                 Series = [target, untouched] }, new SonarrInstanceSnapshot { InstanceId = "sonarr-other", SyncedAt = lastFull }]
         };
+        settings.SonarrInstances[0].SnapshotSourceId = Guid.NewGuid();
+        settings.SonarrSnapshots[0].SourceId = settings.SonarrInstances[0].SnapshotSourceId;
         foreach ((string instance, int episode, long size) in new[] { ("sonarr-main", 501, 100L), ("sonarr-main", 502, 200L), ("sonarr-other", 888, 300L) })
             historyStore.SonarrLibraryHistory.Add(new LibraryChangeHistoryEntry
             {
@@ -931,12 +993,14 @@ public sealed class SnapshotSyncServiceTests
     private sealed class StubHttpMessageHandler(
         IReadOnlyDictionary<string, object?> responses) : HttpMessageHandler
     {
+        public Action? OnHistoryRead { get; set; }
         public List<Uri> Requests { get; } = [];
         protected override Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request,
             CancellationToken cancellationToken)
         {
             Requests.Add(request.RequestUri!);
+            if (request.RequestUri!.AbsolutePath.StartsWith("/api/v3/history/", StringComparison.Ordinal)) OnHistoryRead?.Invoke();
             string key = request.RequestUri?.PathAndQuery ?? string.Empty;
 
             if (!responses.TryGetValue(key, out object? responseBody))

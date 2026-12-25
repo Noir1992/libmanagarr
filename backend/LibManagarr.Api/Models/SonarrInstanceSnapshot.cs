@@ -4,6 +4,8 @@ public sealed class SonarrInstanceSnapshot : IInstanceSnapshot
 {
     public string InstanceId { get; set; } = string.Empty;
 
+    public Guid? SourceId { get; set; }
+
     public string InstanceName { get; set; } = string.Empty;
 
     public DateTimeOffset SyncedAt { get; set; }

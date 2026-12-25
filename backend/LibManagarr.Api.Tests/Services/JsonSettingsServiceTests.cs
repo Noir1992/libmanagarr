@@ -177,8 +177,39 @@ public sealed class JsonSettingsServiceTests : IDisposable
 
         Assert.NotEqual("legacy-id", first.SonarrInstances[0].Id);
         Assert.Equal(first.SonarrInstances[0].Id, second.SonarrInstances[0].Id);
+        Assert.NotEqual(Guid.Empty, first.SonarrInstances[0].SnapshotSourceId);
+        Assert.Equal(first.SonarrInstances[0].SnapshotSourceId, second.SonarrInstances[0].SnapshotSourceId);
         Assert.Equal("Sonarr", second.SonarrInstances[0].Name);
         Assert.Equal("http://sonarr", second.SonarrInstances[0].BaseUrl);
+    }
+
+    [Fact]
+    public async Task SnapshotSourceSurvivesRenamingAndRestartButRotatesOnCredentialChange()
+    {
+        var service = CreateService();
+        var id = UuidV7.Create();
+        var initial = await service.SaveAsync(new()
+        {
+            RadarrInstances = [new() { Id = id, Name = "First", BaseUrl = "http://radarr", ApiKey = "one" }]
+        }, default);
+        Guid source = initial.RadarrInstances.Single().SnapshotSourceId;
+        initial.RadarrInstances[0] = new() { Id = id, Name = "Renamed", BaseUrl = "http://radarr/", ApiKey = "one",
+            SnapshotSourceId = Guid.NewGuid() };
+        initial.RadarrSnapshots.Add(new() { InstanceId = id, SourceId = source });
+        initial.LibraryFilterValues.Add(new() { InstanceId = id });
+        await service.SaveAsync(initial, default);
+
+        service = CreateService();
+        var reloaded = await service.GetAsync(default);
+        Assert.Equal(source, reloaded.RadarrInstances.Single().SnapshotSourceId);
+        Assert.Equal(source, reloaded.RadarrSnapshots.Single().SourceId);
+        Assert.Single(reloaded.LibraryFilterValues);
+
+        reloaded.RadarrInstances[0].ApiKey = "two";
+        var changed = await service.SaveAsync(reloaded, default);
+        Assert.NotEqual(source, changed.RadarrInstances.Single().SnapshotSourceId);
+        Assert.Empty(changed.RadarrSnapshots);
+        Assert.Empty(changed.LibraryFilterValues);
     }
 
     private JsonSettingsService CreateService()

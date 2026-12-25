@@ -171,6 +171,7 @@ public static class RadarrEndpoints
 
             instanceResults.Add(new RadarrLibraryInstanceResult
             {
+                SnapshotSourceId = snapshot?.SourceId,
                 InstanceId = instance.Id,
                 InstanceName = instance.Name,
                 Rows = rows

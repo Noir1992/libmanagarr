@@ -129,12 +129,22 @@ public sealed class ArrDownloadEndpointTests
         var settings = factory.Services.GetRequiredService<ISettingsService>();
         var cache = factory.Services.GetRequiredService<QueueSnapshotCache>();
         var instance = new ArrInstanceSettings { Id = UuidV7.Create(), Name = "Test", BaseUrl = "http://arr.invalid", ApiKey = "test" };
-        await settings.UpdateAsync(current =>
+        var initial = await settings.UpdateAsync(current =>
+            (kind == ArrApplicationKind.Sonarr ? current.SonarrInstances : current.RadarrInstances).Add(instance), default);
+        Guid SourceOf(AppSettings current) =>
+            (kind == ArrApplicationKind.Sonarr ? current.SonarrInstances : current.RadarrInstances).Single().SnapshotSourceId;
+        Task StoreSnapshot(Guid? sourceId) => settings.UpdateAsync(current =>
         {
-            (kind == ArrApplicationKind.Sonarr ? current.SonarrInstances : current.RadarrInstances).Add(instance);
-            current.RadarrSnapshots.Add(new() { InstanceId = instance.Id, Movies = [new() { MovieId = 7 }] });
-            current.SonarrSnapshots.Add(new() { InstanceId = instance.Id, Series = [new() { SeriesId = 7, Seasons = [new() { SeasonNumber = 1, Episodes = [new() { EpisodeId = 10 }] }] }] });
+            if (kind == ArrApplicationKind.Radarr)
+                current.RadarrSnapshots = [new() { InstanceId = instance.Id, SourceId = sourceId, Movies = [new() { MovieId = 7 }] }];
+            else
+                current.SonarrSnapshots = [new()
+                {
+                    InstanceId = instance.Id, SourceId = sourceId,
+                    Series = [new() { SeriesId = 7, Seasons = [new() { SeasonNumber = 1, Episodes = [new() { EpisodeId = 10 }] }] }]
+                }];
         }, default);
+
         await CsrfAsync(client);
         const string password = "correct-horse-battery-staple";
         using var setup = await client.PostAsJsonAsync("/api/auth/setup", new { username = "testuser", password, confirmPassword = password });
@@ -157,14 +167,24 @@ public sealed class ArrDownloadEndpointTests
 
         cache.Publish(kind, instance, []);
         Guid original = cache.StateFor(kind, instance)!.Connection.Id;
+        await StoreSnapshot(null);
+        Assert.Equal(HttpStatusCode.Conflict, await Lookup(original));
+        await StoreSnapshot(SourceOf(initial));
         Assert.Equal(HttpStatusCode.OK, await Lookup(original));
         instance.BaseUrl = "http://replacement.invalid";
-        await settings.UpdateAsync(current =>
+        var replacement = await settings.UpdateAsync(current =>
             (kind == ArrApplicationKind.Sonarr ? current.SonarrInstances : current.RadarrInstances)[0].BaseUrl = instance.BaseUrl, default);
         Assert.Equal(HttpStatusCode.Conflict, await Lookup(original));
         cache.Publish(kind, instance, []);
         Assert.Equal(HttpStatusCode.Conflict, await Lookup(original));
-        Assert.Equal(HttpStatusCode.OK, await Lookup(cache.StateFor(kind, instance)!.Connection.Id));
+        Guid fresh = cache.StateFor(kind, instance)!.Connection.Id;
+        Assert.Equal(HttpStatusCode.Conflict, await Lookup(fresh));
+        // Even a restored snapshot with the same instance and media IDs must belong to this server.
+        await StoreSnapshot(SourceOf(initial));
+        Assert.Equal(HttpStatusCode.Conflict, await Lookup(fresh));
+        await StoreSnapshot(SourceOf(replacement));
+        Assert.Equal(HttpStatusCode.OK, await Lookup(fresh));
+        Assert.Equal(HttpStatusCode.Conflict, await Lookup(original));
         cache.RetainOnly(new HashSet<ArrInstanceEvent>());
         Assert.Equal(HttpStatusCode.Conflict, await Lookup(original));
     }

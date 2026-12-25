@@ -95,6 +95,8 @@ public sealed class JsonSettingsService : ISettingsService
         try
         {
             AppSettings normalized = AppSettingsNormalizer.Normalize(settings);
+            BindSources(snapshot?.SonarrInstances, normalized.SonarrInstances, normalized.SonarrSnapshots, normalized.LibraryFilterValues);
+            BindSources(snapshot?.RadarrInstances, normalized.RadarrInstances, normalized.RadarrSnapshots, normalized.LibraryFilterValues);
             byte[] bytes = SerializeForFile(normalized);
             AppSettings published = JsonSerializer.Deserialize<AppSettings>(JsonSerializer.SerializeToUtf8Bytes(normalized, SerializerOptions), SerializerOptions)!;
             await WriteAsync(bytes, cancellationToken);
@@ -111,6 +113,26 @@ public sealed class JsonSettingsService : ISettingsService
         finally
         {
             storageLock.Release();
+        }
+    }
+
+    private static void BindSources<T>(List<ArrInstanceSettings>? previous, List<ArrInstanceSettings> instances,
+        List<T> snapshots, List<LibraryFilterValues> filters) where T : IInstanceSnapshot
+    {
+        foreach (var instance in instances)
+        {
+            var old = previous?.Find(value => value.Id == instance.Id);
+            if (old is not null && old.BaseUrl == instance.BaseUrl && old.ApiKey == instance.ApiKey)
+            {
+                instance.SnapshotSourceId = old.SnapshotSourceId;
+                continue;
+            }
+
+            // Never adopt an identifier supplied by a settings client.
+            instance.SnapshotSourceId = Guid.NewGuid();
+            if (old is null) continue;
+            snapshots.RemoveAll(value => value.InstanceId == instance.Id);
+            filters.RemoveAll(value => value.InstanceId == instance.Id);
         }
     }
 

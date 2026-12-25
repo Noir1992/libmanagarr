@@ -224,6 +224,7 @@ public static class SonarrEndpoints
 
             instanceResults.Add(new SonarrLibraryInstanceResult
             {
+                SnapshotSourceId = snapshot?.SourceId,
                 InstanceId = instance.Id,
                 InstanceName = instance.Name,
                 Rows = rows

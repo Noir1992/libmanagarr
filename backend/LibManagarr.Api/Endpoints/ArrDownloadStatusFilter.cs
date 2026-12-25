@@ -19,7 +19,7 @@ public sealed class ArrDownloadStatusFilter(ArrApplicationKind kind) : IEndpoint
         {
             foreach (SonarrLibraryInstanceResult instance in sonarr.Value!.Instances)
             {
-                if (!MatchesConnection(instance.InstanceId)) return TypedResults.Conflict();
+                if (!MatchesConnection(instance.InstanceId, instance.SnapshotSourceId)) return TypedResults.Conflict();
                 await SetSeriesAsync(instance.InstanceId, instance.Rows);
             }
         }
@@ -27,7 +27,7 @@ public sealed class ArrDownloadStatusFilter(ArrApplicationKind kind) : IEndpoint
         {
             foreach (RadarrLibraryInstanceResult instance in radarr.Value!.Instances)
             {
-                if (!MatchesConnection(instance.InstanceId)) return TypedResults.Conflict();
+                if (!MatchesConnection(instance.InstanceId, instance.SnapshotSourceId)) return TypedResults.Conflict();
                 await SetMoviesAsync(instance.InstanceId, instance.Rows);
             }
         }
@@ -38,12 +38,13 @@ public sealed class ArrDownloadStatusFilter(ArrApplicationKind kind) : IEndpoint
         }
         return result;
 
-        bool MatchesConnection(string id)
+        bool MatchesConnection(string id, Guid? sourceId)
         {
             if (context.Arguments[0] is not LibraryRequestFilter { ConnectionId: Guid expected }) return true;
             var instances = kind == ArrApplicationKind.Sonarr ? settings.SonarrInstances : settings.RadarrInstances;
             var instance = instances.Find(candidate => candidate.Id == id);
-            return instance is not null && context.HttpContext.RequestServices.GetRequiredService<QueueSnapshotCache>()
+            return instance is not null && instance.SnapshotSourceId == sourceId
+                && context.HttpContext.RequestServices.GetRequiredService<QueueSnapshotCache>()
                 .MatchesConnection(kind, instance, expected);
         }
 

@@ -4,6 +4,9 @@ public sealed class ArrInstanceSettings
 {
     public string Id { get; set; } = string.Empty;
 
+    // Server-owned, persisted across restarts and rotated when the connection changes.
+    public Guid SnapshotSourceId { get; set; }
+
     public string Name { get; set; } = string.Empty;
 
     public string BaseUrl { get; set; } = string.Empty;
