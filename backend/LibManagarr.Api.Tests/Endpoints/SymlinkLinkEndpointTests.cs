@@ -343,6 +343,27 @@ public sealed class SymlinkLinkEndpointTests
     }
 
     [Fact]
+    public async Task OnlyAnUnfinishedCleanupOnAnotherSourceCanBeAcknowledged()
+    {
+        var row = await SeedRowAsync("blocked", operation: SymlinkOperationStatus.CleanupPending);
+        row.DeletionSourceId = Guid.NewGuid();
+        row.SonarrFileId = 42;
+        Assert.True(await store.UpdateLinkAsync(row, row.Revision, default));
+        var settings = new FixedSettings(Settings());
+        var registered = (await Invoke<Ok<IReadOnlyList<SymlinkLinkDto>>>("GetLinksAsync",
+            settings, store, new DefaultHttpContext(), CancellationToken.None)).Value!;
+        var visible = Assert.Single(registered);
+        Assert.True(visible.CanAcknowledgeCleanup);
+        var service = Links(new StubArrHandler([]), new FakeLinkFileSystem());
+        Task<Results<NoContent, NotFound, ProblemHttpResult>> Acknowledge(long revision) =>
+            Invoke<Results<NoContent, NotFound, ProblemHttpResult>>("AcknowledgeCleanupAsync",
+                row.Id, new RetrySymlinkRequest { Revision = revision }, service, CancellationToken.None);
+        Assert.IsType<ProblemHttpResult>((await Acknowledge(visible.Revision - 1)).Result);
+        Assert.IsType<NoContent>((await Acknowledge(visible.Revision)).Result);
+        Assert.IsType<NotFound>((await Acknowledge(visible.Revision)).Result);
+    }
+
+    [Fact]
     public async Task LinksKeepTheCleanupRowUntilTheBackgroundRefreshFinishes()
     {
         SymlinkLink row = await SeedRowAsync("deleting", operation: SymlinkOperationStatus.CleanupPending);
@@ -357,6 +378,7 @@ public sealed class SymlinkLinkEndpointTests
         Assert.Equal(row.SourcePath, visible.SourcePath);
         Assert.Equal(SymlinkOperationStatus.CleanupPending, visible.OperationStatus);
         Assert.False(visible.CanEdit);
+        Assert.False(visible.CanAcknowledgeCleanup);
         Assert.Equal("true", context.Response.Headers["X-LibManagarr-Deletion-Refresh-Pending"].ToString());
 
         await store.RemoveDeletionRefreshAsync(row.Id, CancellationToken.None);

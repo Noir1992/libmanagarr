@@ -426,6 +426,7 @@ export class SymlinksPage implements OnInit {
   }
 
   protected operationStatus(link: SymlinkLink): string {
+    if (link.canAcknowledgeCleanup) return this.t('symlinks.cleanup.blocked');
     return operationStatusLabel(
       link.operationStatus === 'Active' && link.setupStep !== 'Completed' ? 'Pending' : link.operationStatus,
       this.translate,
@@ -433,6 +434,7 @@ export class SymlinksPage implements OnInit {
   }
 
   protected operationStatusClass(link: SymlinkLink): string {
+    if (link.canAcknowledgeCleanup) return this.statusClass('error');
     return this.statusClass(
       operationFeedbackState(link.operationStatus === 'Active' && link.setupStep !== 'Completed' ? 'Pending' : link.operationStatus),
     );
@@ -535,6 +537,16 @@ export class SymlinksPage implements OnInit {
         remaining.delete(link.id);
         return remaining;
       });
+    }
+  }
+
+  protected async acknowledgeCleanupAsync(link: SymlinkLink): Promise<void> {
+    if (!link.canAcknowledgeCleanup || !this.featureEnabled() || this.linkState(link.id).busy) return;
+    if (!globalThis.confirm(this.t('symlinks.cleanup.question'))) return;
+    try {
+      await this.symlinks.acknowledgeCleanup(link.id, link.revision);
+    } catch {
+      // The action state shows conflicts on the row.
     }
   }
 

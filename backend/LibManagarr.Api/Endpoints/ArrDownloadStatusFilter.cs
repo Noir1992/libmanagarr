@@ -45,7 +45,7 @@ public sealed class ArrDownloadStatusFilter(ArrApplicationKind kind) : IEndpoint
             var instance = instances.Find(candidate => candidate.Id == id);
             if (instance is null || !context.HttpContext.RequestServices.GetRequiredService<QueueSnapshotCache>()
                 .MatchesConnection(kind, instance, expected)) return TypedResults.Conflict();
-            return instance.SnapshotSourceId == sourceId ? null : QueueLibraryUpgradeFilter.SyncRequired();
+            return instance.SnapshotSourceId == sourceId ? null : QueueLibraryLookupFilter.SyncRequired();
         }
 
         async Task SetSeriesAsync(string id, IReadOnlyList<SonarrLibraryEntryResponse> rows)

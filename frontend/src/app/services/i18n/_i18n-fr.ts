@@ -488,6 +488,11 @@ export const i18nFr: Record<TranslationKey, string> = {
   'settings.general.localeUnits': 'Paramètres régionaux et unités',
   'settings.general.language.info': "Choisissez la langue utilisée dans l'interface et dans l'aperçu des traductions.",
   'settings.general.theme.info': 'Choisissez le thème visuel. Le mode système suit la préférence du système d’exploitation.',
+  'settings.sonarrKey.title': 'Seule la clé API de Sonarr a changé ?',
+  'settings.sonarrKey.description':
+    'Choisissez « Même serveur » uniquement si l’installation Sonarr et sa base de données restent les mêmes. Les suppressions en attente reprendront. En cas de remplacement ou de nouvelle base de données, choisissez « Nouveau serveur ».',
+  'settings.sonarrKey.replace': 'Nouveau serveur',
+  'settings.sonarrKey.rotate': 'Même serveur',
   'settings.instanceApiKey': 'Clé API',
   'settings.instanceApiKey.info':
     "Saisissez la clé API depuis les paramètres de l'instance. Elle doit correspondre à l'URL de base configurée.",
@@ -710,6 +715,10 @@ export const i18nFr: Record<TranslationKey, string> = {
   'symlinks.linkPath': 'Chemin du lien',
   'symlinks.linkText': 'Cible du lien',
   'symlinks.links.delete': 'Supprimer',
+  'symlinks.cleanup.blocked': 'Nettoyage bloqué',
+  'symlinks.cleanup.confirm': 'Confirmer le nettoyage manuel',
+  'symlinks.cleanup.question':
+    'Avez-vous vérifié et terminé le nettoyage sur le serveur Sonarr initial ? Cette action libère l’épisode et retire la tâche en attente. Aucun fichier ne sera supprimé.',
   'symlinks.links.delete.question':
     'Supprimer ce lien symbolique ? Seul le fichier du lien sera supprimé. Le fichier vidéo original vers lequel il pointe sera conservé.',
   'symlinks.links.empty': 'Aucun lien créé pour le moment.',

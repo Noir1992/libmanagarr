@@ -45,6 +45,7 @@ type SymlinkServiceStub = Pick<
   | 'checkLink'
   | 'setFollowUp'
   | 'deleteLink'
+  | 'acknowledgeCleanup'
   | 'reactivateRejection'
 >;
 
@@ -207,6 +208,7 @@ describe('SymlinksPage', () => {
         return updated;
       }),
       deleteLink: vi.fn().mockResolvedValue(undefined),
+      acknowledgeCleanup: vi.fn().mockResolvedValue(undefined),
       reactivateRejection: vi.fn().mockResolvedValue(undefined),
     };
     dialog = {
@@ -1040,6 +1042,23 @@ describe('SymlinksPage', () => {
     stub.links.set([createLink({ findings: [{ code: 'link-lost', detail: 'Missing link', detectedAt: '2026-11-05T18:30:00Z' }] })]);
     fixture.detectChanges();
     expect(actionButtons(1).some((button) => button.textContent?.trim() === 'Repair')).toBe(true);
+  });
+
+  it('only releases a blocked cleanup after manual confirmation', async () => {
+    stub.links.set([createLink({ operationStatus: 'CleanupPending', canAcknowledgeCleanup: true })]);
+    fixture.detectChanges();
+    const question = vi.spyOn(globalThis, 'confirm').mockReturnValue(false);
+    const buttons = actionButtons(1);
+    expect(buttons).toHaveLength(1);
+    expect(buttons[0].textContent).toContain('Confirm manual cleanup');
+    buttons[0].click();
+    expect(stub.acknowledgeCleanup).not.toHaveBeenCalled();
+    question.mockReturnValue(true);
+    buttons[0].click();
+    await settle();
+    expect(stub.acknowledgeCleanup).toHaveBeenCalledWith('link-1', 3);
+    expect(stub.deleteLink).not.toHaveBeenCalled();
+    expect(stub.retryLink).not.toHaveBeenCalled();
   });
 
   it('only deletes a link after the question was answered', async () => {

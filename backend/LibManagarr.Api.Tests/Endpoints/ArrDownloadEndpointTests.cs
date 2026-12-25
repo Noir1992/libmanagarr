@@ -194,7 +194,16 @@ public sealed class ArrDownloadEndpointTests
     [Theory]
     [InlineData("sonarr", ArrApplicationKind.Sonarr)]
     [InlineData("radarr", ArrApplicationKind.Radarr)]
-    public async Task LegacyQueueLinksReadOnlyTheCurrentTitleAndNeverPromoteOldRows(string name, ArrApplicationKind kind)
+    public async Task LegacyQueueLinksReadOnlyTheCurrentTitleAndNeverPromoteOldRows(string name, ArrApplicationKind kind) =>
+        await CheckLiveLookupAsync(name, kind, true);
+
+    [Theory]
+    [InlineData("sonarr", ArrApplicationKind.Sonarr)]
+    [InlineData("radarr", ArrApplicationKind.Radarr)]
+    public async Task QueueLinksResolveTitlesAddedAfterASuccessfulSync(string name, ArrApplicationKind kind) =>
+        await CheckLiveLookupAsync(name, kind, false);
+
+    private static async Task CheckLiveLookupAsync(string name, ArrApplicationKind kind, bool legacySnapshot)
     {
         using AuthTestAppFactory original = new();
         string id = UuidV7.Create();
@@ -213,12 +222,15 @@ public sealed class ArrDownloadEndpointTests
         }));
         using var client = factory.CreateClient();
         var settings = factory.Services.GetRequiredService<ISettingsService>();
+        int storedId = legacySnapshot ? 7 : 42;
         var loaded = await settings.UpdateAsync(current =>
         {
             if (kind == ArrApplicationKind.Radarr)
-                current.RadarrSnapshots.Add(new() { InstanceId = id, Movies = [new() { MovieId = 7, Title = "Old movie" }] });
+                current.RadarrSnapshots.Add(new() { InstanceId = id, SourceId = legacySnapshot ? null : current.RadarrInstances[0].SnapshotSourceId,
+                    Movies = [new() { MovieId = storedId, Title = "Old movie" }] });
             else
-                current.SonarrSnapshots.Add(new() { InstanceId = id, Series = [new() { SeriesId = 7, Title = "Old series" }] });
+                current.SonarrSnapshots.Add(new() { InstanceId = id, SourceId = legacySnapshot ? null : current.SonarrInstances[0].SnapshotSourceId,
+                    Series = [new() { SeriesId = storedId, Title = "Old series" }] });
         }, default);
         var instance = (kind == ArrApplicationKind.Sonarr ? loaded.SonarrInstances : loaded.RadarrInstances).Single();
         var cache = factory.Services.GetRequiredService<QueueSnapshotCache>();
@@ -246,7 +258,7 @@ public sealed class ArrDownloadEndpointTests
         Assert.DoesNotContain(provider.Paths, path => path is "/api/v3/movie" or "/api/v3/series");
         var stored = await settings.GetSnapshotAsync(default);
         IInstanceSnapshot snapshot = kind == ArrApplicationKind.Sonarr ? stored.SonarrSnapshots.Single() : stored.RadarrSnapshots.Single();
-        Assert.Null(snapshot.SourceId);
+        Assert.Equal(legacySnapshot ? null : instance.SnapshotSourceId, snapshot.SourceId);
         Assert.Empty(snapshot.PosterUrls);
 
         string posterPath = $"/api/{name}/instances/{id}/poster/7";
@@ -271,6 +283,41 @@ public sealed class ArrDownloadEndpointTests
         using var stalePoster = await client.GetAsync($"{posterPath}?connectionId={connection}");
         Assert.Equal(HttpStatusCode.NotFound, stalePoster.StatusCode);
         Assert.Empty(provider.Paths);
+    }
+
+    [Fact]
+    public async Task SonarrKeyRotationRequiresExplicitConfirmationOfTheCurrentSourceAndUrl()
+    {
+        using AuthTestAppFactory factory = new();
+        using var client = factory.CreateClient();
+        await AuthenticateAsync(client);
+        var settings = factory.Services.GetRequiredService<ISettingsService>();
+        var id = UuidV7.Create();
+        const string endpoint = "/api/settings/sonarr/0";
+        var first = new { id, name = "Sonarr", baseUrl = "http://arr.invalid", apiKey = "old" };
+        using var created = await client.PutAsJsonAsync(endpoint, first);
+        Assert.Equal(HttpStatusCode.NoContent, created.StatusCode);
+        var source = Guid.Parse(created.Headers.GetValues("X-Snapshot-Source").Single());
+        await settings.UpdateAsync(s => s.SonarrSnapshots.Add(new() { InstanceId = id, SourceId = source }), default);
+        var updated = first with { apiKey = "new" };
+        string rotation = $"{endpoint}?rotateSource={source}";
+        using var stale = await client.PutAsJsonAsync($"{endpoint}?rotateSource={Guid.NewGuid()}", updated);
+        using var moved = await client.PutAsJsonAsync(rotation, updated with { baseUrl = "http://other.invalid" });
+        using var replaced = await client.PutAsJsonAsync(rotation, updated with { id = UuidV7.Create() });
+        Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, moved.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, replaced.StatusCode);
+        Assert.Equal(first.apiKey, (await settings.GetAsync(default)).SonarrInstances.Single().ApiKey);
+
+        using var success = await client.PutAsJsonAsync(rotation, updated);
+        Assert.Equal(HttpStatusCode.NoContent, success.StatusCode);
+        var saved = await settings.GetAsync(default);
+        Assert.Equal(updated.apiKey, saved.SonarrInstances.Single().ApiKey);
+        Assert.Equal(source, saved.SonarrInstances.Single().SnapshotSourceId);
+        Assert.Equal(source, saved.SonarrSnapshots.Single().SourceId);
+        using var unconfirmed = await client.PutAsJsonAsync(endpoint, first);
+        Assert.Equal(HttpStatusCode.NoContent, unconfirmed.StatusCode);
+        Assert.NotEqual(source, (await settings.GetAsync(default)).SonarrInstances.Single().SnapshotSourceId);
     }
 
     private sealed class PosterProbe : IPosterCacheService

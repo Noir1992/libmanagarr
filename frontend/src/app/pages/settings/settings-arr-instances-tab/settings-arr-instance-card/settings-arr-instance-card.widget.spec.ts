@@ -218,6 +218,33 @@ describe('ArrInstanceCardWidget', () => {
     expect(fixture.componentInstance['connectionFeedbackMessage']()).toBe('Connection changed');
   });
 
+  it.each(['rotate', 'replace', 'cancel'])('asks how to handle a tested key change and respects %s', async (choice) => {
+    sonarrInstancesSignal.set([{ ...sonarrInstances[0], id: 'arr-1', snapshotSourceId: 'original' }]);
+    fixture = TestBed.createComponent(SettingsArrInstanceCardWidget);
+    setCommonInputs();
+    fixture.detectChanges();
+    fixture.componentInstance.instanceGroup().controls.apiKey.setValue('new-key');
+    const pending = fixture.componentInstance['testConnectionAsync']();
+    await vi.waitFor(() => expect(document.querySelector('mat-dialog-actions')).not.toBeNull());
+    const buttons = document.querySelectorAll<HTMLButtonElement>('mat-dialog-actions button');
+    const buttonIndex = ['cancel', 'replace', 'rotate'].indexOf(choice);
+    buttons[buttonIndex].click();
+    await pending;
+    const expected = choice === 'rotate' ? 'original' : undefined;
+    const calls = saveSonarrInstanceSpy.mock.calls.map(([, instance, source]) => [instance.apiKey, source]);
+    expect(calls).toEqual(choice === 'cancel' ? [] : [['new-key', expected]]);
+  });
+
+  it('does not save a different key entered during the connection check', async () => {
+    fixture = TestBed.createComponent(SettingsArrInstanceCardWidget);
+    setCommonInputs();
+    fixture.detectChanges();
+    const pending = fixture.componentInstance['testConnectionAsync']();
+    fixture.componentInstance.instanceGroup().controls.apiKey.setValue('untested');
+    await pending;
+    expect(saveSonarrInstanceSpy).not.toHaveBeenCalled();
+  });
+
   it('should restore the saved id after a successful first save', async () => {
     fixture = TestBed.createComponent(SettingsArrInstanceCardWidget);
     fixture.componentRef.setInput('instanceGroup', createNewInstanceFormGroup());

@@ -573,6 +573,21 @@ describe('SymlinkService', () => {
     expect(service.suggestions()).toHaveLength(1);
   });
 
+  it('acknowledges the selected cleanup revision and reloads the register', async () => {
+    const pending = service.acknowledgeCleanup('link-1', 3);
+    const request = http.expectOne(`${base}/links/link-1/acknowledge-cleanup`);
+    expect(request.request.method).toBe('POST');
+    expect(request.request.body).toEqual({ revision: 3 });
+    request.flush(null);
+    await settle();
+    http.expectOne(`${base}/links`).flush([]);
+    await settle();
+    http.expectOne(`${base}/suggestions`).flush([]);
+    http.expectOne(`${base}/rejections`).flush([]);
+    await pending;
+    expect(service.links()).toEqual([]);
+  });
+
   it('retains the deletion until removal and refreshed suggestions can be published together', async () => {
     const load = service.loadOverview();
     http.expectOne(`${base}/links`).flush([link('link-1', 3)]);

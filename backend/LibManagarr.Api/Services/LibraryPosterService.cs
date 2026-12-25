@@ -21,7 +21,7 @@ public sealed class LibraryPosterService(IMemoryCache live, QueueSnapshotCache q
             if (!queue.MatchesConnection(kind, instance, connection))
                 return Task.FromResult<PosterImage?>(null);
 
-            if (snapshot?.SourceId != instance.SnapshotSourceId)
+            if (url is null || snapshot?.SourceId != instance.SnapshotSourceId)
                 url = live.Get<string>((connection, (Guid?)instance.SnapshotSourceId, mediaId));
             key += $"_{instance.SnapshotSourceId:N}";
         }

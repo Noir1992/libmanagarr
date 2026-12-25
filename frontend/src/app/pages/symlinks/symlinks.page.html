@@ -268,7 +268,7 @@
             } @else {
               <ul class="items">
                 @for (link of links(); track link.id) {
-                  <li class="item" [attr.aria-busy]="isDeleting(link)">
+                  <li class="item" [attr.aria-busy]="link.canAcknowledgeCleanup ? !!linkState(link.id).busy : isDeleting(link)">
                     <div class="item-head managed-head">
                       <div class="managed-heading">
                         <button
@@ -300,43 +300,55 @@
                       </div>
                       <div class="item-actions managed-actions">
                         <div class="edit-actions">
-                          @if (needsRepair(link)) {
+                          @if (link.canAcknowledgeCleanup) {
                             <button
                               type="button"
                               mat-stroked-button
                               class="secondary-button"
-                              [disabled]="linkLocked(link)"
-                              (click)="repairAsync(link)"
+                              [disabled]="!featureEnabled() || linkState(link.id).busy"
+                              (click)="acknowledgeCleanupAsync(link)"
+                            >
+                              {{ t('symlinks.cleanup.confirm') }}
+                            </button>
+                          } @else {
+                            @if (needsRepair(link)) {
+                              <button
+                                type="button"
+                                mat-stroked-button
+                                class="secondary-button"
+                                [disabled]="linkLocked(link)"
+                                (click)="repairAsync(link)"
+                              >
+                                <span class="button-content">
+                                  <span>{{ t('symlinks.repair') }}</span>
+                                  <app-feedback-icon [state]="isRepairing(link) ? 'loading' : null" variant="inline" />
+                                </span>
+                              </button>
+                            }
+                            <button
+                              type="button"
+                              mat-stroked-button
+                              class="secondary-button"
+                              [disabled]="!canChangeLink(link)"
+                              (click)="edit(link)"
+                            >
+                              {{ t('symlinks.edit') }}
+                            </button>
+
+                            <button
+                              type="button"
+                              mat-flat-button
+                              class="danger-button"
+                              [disabled]="!canChangeLink(link)"
+                              (click)="deleteAsync(link)"
+                              [attr.aria-busy]="isDeleting(link)"
                             >
                               <span class="button-content">
-                                <span>{{ t('symlinks.repair') }}</span>
-                                <app-feedback-icon [state]="isRepairing(link) ? 'loading' : null" variant="inline" />
+                                <span>{{ t('symlinks.links.delete') }}</span>
+                                <app-feedback-icon [state]="isDeleting(link) ? 'loading' : null" variant="inline" />
                               </span>
                             </button>
                           }
-                          <button
-                            type="button"
-                            mat-stroked-button
-                            class="secondary-button"
-                            [disabled]="!canChangeLink(link)"
-                            (click)="edit(link)"
-                          >
-                            {{ t('symlinks.edit') }}
-                          </button>
-
-                          <button
-                            type="button"
-                            mat-flat-button
-                            class="danger-button"
-                            [disabled]="!canChangeLink(link)"
-                            (click)="deleteAsync(link)"
-                            [attr.aria-busy]="isDeleting(link)"
-                          >
-                            <span class="button-content">
-                              <span>{{ t('symlinks.links.delete') }}</span>
-                              <app-feedback-icon [state]="isDeleting(link) ? 'loading' : null" variant="inline" />
-                            </span>
-                          </button>
                         </div>
                       </div>
                     </div>

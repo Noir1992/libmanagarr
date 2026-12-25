@@ -14,7 +14,7 @@ public static class RadarrEndpoints
 
         group.MapGet("/{instanceId}/library", GetLibraryAsync).AddEndpointFilter(new ArrDownloadStatusFilter(ArrApplicationKind.Radarr));
         group.MapPost("/library", PostLibraryAsync)
-            .AddEndpointFilter(new QueueLibraryUpgradeFilter(ArrApplicationKind.Radarr))
+            .AddEndpointFilter(new QueueLibraryLookupFilter(ArrApplicationKind.Radarr))
             .AddEndpointFilter(new ArrDownloadStatusFilter(ArrApplicationKind.Radarr));
         group.MapPost("/library/filter-values", PostFilterValuesAsync);
         group.MapGet("/{instanceId}/poster/{movieId:int}", GetPosterAsync);

@@ -123,7 +123,9 @@ public sealed class JsonSettingsService : ISettingsService
         foreach (var instance in instances)
         {
             var old = previous?.Find(value => value.Id == instance.Id);
-            bool sameConnection = old is not null && old.BaseUrl == instance.BaseUrl && old.ApiKey == instance.ApiKey;
+            bool sameConnection = old is not null && old.BaseUrl == instance.BaseUrl
+                && (old.ApiKey == instance.ApiKey || instance.ConfirmedRotationSource == old.SnapshotSourceId);
+            instance.ConfirmedRotationSource = null;
             instance.SnapshotSourceId = sameConnection ? old!.SnapshotSourceId : Guid.NewGuid();
             instance.CanResumeLegacySnapshot = sameConnection && old!.CanResumeLegacySnapshot;
         }

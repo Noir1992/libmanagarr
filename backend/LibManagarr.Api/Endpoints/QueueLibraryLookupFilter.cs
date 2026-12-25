@@ -5,8 +5,8 @@ using LibManagarr.Api.Services;
 
 namespace LibManagarr.Api.Endpoints;
 
-/// <summary>Serve queue links during upgrades without trusting old rows or waiting for a full library sync.</summary>
-internal sealed class QueueLibraryUpgradeFilter(ArrApplicationKind kind) : IEndpointFilter
+/// <summary>Read a queued title directly when the saved library cannot supply a verified row.</summary>
+internal sealed class QueueLibraryLookupFilter(ArrApplicationKind kind) : IEndpointFilter
 {
     internal static IResult SyncRequired() => TypedResults.Conflict(new { code = "librarySyncRequired" });
 
@@ -18,7 +18,7 @@ internal sealed class QueueLibraryUpgradeFilter(ArrApplicationKind kind) : IEndp
         var services = context.HttpContext.RequestServices;
         var token = context.HttpContext.RequestAborted;
         var settings = await services.GetRequiredService<ISettingsService>().GetSnapshotAsync(token);
-        var instance = LegacyInstance(settings, filter);
+        var instance = LiveLookupInstance(settings, filter);
         if (instance is null) return await next(context);
 
         int mediaId = filter.MediaId.Value;
@@ -38,18 +38,28 @@ internal sealed class QueueLibraryUpgradeFilter(ArrApplicationKind kind) : IEndp
         return await next(context);
     }
 
-    private ArrInstanceSettings? LegacyInstance(AppSettings settings, LibraryRequestFilter filter)
+    private ArrInstanceSettings? LiveLookupInstance(AppSettings settings, LibraryRequestFilter filter)
     {
         bool series = kind == ArrApplicationKind.Sonarr;
         var ids = series ? filter.SonarrInstanceFilter : filter.RadarrInstanceFilter;
         if (ids.Count != 1) return null;
         var instances = series ? settings.SonarrInstances : settings.RadarrInstances;
         var instance = instances.Find(candidate => candidate.Id == ids[0]);
-        if (instance is not { CanResumeLegacySnapshot: true }) return null;
+        if (instance is null) return null;
         IInstanceSnapshot? snapshot = series
             ? settings.SonarrSnapshots.Find(item => item.InstanceId == instance.Id)
             : settings.RadarrSnapshots.Find(item => item.InstanceId == instance.Id);
-        return snapshot is { SourceId: null } ? instance : null;
+        if (snapshot is null) return instance;
+        if (!instance.CanResume(snapshot)) return null;
+        if (snapshot.SourceId is null) return instance;
+
+        bool present = snapshot switch
+        {
+            SonarrInstanceSnapshot sonarr => sonarr.Series.Any(row => row.SeriesId == filter.MediaId),
+            RadarrInstanceSnapshot radarr => radarr.Movies.Any(row => row.MovieId == filter.MediaId),
+            _ => true
+        };
+        return present ? null : instance;
     }
 
     private async Task<IInstanceSnapshot> ReadTitleAsync(IServiceProvider services, ArrInstanceSettings instance, int id, CancellationToken token)

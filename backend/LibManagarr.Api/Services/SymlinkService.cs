@@ -546,6 +546,23 @@ public sealed class SymlinkService(
         return true;
     }
 
+    internal static bool CanAcknowledgeCleanup(SymlinkLink link, AppSettings current) =>
+        link.OperationStatus == SymlinkOperationStatus.CleanupPending && link.SonarrFileId is > 0
+        && !current.SonarrInstances.Any(instance => instance.Id == link.SonarrInstanceId && instance.CanResumeSource(link.DeletionSourceId));
+
+    // The operator has checked the original server. Retire only the journal, never a file on either server.
+    public async Task<bool> AcknowledgeCleanupAsync(string id, long revision, CancellationToken token)
+    {
+        await RequireEnabledAsync(token);
+        var link = await store.GetLinkAsync(id, token);
+        if (link is null) return false;
+        if (link.Revision != revision) throw StaleRevision();
+        if (!CanAcknowledgeCleanup(link, await settings.GetSnapshotAsync(token)) || files.EntryExists(link.LinkPath))
+            throw Conflict("Cannot acknowledge cleanup.", "Check the link path and the Sonarr connection, then reload the register.");
+        if (!await store.DeleteLinkAsync(id, revision, token)) throw StaleRevision();
+        return true;
+    }
+
     public async Task<bool> DeleteAsync(string id, long expectedRevision, CancellationToken cancellationToken)
     {
         await RequireEnabledAsync(cancellationToken);

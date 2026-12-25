@@ -6,15 +6,19 @@ namespace LibManagarr.Api.Tests.Services;
 
 public sealed class SymlinkDeletionRefreshTests
 {
-    [Fact]
-    public async Task FailedRefreshRemainsQueuedAndASubsequentPassFinishesIt()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task FailedRefreshResumesAfterAKeyRotationOnTheSameServer(bool legacy)
     {
         InMemorySymlinkStore store = new();
         var settings = new Settings();
+        var instance = (await settings.GetAsync(default)).SonarrInstances.Single();
         for (int id = 1; id <= 3; id++)
         {
             SymlinkLink link = new() { Id = $"link-{id}", SonarrInstanceId = "sonarr", SonarrSeriesId = 12, SonarrEpisodeId = id };
-            // The first two legacy tasks still belong to this server. The third belongs to a predecessor.
+            // The third task belongs to a predecessor with the same instance and series IDs.
+            if (!legacy) link.DeletionSourceId = instance.SnapshotSourceId;
             if (id == 3) link.DeletionSourceId = Guid.NewGuid();
             await store.InsertLinkAsync(link, CancellationToken.None);
             Assert.True(await store.CompleteDeletionAsync(link, CancellationToken.None));
@@ -26,6 +30,7 @@ public sealed class SymlinkDeletionRefreshTests
         Assert.True(await service.RunAsync(CancellationToken.None));
         Assert.Equal(2, (await store.GetDeletionRefreshesAsync(CancellationToken.None)).Count);
         Assert.Empty(await store.GetLinksAsync(CancellationToken.None));
+        instance.ApiKey = "rotated";
         snapshots.Fail = false;
         Assert.False(await service.RunAsync(CancellationToken.None));
         Assert.Empty(await store.GetDeletionRefreshesAsync(CancellationToken.None));

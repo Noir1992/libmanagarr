@@ -14,7 +14,7 @@ public static class SonarrEndpoints
 
         group.MapGet("/{instanceId}/library", GetLibraryAsync).AddEndpointFilter(new ArrDownloadStatusFilter(ArrApplicationKind.Sonarr));
         group.MapPost("/library", PostLibraryAsync)
-            .AddEndpointFilter(new QueueLibraryUpgradeFilter(ArrApplicationKind.Sonarr))
+            .AddEndpointFilter(new QueueLibraryLookupFilter(ArrApplicationKind.Sonarr))
             .AddEndpointFilter(new ArrDownloadStatusFilter(ArrApplicationKind.Sonarr));
         group.MapPost("/library/filter-values", PostFilterValuesAsync);
         group.MapGet("/{instanceId}/poster/{seriesId:int}", GetPosterAsync);

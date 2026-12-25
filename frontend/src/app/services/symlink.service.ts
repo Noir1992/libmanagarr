@@ -315,6 +315,16 @@ export class SymlinkService {
     return updated;
   }
 
+  async acknowledgeCleanup(id: string, revision: number): Promise<void> {
+    await this.perform(
+      this.linkBusy,
+      id,
+      () => firstValueFrom(this.http.post<void>(`${this.url}/links/${encodeURIComponent(id)}/acknowledge-cleanup`, { revision })),
+      () => this.readOverview(),
+    );
+    await this.reload(() => this.readOverview());
+  }
+
   async deleteLink(id: string, revision: number): Promise<void> {
     if (
       this.linkBusy()[id]?.deleting ||

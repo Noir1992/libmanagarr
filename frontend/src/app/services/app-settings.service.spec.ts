@@ -243,6 +243,17 @@ describe('AppSettingsService', () => {
     expect(i18n.setLanguage).not.toHaveBeenCalled();
   });
 
+  it('binds a confirmed rotation to the source returned by the last save', async () => {
+    const creating = service.saveSonarrInstance(0, instance());
+    http.expectOne('/api/settings/Sonarr/0').flush(null, { headers: { 'X-Snapshot-Source': 'source-1' } });
+    await creating;
+    const source = service.sonarrInstances()[0].snapshotSourceId;
+    const saving = service.saveSonarrInstance(0, { ...instance(), apiKey: 'rotated' }, source);
+    http.expectOne('/api/settings/Sonarr/0?rotateSource=source-1').flush(null, { headers: { 'X-Snapshot-Source': 'source-1' } });
+    await saving;
+    expect(service.sonarrInstances()[0]).toMatchObject({ apiKey: 'rotated', snapshotSourceId: 'source-1' });
+  });
+
   it('does not replace an instance in memory when saving fails', async () => {
     await loadInstances();
     const pending = service.saveSonarrInstance(0, { ...instance(), name: 'Changed' }).then(

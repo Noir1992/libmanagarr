@@ -254,8 +254,8 @@ export class AppSettingsService {
     }
   }
 
-  async saveSonarrInstance(index: number, instance: ArrInstanceSettings): Promise<void> {
-    await this.saveInstanceScopedAsync(ARR_APPLICATION_KINDS.SONARR, index, instance);
+  async saveSonarrInstance(index: number, instance: ArrInstanceSettings, rotateSource?: string): Promise<void> {
+    await this.saveInstanceScopedAsync(ARR_APPLICATION_KINDS.SONARR, index, instance, rotateSource);
   }
 
   async saveRadarrInstance(index: number, instance: ArrInstanceSettings): Promise<void> {
@@ -505,11 +505,23 @@ export class AppSettingsService {
     }
   }
 
-  private async saveInstanceScopedAsync(scope: ArrApplicationKind, index: number, instance: ArrInstanceSettings): Promise<void> {
-    const endpointPath: string = `${this.apiUrl}${scope}/${index}`;
+  private async saveInstanceScopedAsync(
+    scope: ArrApplicationKind,
+    index: number,
+    instance: ArrInstanceSettings,
+    rotateSource?: string,
+  ): Promise<void> {
+    const endpointPath = `${this.apiUrl}${scope}/${index}`;
 
     try {
-      await firstValueFrom(this.http.put<void>(endpointPath, instance));
+      const response = await firstValueFrom(
+        this.http.put<void>(endpointPath, instance, {
+          observe: 'response',
+          params: rotateSource ? { rotateSource } : {},
+        }),
+      );
+      const snapshotSourceId = response.headers.get('X-Snapshot-Source');
+      if (snapshotSourceId) instance = { ...instance, snapshotSourceId };
       const nextInstances: ArrInstanceSettings[] = [
         ...(scope === ARR_APPLICATION_KINDS.SONARR ? this.sonarrInstancesState() : this.radarrInstancesState()),
       ];

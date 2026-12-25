@@ -485,6 +485,11 @@ export const i18nEn: Record<TranslationKey, string> = {
   'settings.general.localeUnits': 'Locale & units',
   'settings.general.language.info': 'Choose the language used in the user interface and previewed translations.',
   'settings.general.theme.info': 'Choose the visual theme. System follows the operating system preference.',
+  'settings.sonarrKey.title': 'Did only the Sonarr API key change?',
+  'settings.sonarrKey.description':
+    'Choose “Same server” only if this is the same Sonarr installation and database. Pending deletions will resume. For a replacement or a fresh database, choose “New server”.',
+  'settings.sonarrKey.replace': 'New server',
+  'settings.sonarrKey.rotate': 'Same server',
   'settings.instanceApiKey': 'API key',
   'settings.instanceApiKey.info': 'Enter the API key from the instance settings. It must match the configured base URL.',
   'settings.instanceApiKeyRequired': 'API key is required.',
@@ -704,6 +709,10 @@ export const i18nEn: Record<TranslationKey, string> = {
   'symlinks.linkPath': 'Link path',
   'symlinks.linkText': 'Link target',
   'symlinks.links.delete': 'Delete',
+  'symlinks.cleanup.blocked': 'Cleanup blocked',
+  'symlinks.cleanup.confirm': 'Confirm manual cleanup',
+  'symlinks.cleanup.question':
+    'Have you checked the original Sonarr server and finished cleanup? This releases the episode and removes the pending task. No files will be deleted.',
   'symlinks.links.delete.question':
     'Delete this symlink? Only the symlink file will be deleted. The original movie file it points to will remain unchanged.',
   'symlinks.links.empty': 'No link created yet.',

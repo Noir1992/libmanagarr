@@ -7,6 +7,9 @@ public sealed class ArrInstanceSettings
     // Server-owned, persisted across restarts and rotated when the connection changes.
     public Guid SnapshotSourceId { get; set; }
 
+    // Set only by the scoped Sonarr endpoint after an explicit same-server confirmation.
+    internal Guid? ConfirmedRotationSource { get; set; }
+
     // Older settings omit this field. Only that original connection can resume untagged sync cursors.
     [System.Text.Json.Serialization.JsonInclude]
     internal bool CanResumeLegacySnapshot { get; set; } = true;

@@ -47,6 +47,7 @@ public static class SymlinkEndpoints
         group.MapPost("/symlinks/links", SaveLinkAsync).AddEndpointFilter(RequireEnabledAsync);
         group.MapPut("/symlinks/links/{id}", EditLinkAsync).AddEndpointFilter(RequireEnabledAsync);
         group.MapPost("/symlinks/links/{id}/retry", RetryLinkAsync).AddEndpointFilter(RequireEnabledAsync);
+        group.MapPost("/symlinks/links/{id}/acknowledge-cleanup", AcknowledgeCleanupAsync).AddEndpointFilter(RequireEnabledAsync);
         group.MapGet("/symlinks/choices", GetChoicesAsync);
         group.MapGet("/symlinks/links/{id}", GetLinkAsync);
         group.MapPut("/symlinks/links/{id}/follow-up", SetFollowUpAsync).AddEndpointFilter(RequireEnabledAsync);
@@ -405,6 +406,19 @@ public static class SymlinkEndpoints
         return TypedResults.Ok(LinkDto(checkedLink, SnapshotTitles.Collect(settings)));
     }
 
+    private static async Task<Results<NoContent, NotFound, ProblemHttpResult>> AcknowledgeCleanupAsync(
+        string id, RetrySymlinkRequest request, SymlinkService links, CancellationToken cancellationToken)
+    {
+        using IDisposable lease = await links.LockLinkAsync(id, cancellationToken);
+        try
+        {
+            return await links.AcknowledgeCleanupAsync(id, request.Revision, cancellationToken)
+                ? TypedResults.NoContent()
+                : TypedResults.NotFound();
+        }
+        catch (ApiProblemException exception) { return Problem(exception); }
+    }
+
     private static async Task<Results<NoContent, NotFound, ProblemHttpResult>> DeleteLinkAsync(
         string id,
         long revision,
@@ -630,6 +644,7 @@ public static class SymlinkEndpoints
         SymlinkLinkDto result = LinkDto(row, titles);
         result.OperationStatus = SymlinkOperationStatus.CleanupPending;
         result.CanEdit = false;
+        result.CanAcknowledgeCleanup = false;
         return result;
     }
 
@@ -656,6 +671,7 @@ public static class SymlinkEndpoints
             LinkText = link.LinkText,
             SourcePath = link.SourcePath,
             CanEdit = SymlinkService.CanEdit(link),
+            CanAcknowledgeCleanup = titles.CanAcknowledgeCleanup(link),
             OperationStatus = link.OperationStatus == SymlinkOperationStatus.Active && link.SetupStep != SymlinkSetupStep.Completed
                 ? SymlinkOperationStatus.Pending : link.OperationStatus,
             SetupStep = link.SetupStep,
@@ -693,8 +709,9 @@ public static class SymlinkEndpoints
     /// A pair whose movie or episode is gone keeps its row and shows without a title — that absence is
     /// the finding, not a gap to fill with a guess.
     /// </summary>
-    private sealed class SnapshotTitles
+    private sealed class SnapshotTitles(AppSettings current)
     {
+        public bool CanAcknowledgeCleanup(SymlinkLink link) => SymlinkService.CanAcknowledgeCleanup(link, current);
         private readonly Dictionary<(string InstanceId, int MovieId), MovieTitles> movies = [];
         private readonly Dictionary<string, string> instances = [];
         private readonly Dictionary<(string InstanceId, int MovieId), IReadOnlyList<string>> movieSearch = [];
@@ -709,7 +726,7 @@ public static class SymlinkEndpoints
 
         public static SnapshotTitles Collect(AppSettings settings)
         {
-            SnapshotTitles titles = new();
+            SnapshotTitles titles = new(settings);
             foreach (ArrInstanceSettings instance in settings.SonarrInstances.Concat(settings.RadarrInstances)) titles.instances[instance.Id] = instance.Name;
             foreach (RadarrInstanceSnapshot radarr in settings.RadarrSnapshots)
             {

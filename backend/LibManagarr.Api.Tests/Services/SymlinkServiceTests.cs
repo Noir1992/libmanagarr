@@ -497,6 +497,25 @@ public sealed class SymlinkServiceTests
     }
 
     [Fact]
+    public async Task SameServerKeyRotationResumesTheRecordedDeletionWithNewCredentials()
+    {
+        var link = await SeedLinkAsync();
+        link.SonarrFileId = 99;
+        await store.UpdateLinkAsync(link, link.Revision, default);
+        var settings = Settings();
+        var instance = settings.SonarrInstances[0];
+        instance.SnapshotSourceId = Guid.NewGuid();
+        var handler = new ControlledDeleteHandler();
+        handler.Reply.SetResult(new HttpResponseMessage(System.Net.HttpStatusCode.NoContent));
+        var service = CreateService(handler, new FakeLinkFileSystem(), settings);
+        Assert.True(await service.DeleteAsync(link.Id, (await StoredAsync(link.Id)).Revision, default));
+        instance.ApiKey = "rotated";
+        Assert.Equal(SymlinkSetupOutcome.Completed, await service.FinishDeletionAsync(await StoredAsync(link.Id), default));
+        Assert.Equal(instance.ApiKey, handler.ApiKey);
+        Assert.Equal(instance.SnapshotSourceId, Assert.Single(await store.GetDeletionRefreshesAsync(default)).Link?.DeletionSourceId);
+    }
+
+    [Fact]
     public async Task PendingFileDeletionDoesNotRunOnAReplacementServer()
     {
         var link = await SeedLinkAsync();
@@ -506,12 +525,24 @@ public sealed class SymlinkServiceTests
         settings.SonarrInstances[0].SnapshotSourceId = Guid.NewGuid();
         var handler = new ControlledDeleteHandler();
         handler.Reply.SetResult(new HttpResponseMessage(System.Net.HttpStatusCode.NoContent));
-        var service = CreateService(handler, new FakeLinkFileSystem(), settings);
+        var files = new FakeLinkFileSystem();
+        var service = CreateService(handler, files, settings);
         Assert.True(await service.DeleteAsync(link.Id, (await StoredAsync(link.Id)).Revision, default));
+        var pending = await StoredAsync(link.Id);
+        await Assert.ThrowsAsync<ApiProblemException>(() => service.AcknowledgeCleanupAsync(link.Id, pending.Revision, default));
         settings.SonarrInstances[0].SnapshotSourceId = Guid.NewGuid();
 
         Assert.Equal(SymlinkSetupOutcome.Blocked, await service.FinishDeletionAsync(await StoredAsync(link.Id), default));
-        Assert.Contains((await StoredAsync(link.Id)).Findings, finding => finding.Detail?.Contains("connection changed") == true);
+        var blocked = await StoredAsync(link.Id);
+        Assert.Contains(blocked.Findings, finding => finding.Detail?.Contains("connection changed") == true);
+        await Assert.ThrowsAsync<ApiProblemException>(() => service.AcknowledgeCleanupAsync(link.Id, pending.Revision, default));
+        files.Entries[link.LinkPath] = null;
+        await Assert.ThrowsAsync<ApiProblemException>(() => service.AcknowledgeCleanupAsync(link.Id, blocked.Revision, default));
+        Assert.Empty(files.Removed);
+        files.Entries.Remove(link.LinkPath);
+        Assert.True(await service.AcknowledgeCleanupAsync(link.Id, blocked.Revision, default));
+        Assert.False(await service.AcknowledgeCleanupAsync(link.Id, blocked.Revision, default));
+        Assert.Empty(await store.GetLinksAsync(default));
         Assert.Equal(0, handler.Requests);
         Assert.Empty(await store.GetDeletionRefreshesAsync(default));
     }
@@ -800,8 +831,10 @@ public sealed class SymlinkServiceTests
         public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource<HttpResponseMessage> Reply { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public int Requests { get; private set; }
+        public string? ApiKey { get; private set; }
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
+            ApiKey = request.Headers.GetValues("X-Api-Key").Single();
             Assert.Equal(HttpMethod.Delete, request.Method);
             Assert.Equal("/api/v3/episodefile/99", request.RequestUri!.AbsolutePath);
             Requests++;

@@ -45,8 +45,7 @@ public sealed class SnapshotSyncService(
     private async Task<SyncInstanceResult> SyncSonarrAsync(
         string instanceId,
         AppSettings settings,
-        CancellationToken cancellationToken,
-        bool requestMatching = true)
+        CancellationToken cancellationToken)
     {
         ArrInstanceSettings? instance = settings.SonarrInstances.FirstOrDefault(
             currentInstance => currentInstance.Id == instanceId);
@@ -90,7 +89,7 @@ public sealed class SnapshotSyncService(
 
         // The specials of this instance may have moved, so the candidate search is asked for it — but
         // only asked, because the search must not run inside the sync lock.
-        if (requestMatching) symlinkMatching.Request();
+        symlinkMatching.Request();
 
         return new SyncInstanceResult
         {
@@ -120,13 +119,12 @@ public sealed class SnapshotSyncService(
                 ?? throw new ApiProblemException(StatusCodes.Status404NotFound, "Sonarr instance not found", $"No Sonarr instance exists for id '{instanceId}'.");
             if (deletionSourceId.HasValue && deletionSourceId != instance.SnapshotSourceId)
                 throw new ApiProblemException(409, "Sonarr connection changed", "The deletion belongs to a previous connection.");
-            bool requestMatching = !deletionSourceId.HasValue;
             SonarrInstanceSnapshot? previous = settings.SonarrSnapshots.FirstOrDefault(instance.CanResume);
             // Establish the baseline once; subsequent targeted syncs never read unrelated series.
             if (previous is null || (await historyStore.GetLibraryHistoryEventsAsync(ArrApplicationKind.Sonarr, cancellationToken))
                 .Any(e => e.InstanceId == instanceId && e.NeedsHistoryBackfill))
             {
-                return await SyncSonarrAsync(instanceId, settings, cancellationToken, requestMatching);
+                return await SyncSonarrAsync(instanceId, settings, cancellationToken);
             }
 
             DateTimeOffset observedAt = DateTimeOffset.UtcNow;
@@ -147,7 +145,7 @@ public sealed class SnapshotSyncService(
             };
             merged.Series = merged.Series.OrderBy(value => value.Title, StringComparer.OrdinalIgnoreCase).ToList();
             await PersistSonarrSnapshotAsync(instance, previous, merged, resources, cancellationToken, seriesId: seriesId);
-            if (requestMatching) symlinkMatching.Request();
+            if (!deletionSourceId.HasValue) symlinkMatching.Request();
             logger.LogInformation("Synchronized Sonarr series {SeriesId} in instance {InstanceId}.", seriesId, instanceId);
             return new SyncInstanceResult { Message = "Sonarr series synchronized.", SyncedAt = observedAt, ItemCount = 1 };
         }

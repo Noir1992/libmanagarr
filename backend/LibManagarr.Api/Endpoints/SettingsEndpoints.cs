@@ -240,9 +240,11 @@ public static class SettingsEndpoints
         return TypedResults.NoContent();
     }
 
-    private static async Task<Results<NoContent, ValidationProblem>> SaveSonarrInstanceAsync(
+    private static async Task<Results<NoContent, ValidationProblem, Conflict>> SaveSonarrInstanceAsync(
         int index,
         ArrInstanceSettings instance,
+        [FromQuery] Guid? rotateSource,
+        HttpResponse response,
         ISettingsService settingsService,
         CancellationToken cancellationToken)
     {
@@ -254,6 +256,15 @@ public static class SettingsEndpoints
             {
                 ["instanceIndex"] = ["The instance index is out of range."]
             });
+        }
+
+        if (rotateSource.HasValue)
+        {
+            var previous = currentSettings.SonarrInstances.ElementAtOrDefault(index);
+            if (previous is null || previous.Id != instance.Id || previous.SnapshotSourceId != rotateSource
+                || previous.BaseUrl != instance.BaseUrl?.Trim().TrimEnd('/'))
+                return TypedResults.Conflict();
+            instance.ConfirmedRotationSource = rotateSource;
         }
 
         if (index == currentSettings.SonarrInstances.Count)
@@ -279,7 +290,8 @@ public static class SettingsEndpoints
                 (savedInstance) => string.Equals(savedInstance.Id?.Trim(), snapshot.InstanceId, StringComparison.OrdinalIgnoreCase)))
             .ToList();
 
-        await settingsService.SaveAsync(currentSettings, cancellationToken);
+        var saved = await settingsService.SaveAsync(currentSettings, cancellationToken);
+        response.Headers["X-Snapshot-Source"] = saved.SonarrInstances[index].SnapshotSourceId.ToString();
         return TypedResults.NoContent();
     }
 

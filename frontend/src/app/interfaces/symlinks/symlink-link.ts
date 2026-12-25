@@ -41,6 +41,7 @@ export interface SymlinkLink {
   linkText: string;
   sourcePath: string;
   canEdit?: boolean;
+  canAcknowledgeCleanup?: boolean;
   operationStatus: SymlinkOperationStatus;
   setupStep: SymlinkSetupStep | null;
   findings: SymlinkFinding[];
