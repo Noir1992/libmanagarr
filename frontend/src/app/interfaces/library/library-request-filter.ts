@@ -2,6 +2,8 @@ import { LibrarySortDirection } from '../../enums/library-sort-direction';
 import { LibrarySortField } from '../../enums/library-sort-field';
 
 export interface LibraryRequestFilter {
+  connectionId?: string;
+  mediaId?: number;
   excludedFilters?: string[];
   airedFilter?: string;
   monitoredFilter?: string;

@@ -46,6 +46,8 @@ public sealed class SymlinkLinkDto
     public string SourcePath { get; set; } = string.Empty;
 
     public bool CanEdit { get; set; }
+    public bool CanAcknowledgeCleanup { get; set; }
+    public bool CanFinishDeletion { get; set; }
 
     public SymlinkOperationStatus OperationStatus { get; set; }
 

@@ -83,8 +83,7 @@
   cursor: pointer;
 
   &:hover,
-  &.is-active,
-  &[aria-expanded='true'] {
+  &.is-active {
     color: var(--theme-text);
     background: var(--theme-interactive-hover-bg);
   }
@@ -115,7 +114,6 @@
   font-size: 20px;
 }
 
-.user-menu .navigation-label,
 .navigation-version .navigation-label {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -220,18 +218,15 @@
   isolation: isolate;
   height: 100dvh;
   padding-top: var(--content-top);
-  padding-left: var(--sidebar-width);
+  --content-left: var(--sidebar-width);
+  padding-left: var(--content-left);
   box-sizing: border-box;
   background: var(--theme-page-bg);
   transition: padding-left 180ms ease;
 }
 
 .content-scroll {
-  height: 100%;
-  overflow: auto;
-  overflow-anchor: none;
   padding-bottom: env(safe-area-inset-bottom);
-  box-sizing: border-box;
 }
 
 .is-narrow {
@@ -243,7 +238,7 @@
   }
 
   .app-content {
-    padding-left: 0;
+    --content-left: 0px;
   }
 
   .mobile-header {
@@ -299,7 +294,8 @@
 }
 
 .is-auth-view .app-content {
-  padding: 0;
+  --content-left: 0px;
+  --content-top: 0px;
   transition: none;
 
   .content-scroll {
@@ -321,12 +317,6 @@
     color: var(--theme-accent);
     border-color: color-mix(in srgb, var(--theme-accent) 75%, transparent);
   }
-}
-
-.user-menu-item-icon {
-  font-size: 18px;
-  margin-right: 6px;
-  vertical-align: middle;
 }
 
 .download-badge {

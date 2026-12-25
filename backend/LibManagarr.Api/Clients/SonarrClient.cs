@@ -218,14 +218,16 @@ public sealed class SonarrClient(HttpClient httpClient)
         CancellationToken cancellationToken) =>
         await GetAsync<SonarrEpisodeFileResource>(instance, $"/api/v3/episodefile/{episodeFileId}", cancellationToken);
 
-    /// <summary>Removes one episode-file record. The caller must already have removed and verified its owned link.</summary>
+    /// <summary>Removes one episode-file record. Sonarr can also remove the verified link from disk.</summary>
     public async Task DeleteEpisodeFileAsync(ArrInstanceSettings instance, int episodeFileId, CancellationToken cancellationToken)
     {
         using HttpRequestMessage request = new(HttpMethod.Delete,
             $"{NormalizeBaseUrl(instance.BaseUrl)}/api/v3/episodefile/{episodeFileId}");
         request.Headers.Add("X-Api-Key", instance.ApiKey);
         using HttpResponseMessage response = await httpClient.SendAsync(request, cancellationToken);
-        if (response.StatusCode != System.Net.HttpStatusCode.NotFound) EnsureSuccessResponse(response, request);
+        EnsureSuccessResponse(response, request);
+        if (response.StatusCode == System.Net.HttpStatusCode.Accepted)
+            throw new HttpRequestException("Sonarr accepted the request without confirming deletion.");
     }
 
     public async Task<IReadOnlyList<SonarrEpisodeFileResource>> FetchEpisodeFilesAsync(

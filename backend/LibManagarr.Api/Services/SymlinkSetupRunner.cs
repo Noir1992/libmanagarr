@@ -29,9 +29,7 @@ public sealed class SymlinkSetupRunner(
         logger.LogDebug("{Count} managed links owe work.", owed.Count);
 
         int waiting = 0;
-        foreach (string id in owed
-                     .OrderByDescending(link => link.OperationStatus is SymlinkOperationStatus.DeletePending or SymlinkOperationStatus.CleanupPending)
-                     .Select(link => link.Id))
+        foreach (string id in owed.Select(link => link.Id))
         {
             try
             {
@@ -71,11 +69,6 @@ public sealed class SymlinkSetupRunner(
             return afterCheck == SymlinkSetupOutcome.Blocked ? afterCheck : SymlinkSetupOutcome.Waiting;
         }
 
-        if (link.OperationStatus is SymlinkOperationStatus.DeletePending or SymlinkOperationStatus.CleanupPending)
-        {
-            return await links.FinishDeletionAsync(link, cancellationToken);
-        }
-
         if (link.OperationStatus == SymlinkOperationStatus.Updating)
         {
             return await links.FinishUpdateAsync(link, cancellationToken);
@@ -90,12 +83,14 @@ public sealed class SymlinkSetupRunner(
     /// to make, and re-writing the same finding on a timer would only bury it. An entry that never was
     /// compared after a restore counts as owed for the same reason — acting on it would be a guess.
     /// </summary>
-    private static bool HasOwedWork(SymlinkLink link) =>
-        SymlinkService.WaitsForRestoreCheck(link)
-        || link.OperationStatus is SymlinkOperationStatus.DeletePending or SymlinkOperationStatus.CleanupPending
-        || link.OperationStatus == SymlinkOperationStatus.Updating
-        || (link.PendingUpdate is null && (link.SetupStep is null or SymlinkSetupStep.LinkCreated))
-        || (link.OperationStatus is SymlinkOperationStatus.Active or SymlinkOperationStatus.Pending && link.SetupStep != SymlinkSetupStep.Completed);
+    private static bool HasOwedWork(SymlinkLink link)
+    {
+        if (SymlinkService.IsDeletionPending(link)) return false;
+        return SymlinkService.WaitsForRestoreCheck(link)
+            || link.OperationStatus == SymlinkOperationStatus.Updating
+            || (link.PendingUpdate is null && (link.SetupStep is null or SymlinkSetupStep.LinkCreated))
+            || (link.OperationStatus is SymlinkOperationStatus.Active or SymlinkOperationStatus.Pending && link.SetupStep != SymlinkSetupStep.Completed);
+    }
 
     private async Task<SymlinkSetupOutcome> CarryForwardAsync(SymlinkLink link, CancellationToken cancellationToken) =>
         link.SetupStep is null or SymlinkSetupStep.LinkCreated

@@ -81,7 +81,8 @@ public sealed class LibraryFilterMatcher
     }
 
     public bool MatchesMovie(RadarrMovieSnapshot movie) =>
-        MatchesAdded(movie.AddedAt)
+        (filter.MediaId is null || movie.MovieId == filter.MediaId)
+        && MatchesAdded(movie.AddedAt)
         && MatchesMetadata(movie.Status, movie.Genres, movie.Tags, movie.Profile.Name)
         && MatchesMonitored(movie.Monitored)
         && MatchList("episode-type-filter", types, ["movie"])
@@ -90,7 +91,8 @@ public sealed class LibraryFilterMatcher
         && MatchesUpgradeTarget(movie.HasFile ? movie.File.CustomFormatScore : null, movie.Profile.UpgradeUntilCustomFormatScore);
 
     public bool MatchesSeries(SonarrSeriesSnapshot series, DateTimeOffset now) =>
-        MatchesAdded(series.AddedAt)
+        (filter.MediaId is null || series.SeriesId == filter.MediaId)
+        && MatchesAdded(series.AddedAt)
         && MatchesMetadata(SeriesAirStatus.Resolve(series, now), series.Genres, series.Tags, series.Profile.Name)
         && MatchBoolean("monitored-filter", filter.MonitoredFilter, "monitored", "notMonitored", series.Monitored)
         && MatchesFileStatus(LibraryAvailability.GetStatus(series, now).ToWireValue());

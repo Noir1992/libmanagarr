@@ -218,6 +218,27 @@ describe('ArrInstanceCardWidget', () => {
     expect(fixture.componentInstance['connectionFeedbackMessage']()).toBe('Connection changed');
   });
 
+  it('saves a tested Sonarr key without a confirmation dialog', async () => {
+    fixture = TestBed.createComponent(SettingsArrInstanceCardWidget);
+    setCommonInputs();
+    fixture.detectChanges();
+    fixture.componentInstance.instanceGroup().controls.apiKey.setValue('new-key');
+    await fixture.componentInstance['testConnectionAsync']();
+    expect(saveSonarrInstanceSpy).toHaveBeenCalledWith(expect.any(Number), expect.objectContaining({ apiKey: 'new-key' }));
+  });
+
+  it('does not save a different key entered during the connection test', async () => {
+    fixture = TestBed.createComponent(SettingsArrInstanceCardWidget);
+    setCommonInputs();
+    fixture.detectChanges();
+    const key = fixture.componentInstance.instanceGroup().controls.apiKey;
+    key.setValue('tested');
+    const pending = fixture.componentInstance['testConnectionAsync']();
+    key.setValue('untested');
+    await pending;
+    expect(saveSonarrInstanceSpy).not.toHaveBeenCalled();
+  });
+
   it('should restore the saved id after a successful first save', async () => {
     fixture = TestBed.createComponent(SettingsArrInstanceCardWidget);
     fixture.componentRef.setInput('instanceGroup', createNewInstanceFormGroup());

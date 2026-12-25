@@ -11,6 +11,7 @@ public sealed class RadarrLibraryBatchResponse
 
 public sealed class RadarrLibraryInstanceResult
 {
+    internal Guid? SnapshotSourceId { get; init; }
     public string InstanceId { get; set; } = string.Empty;
     public string InstanceName { get; set; } = string.Empty;
     public IReadOnlyList<RadarrLibraryEntryResponse> Rows { get; set; } = [];

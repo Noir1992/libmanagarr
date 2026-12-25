@@ -48,18 +48,31 @@ public sealed class RadarrClient(HttpClient httpClient)
                ?? throw new HttpRequestException("Radarr returned no history response.");
     }
 
-    public async Task<RadarrInstanceSnapshot> FetchSnapshotAsync(
-        ArrInstanceSettings instance,
-        CancellationToken cancellationToken)
+    public Task<RadarrInstanceSnapshot> FetchSnapshotAsync(ArrInstanceSettings instance, CancellationToken cancellationToken) =>
+        FetchSnapshotCoreAsync(instance, null, cancellationToken);
+
+    public Task<RadarrInstanceSnapshot> FetchMovieSnapshotAsync(ArrInstanceSettings instance, int movieId, CancellationToken cancellationToken) =>
+        FetchSnapshotCoreAsync(instance, movieId, cancellationToken);
+
+    private async Task<RadarrInstanceSnapshot> FetchSnapshotCoreAsync(
+        ArrInstanceSettings instance, int? movieId, CancellationToken cancellationToken)
     {
         IReadOnlyList<SonarrQualityProfileResource> profiles = await GetAsync<List<SonarrQualityProfileResource>>(
             instance,
             "/api/v3/qualityprofile",
             cancellationToken) ?? [];
-        IReadOnlyList<RadarrMovieResource> movies = await GetAsync<List<RadarrMovieResource>>(
-            instance,
-            "/api/v3/movie",
-            cancellationToken) ?? throw new HttpRequestException("Radarr returned no movies response.");
+        IReadOnlyList<RadarrMovieResource> movies;
+        if (movieId.HasValue)
+        {
+            RadarrMovieResource? selected = await FetchMovieAsync(instance, movieId.Value, cancellationToken);
+            if (selected?.Id != movieId.Value) throw new HttpRequestException("Radarr returned no matching movie.");
+            movies = [selected];
+        }
+        else
+        {
+            movies = await GetAsync<List<RadarrMovieResource>>(instance, "/api/v3/movie", cancellationToken)
+                ?? throw new HttpRequestException("Radarr returned no movies response.");
+        }
 
         Dictionary<int, SonarrProfileSummary> profileMap = profiles
             .Where(profile => profile.Id.HasValue)

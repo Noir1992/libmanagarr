@@ -10,6 +10,7 @@ public enum SymlinkOperationStatus
     Pending,
     Active,
     Conflict,
+    /// <summary>Legacy deletion awaiting manual reconciliation.</summary>
     DeletePending,
 
     /// <summary>
@@ -20,7 +21,7 @@ public enum SymlinkOperationStatus
     /// </summary>
     Updating,
 
-    /// <summary>The symlink is gone; only the targeted Sonarr cleanup remains.</summary>
+    /// <summary>Awaiting local cleanup or legacy reconciliation. Also used for the read-only library refresh in the UI.</summary>
     CleanupPending
 }
 
@@ -120,6 +121,12 @@ public sealed class SymlinkLink
     public string? SuggestionId { get; set; }
 
     public int? SonarrFileId { get; set; }
+
+    /// <summary>Connection associated with a library refresh or a legacy deletion.</summary>
+    public Guid? DeletionSourceId { get; set; }
+
+    /// <summary>Sonarr confirmed removal. Only an explicit local cleanup may finish this deletion.</summary>
+    public bool SonarrDeletionConfirmed { get; set; }
 
     public string? SonarrScanCommandId { get; set; }
 

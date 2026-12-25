@@ -7,6 +7,10 @@ public interface IInstanceSnapshot
 {
     string InstanceId { get; }
 
+    Guid? SourceId { get; }
+
+    Dictionary<int, string?> PosterUrls { get; }
+
     string InstanceName { get; }
 
     DateTimeOffset SyncedAt { get; }

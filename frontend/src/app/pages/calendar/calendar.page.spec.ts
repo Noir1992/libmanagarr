@@ -8,7 +8,7 @@ import { CalendarApiService } from '../../services/calendar-api.service';
 import { CalendarPage } from './calendar.page';
 import { dayKeyFromDate } from './calendar.utils';
 
-describe('Calendar agenda keyboard navigation', () => {
+describe('Calendar navigation', () => {
   const response = (): CalendarResponse => ({
     fetchedAt: new Date().toISOString(),
     instances: [],
@@ -31,7 +31,7 @@ describe('Calendar agenda keyboard navigation', () => {
     })),
   });
 
-  async function renderAgenda() {
+  async function render(view: 'week' | 'agenda', today = new Date()) {
     const results = new Subject<CalendarResponse>();
     const fetchCalendar = vi.fn().mockReturnValueOnce(of(response())).mockReturnValue(results);
     const open = vi.fn();
@@ -54,13 +54,58 @@ describe('Calendar agenda keyboard navigation', () => {
     }).compileComponents();
     const fixture = TestBed.createComponent(CalendarPage);
     const page = fixture.componentInstance;
-    page['viewMode'].set('agenda');
+    page['viewMode'].set(view);
+    page['now'].set(today);
+    page['anchorDate'].set(today);
+    if (view === 'week') fixture.nativeElement.style.cssText = 'display:block;width:380px';
     page['hiddenReleaseTypes'].set(new Set());
     fixture.detectChanges();
     await vi.waitFor(() => expect(fetchCalendar).toHaveBeenCalled());
     await fixture.whenStable();
     fixture.detectChanges();
     const root: HTMLElement = fixture.nativeElement;
+    return { fixture, page, root, results, open, fetchCalendar };
+  }
+
+  it.each([7, 11])('reveals today only when outside the week viewport (day %i)', async (day) => {
+    // Monday starts in view, Friday requires horizontal scrolling.
+    const { root, page, fixture, results } = await render('week', new Date(2026, 11, day));
+    const viewport = root.querySelector<HTMLElement>('.calendar-week-scroll')!;
+    const today = viewport.querySelector('.is-today')!.getBoundingClientRect();
+    expect(today.left).toBeGreaterThanOrEqual(viewport.getBoundingClientRect().left);
+    expect(today.right).toBeLessThanOrEqual(viewport.getBoundingClientRect().right);
+    expect(viewport.scrollLeft > 0).toBe(day === 11);
+
+    viewport.scrollLeft = 100;
+    page['load']('poll');
+    fixture.detectChanges();
+    results.next(response());
+    fixture.detectChanges();
+    expect(root.querySelector('.calendar-week-scroll')?.scrollLeft).toBe(100);
+  });
+
+  it.each(['week', 'agenda'] as const)('shows loading instead of an empty %s while retrying a failed poll', async (view) => {
+    const { fixture, page, root, results, fetchCalendar } = await render(view);
+    page['load']('poll');
+    results.error(new Error('offline'));
+    fixture.detectChanges();
+    expect(root.querySelector('app-loading-error-section')).toBeTruthy();
+
+    const retry = new Subject<CalendarResponse>();
+    fetchCalendar.mockReturnValueOnce(retry);
+    page['load']('poll');
+    fixture.detectChanges();
+    expect(root.querySelector('app-loading-section')).toBeTruthy();
+    expect(root.querySelector('app-no-data-section')).toBeNull();
+    retry.next(response());
+    retry.complete();
+    fixture.detectChanges();
+    expect(root.querySelector('app-loading-section')).toBeNull();
+    expect(root.querySelector('app-loading-error-section')).toBeNull();
+  });
+
+  async function renderAgenda() {
+    const { fixture, page, root, results, open } = await render('agenda');
     const rows = root.querySelectorAll<HTMLTableRowElement>('tbody tr');
     expect(rows).toHaveLength(3);
     root.querySelector<HTMLElement>('th:last-child [role="button"]')!.focus();

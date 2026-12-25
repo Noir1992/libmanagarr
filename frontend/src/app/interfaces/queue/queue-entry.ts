@@ -8,6 +8,7 @@ export type QueueState =
 export interface QueueEntry {
   readonly queueId: number;
   readonly releaseTitle: string | null;
+  readonly mediaId: number | null;
   readonly mediaTitle: string | null;
   readonly year: number | null;
   readonly seasonNumber: number | null;

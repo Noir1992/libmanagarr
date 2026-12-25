@@ -6,23 +6,31 @@ namespace LibManagarr.Api.Tests.Services;
 
 public sealed class SymlinkDeletionRefreshTests
 {
-    [Fact]
-    public async Task FailedRefreshRemainsQueuedAndASubsequentPassFinishesIt()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task FailedRefreshResumesAfterAKeyRotationOnTheSameServer(bool legacy)
     {
         InMemorySymlinkStore store = new();
-        for (int id = 1; id <= 2; id++)
+        var settings = new Settings();
+        var instance = (await settings.GetAsync(default)).SonarrInstances.Single();
+        for (int id = 1; id <= 3; id++)
         {
             SymlinkLink link = new() { Id = $"link-{id}", SonarrInstanceId = "sonarr", SonarrSeriesId = 12, SonarrEpisodeId = id };
+            // The third task belongs to a predecessor with the same instance and series IDs.
+            if (!legacy) link.DeletionSourceId = instance.SnapshotSourceId;
+            if (id == 3) link.DeletionSourceId = Guid.NewGuid();
             await store.InsertLinkAsync(link, CancellationToken.None);
             Assert.True(await store.CompleteDeletionAsync(link, CancellationToken.None));
         }
         SyncProbe snapshots = new();
-        SymlinkSuggestionService matching = new(new Settings(), store, TimeProvider.System, NullLogger<SymlinkSuggestionService>.Instance);
-        SymlinkDeletionRefreshService service = new(store, snapshots, matching, NullLogger<SymlinkDeletionRefreshService>.Instance);
+        SymlinkSuggestionService matching = new(settings, store, TimeProvider.System, NullLogger<SymlinkSuggestionService>.Instance);
+        SymlinkDeletionRefreshService service = new(store, snapshots, matching, settings, NullLogger<SymlinkDeletionRefreshService>.Instance);
 
         Assert.True(await service.RunAsync(CancellationToken.None));
         Assert.Equal(2, (await store.GetDeletionRefreshesAsync(CancellationToken.None)).Count);
         Assert.Empty(await store.GetLinksAsync(CancellationToken.None));
+        instance.ApiKey = "rotated";
         snapshots.Fail = false;
         Assert.False(await service.RunAsync(CancellationToken.None));
         Assert.Empty(await store.GetDeletionRefreshesAsync(CancellationToken.None));
@@ -45,7 +53,11 @@ public sealed class SymlinkDeletionRefreshTests
 
     private sealed class Settings : ISettingsService
     {
-        public Task<AppSettings> GetAsync(CancellationToken token) => Task.FromResult(new AppSettings());
+        private readonly AppSettings current = new()
+        {
+            SonarrInstances = [new() { Id = "sonarr", SnapshotSourceId = Guid.NewGuid() }]
+        };
+        public Task<AppSettings> GetAsync(CancellationToken token) => Task.FromResult(current);
         public Task<AppSettings> SaveAsync(AppSettings settings, CancellationToken token) => Task.FromResult(settings);
     }
 

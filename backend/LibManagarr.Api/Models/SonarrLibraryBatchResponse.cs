@@ -11,6 +11,7 @@ public sealed class SonarrLibraryBatchResponse
 
 public sealed class SonarrLibraryInstanceResult
 {
+    internal Guid? SnapshotSourceId { get; init; }
     public string InstanceId { get; set; } = string.Empty;
     public string InstanceName { get; set; } = string.Empty;
     public IReadOnlyList<SonarrLibraryEntryResponse> Rows { get; set; } = [];

@@ -45,6 +45,7 @@ type SymlinkServiceStub = Pick<
   | 'checkLink'
   | 'setFollowUp'
   | 'deleteLink'
+  | 'acknowledgeCleanup'
   | 'reactivateRejection'
 >;
 
@@ -207,6 +208,7 @@ describe('SymlinksPage', () => {
         return updated;
       }),
       deleteLink: vi.fn().mockResolvedValue(undefined),
+      acknowledgeCleanup: vi.fn().mockResolvedValue(undefined),
       reactivateRejection: vi.fn().mockResolvedValue(undefined),
     };
     dialog = {
@@ -919,6 +921,7 @@ describe('SymlinksPage', () => {
     expect(actionButtons(1).every((button) => button.disabled)).toBe(true);
     expect(cards()[1].querySelector('.danger-button .feedback-icon.spinning')).not.toBeNull();
 
+    expect(cards()[1].textContent).toContain('Deleted. Refreshing library');
     expect(intervals.mock.calls.some((args) => args[1] === 5000)).toBe(false);
     await stub.refreshProgress();
     await settle();
@@ -1042,6 +1045,52 @@ describe('SymlinksPage', () => {
     expect(actionButtons(1).some((button) => button.textContent?.trim() === 'Repair')).toBe(true);
   });
 
+  it('only offers local completion after Sonarr has confirmed deletion', async () => {
+    const confirm = vi.spyOn(globalThis, 'confirm');
+    stub.links.set([createLink({ operationStatus: 'CleanupPending', canFinishDeletion: true, canEdit: false })]);
+    fixture.detectChanges();
+    expect(cards()[1].textContent).toContain('Local cleanup pending');
+    expect(cards()[1].querySelector('.item')?.getAttribute('aria-busy')).toBe('false');
+    const buttons = actionButtons(1);
+    expect(buttons).toHaveLength(1);
+    expect(buttons[0].textContent).toContain('Finish deletion');
+    buttons[0].click();
+    await settle();
+    expect(confirm).not.toHaveBeenCalled();
+    expect(stub.deleteLink).toHaveBeenCalledWith('link-1', 3);
+    expect(stub.acknowledgeCleanup).not.toHaveBeenCalled();
+    expect(stub.retryLink).not.toHaveBeenCalled();
+    stub.linkStates.set({ 'link-1': { busy: true } });
+    fixture.detectChanges();
+    expect(actionButtons(1)[0].disabled).toBe(true);
+  });
+
+  it('only releases a blocked cleanup after manual confirmation', async () => {
+    stub.links.set([createLink({ operationStatus: 'CleanupPending', canAcknowledgeCleanup: true })]);
+    fixture.detectChanges();
+    const question = vi.spyOn(globalThis, 'confirm').mockReturnValue(false);
+    const buttons = actionButtons(1);
+    expect(buttons).toHaveLength(1);
+    expect(buttons[0].textContent).toContain('Confirm manual cleanup');
+    buttons[0].click();
+    expect(stub.acknowledgeCleanup).not.toHaveBeenCalled();
+    question.mockReturnValue(true);
+    buttons[0].click();
+    await settle();
+    expect(stub.acknowledgeCleanup).toHaveBeenCalledWith('link-1', 3);
+    expect(stub.deleteLink).not.toHaveBeenCalled();
+    expect(stub.retryLink).not.toHaveBeenCalled();
+  });
+
+  it('shows deletion failures on the healthy link without suggesting a repair', () => {
+    stub.links.set([createLink({ findings: [] })]);
+    stub.linkStates.set({ 'link-1': { error: 'Sonarr did not confirm deletion.' } });
+    fixture.detectChanges();
+    expect(cards()[1].querySelector('[role="alert"]')?.textContent).toContain('Sonarr did not confirm deletion.');
+    expect(actionButtons(1).some((button) => button.textContent?.includes('Repair'))).toBe(false);
+    expect(actionButtons(1).find((button) => button.textContent?.includes('Delete'))?.disabled).toBe(false);
+  });
+
   it('only deletes a link after the question was answered', async () => {
     stub.links.set([createLink()]);
     fixture.detectChanges();
@@ -1052,7 +1101,7 @@ describe('SymlinksPage', () => {
       .click();
     await settle();
     expect(stub.deleteLink).not.toHaveBeenCalled();
-    expect(question.mock.lastCall![0]).toContain('Only the symlink file will be deleted.');
+    expect(question.mock.lastCall![0]).toContain('episode file entry in Sonarr');
     expect(question.mock.lastCall![0]).toContain('original movie file');
 
     question.mockReturnValue(true);

@@ -89,7 +89,7 @@
       } @else {
         @switch (viewMode()) {
           @case ('week') {
-            <div class="calendar-week-scroll">
+            <div #weekScroll class="calendar-week-scroll">
               <div class="calendar-week-grid">
                 @for (column of weekColumns(); track column.dayKey) {
                   <div class="calendar-week-column" [class.is-today]="column.isToday">

@@ -443,54 +443,227 @@ public sealed class SymlinkServiceTests
         Assert.Empty(await store.GetLinksAsync(CancellationToken.None));
     }
 
-    [Fact]
-    public async Task DeletionWaitsForSonarrBeyondThreeSecondsWithoutSendingConfirmationReads()
+    private async Task<SymlinkLink> SeedRegisteredFileAsync(FakeLinkFileSystem files)
     {
-        SymlinkLink link = await SeedLinkAsync();
+        var link = await SeedLinkAsync();
         link.SonarrFileId = 99;
-        await store.UpdateLinkAsync(link, link.Revision, CancellationToken.None);
-        link = await StoredAsync(link.Id);
-        FakeLinkFileSystem files = new();
+        await store.UpdateLinkAsync(link, link.Revision, default);
         files.Entries[link.LinkPath] = link.LinkText;
         files.Entries[link.SourcePath] = null;
+        return await StoredAsync(link.Id);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task DeletionKeepsLinkUntilSonarrConfirmsAndOnlyRemovesARemainingLink(bool removedBySonarr)
+    {
+        FakeLinkFileSystem files = new();
+        var link = await SeedRegisteredFileAsync(files);
         ControlledDeleteHandler handler = new();
-        SymlinkService service = CreateService(handler, files);
-        Task<bool> deleting = service.DeleteAndCleanupAsync(link.Id, link.Revision, CancellationToken.None);
+        var settings = Settings();
+        var source = settings.SonarrInstances[0].SnapshotSourceId = Guid.NewGuid();
+        var service = CreateService(handler, files, settings);
+        Task<bool> deleting = service.DeleteAsync(link.Id, link.Revision, default);
         try
         {
             await handler.Started.Task.WaitAsync(TimeSpan.FromSeconds(2));
-            await Task.Delay(TimeSpan.FromSeconds(3.2));
             Assert.False(deleting.IsCompleted);
-            Assert.Equal(SymlinkOperationStatus.CleanupPending, (await StoredAsync(link.Id)).OperationStatus);
-            Assert.Empty(await store.GetDeletionRefreshesAsync(CancellationToken.None));
+            Assert.Equal(SymlinkOperationStatus.Active, (await StoredAsync(link.Id)).OperationStatus);
+            Assert.Empty(await store.GetDeletionRefreshesAsync(default));
+            Assert.Equal(link.LinkText, files.ReadLinkTarget(link.LinkPath));
+            if (removedBySonarr) files.Entries.Remove(link.LinkPath);
         }
         finally { handler.Reply.TrySetResult(new HttpResponseMessage(System.Net.HttpStatusCode.NoContent)); }
         Assert.True(await deleting.WaitAsync(TimeSpan.FromSeconds(2)));
         Assert.Equal(1, handler.Requests);
-        Assert.Null(await store.GetLinkAsync(link.Id, CancellationToken.None));
-        Assert.Single(await store.GetDeletionRefreshesAsync(CancellationToken.None));
+        Assert.Null(await store.GetLinkAsync(link.Id, default));
+        Assert.Equal(source, Assert.Single(await store.GetDeletionRefreshesAsync(default)).Link?.DeletionSourceId);
+        Assert.False(files.EntryExists(link.LinkPath));
+        Assert.Equal(removedBySonarr ? 0 : 1, files.Removed.Count);
         Assert.True(files.EntryExists(link.SourcePath));
     }
 
     [Theory]
-    [InlineData(System.Net.HttpStatusCode.NoContent)]
-    [InlineData(System.Net.HttpStatusCode.NotFound)]
-    public async Task SuccessfulOrAlreadyMissingStoredFileNeedsOnlyOneDelete(System.Net.HttpStatusCode response)
+    [InlineData(500, 502)]
+    [InlineData(404, 502)]
+    [InlineData(202, 502)]
+    [InlineData(0, 504)]
+    public async Task UnconfirmedDeletionDoesNotRemoveLinkOrScheduleARetry(int status, int expected)
     {
-        SymlinkLink link = await SeedLinkAsync();
-        link.SonarrFileId = 99;
-        await store.UpdateLinkAsync(link, link.Revision, CancellationToken.None);
-        link = await StoredAsync(link.Id);
         FakeLinkFileSystem files = new();
-        files.Entries[link.LinkPath] = link.LinkText;
+        var link = await SeedRegisteredFileAsync(files);
         ControlledDeleteHandler handler = new();
-        handler.Reply.SetResult(new HttpResponseMessage(response));
-        SymlinkService service = CreateService(handler, files);
+        if (status == 0) handler.Reply.SetException(new TaskCanceledException());
+        else handler.Reply.SetResult(new HttpResponseMessage((System.Net.HttpStatusCode)status));
+        var service = CreateService(handler, files);
 
-        Assert.True(await service.DeleteAndCleanupAsync(link.Id, link.Revision, CancellationToken.None));
+        var error = await Assert.ThrowsAsync<ApiProblemException>(() => service.DeleteAsync(link.Id, link.Revision, default));
+        Assert.Equal(expected, error.StatusCode);
         Assert.Equal(1, handler.Requests);
-        Assert.Null(await store.GetLinkAsync(link.Id, CancellationToken.None));
-        Assert.Single(await store.GetDeletionRefreshesAsync(CancellationToken.None));
+        Assert.Equal(link.Revision, (await StoredAsync(link.Id)).Revision);
+        Assert.Equal(SymlinkOperationStatus.Active, (await StoredAsync(link.Id)).OperationStatus);
+        Assert.Equal(link.LinkText, files.ReadLinkTarget(link.LinkPath));
+        Assert.Empty(files.Removed);
+        Assert.Empty(await store.GetDeletionRefreshesAsync(default));
+    }
+
+    [Theory]
+    [InlineData(6, 12, 99, true)]
+    [InlineData(5, 33, 99, true)]
+    [InlineData(5, 12, 42, true)]
+    [InlineData(5, 12, 99, false)]
+    [InlineData(5, 12, 0, true)]
+    [InlineData(5, 12, 0, null)]
+    public async Task DeletionRejectsChangedOrAmbiguousEpisodes(int id, int seriesId, int episodeFileId, bool? hasFile)
+    {
+        FakeLinkFileSystem files = new();
+        var link = await SeedRegisteredFileAsync(files);
+        var routes = HappyRoutes();
+        routes["GET /api/v3/episode/5"] = [System.Text.Json.JsonSerializer.Serialize(new { id, seriesId, episodeFileId, hasFile })];
+        var handler = new StubArrHandler(routes);
+        var service = CreateService(handler, files);
+        var error = await Assert.ThrowsAsync<ApiProblemException>(() => service.DeleteAsync(link.Id, link.Revision, default));
+        Assert.Equal(409, error.StatusCode);
+        Assert.Equal("GET", Assert.Single(handler.Requests).Method);
+        Assert.Empty(files.Removed);
+        Assert.Empty(await store.GetDeletionRefreshesAsync(default));
+    }
+
+    [Fact]
+    public async Task LocalFailureAfterConfirmationNeedsAnExplicitNewRequestAndNoSecondRemoteDelete()
+    {
+        FakeLinkFileSystem files = new();
+        var link = await SeedRegisteredFileAsync(files);
+        files.RefusedWrites.Add(link.LinkPath);
+        ControlledDeleteHandler handler = new();
+        handler.Reply.SetResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK));
+        var error = await Assert.ThrowsAsync<ApiProblemException>(() =>
+            CreateService(handler, files).DeleteAsync(link.Id, link.Revision, default));
+        Assert.Equal(503, error.StatusCode);
+        Assert.True(files.EntryExists(link.LinkPath));
+        var pending = await StoredAsync(link.Id);
+        Assert.Equal(SymlinkOperationStatus.CleanupPending, pending.OperationStatus);
+        Assert.True(pending.SonarrDeletionConfirmed);
+        Assert.Null(pending.SonarrFileId);
+        Assert.False(SymlinkService.CanEdit(pending));
+        Assert.Empty(await store.GetDeletionRefreshesAsync(default));
+
+        var upgraded = SymlinkFixture.SettingsWithLibraryFile(SymlinkFixture.UpgradedRadarrFileId, SymlinkFixture.UpgradedSize);
+        var restarted = CreateService(new NeverAskedHandler(), files, upgraded);
+        Assert.Equal(0, await restarted.MarkReplacedSourcesAsync(default));
+        Assert.False(await restarted.MarkReplacedSourceAsync(pending, upgraded, default));
+        await Assert.ThrowsAsync<ApiProblemException>(() => restarted.RetryAsync(link.Id, pending.Revision, default));
+        await Assert.ThrowsAsync<ApiProblemException>(() => restarted.DeleteAsync(link.Id, link.Revision, default));
+        await Assert.ThrowsAsync<ApiProblemException>(() => restarted.DeleteAsync(link.Id, pending.Revision, default));
+        Assert.Equal(pending.Revision, (await StoredAsync(link.Id)).Revision);
+
+        files.RefusedWrites.Clear();
+        Assert.True(await restarted.DeleteAsync(link.Id, pending.Revision, default));
+        Assert.Equal([link.LinkPath], files.Removed);
+        Assert.Null(await store.GetLinkAsync(link.Id, default));
+        Assert.Equal(pending.DeletionSourceId, Assert.Single(await store.GetDeletionRefreshesAsync(default)).Link?.DeletionSourceId);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task DeletionValidatesConnectionAndLinkAgainBeforeSendingDelete(bool replaceConnection)
+    {
+        FakeLinkFileSystem files = new();
+        var link = await SeedRegisteredFileAsync(files);
+        var settings = Settings();
+        ControlledDeleteHandler handler = new()
+        {
+            OnFileRead = () =>
+            {
+                if (replaceConnection) settings.SonarrInstances[0] = new() { Id = link.SonarrInstanceId, SnapshotSourceId = Guid.NewGuid() };
+                else files.Entries.Remove(link.LinkPath);
+            }
+        };
+        var service = CreateService(handler, files, settings);
+        var error = await Assert.ThrowsAsync<ApiProblemException>(() => service.DeleteAsync(link.Id, link.Revision, default));
+        Assert.Equal(409, error.StatusCode);
+        Assert.Equal(0, handler.Requests);
+        Assert.Equal(link.Revision, (await StoredAsync(link.Id)).Revision);
+        Assert.Empty(files.Removed);
+    }
+
+    [Fact]
+    public async Task InterruptionAfterUnlinkDoesNotLetRepairRecreateTheLink()
+    {
+        FakeLinkFileSystem files = new();
+        var link = await SeedRegisteredFileAsync(files);
+        files.AfterEntryDeleted = _ => throw new InvalidOperationException("Interrupted before removing the register row.");
+        var handler = new ControlledDeleteHandler();
+        handler.Reply.SetResult(new HttpResponseMessage(System.Net.HttpStatusCode.NoContent));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            CreateService(handler, files).DeleteAsync(link.Id, link.Revision, default));
+
+        Assert.False(files.EntryExists(link.LinkPath));
+        Assert.Empty(await store.GetDeletionRefreshesAsync(default));
+        var pending = await StoredAsync(link.Id);
+        Assert.True(pending.SonarrDeletionConfirmed);
+        var restarted = CreateService(new NeverAskedHandler(), files);
+        await Assert.ThrowsAsync<ApiProblemException>(() => restarted.RetryAsync(link.Id, pending.Revision, default));
+        Assert.True(await restarted.DeleteAsync(link.Id, pending.Revision, default));
+        Assert.Null(await store.GetLinkAsync(link.Id, default));
+        Assert.Single(await store.GetDeletionRefreshesAsync(default));
+        Assert.Equal([link.LinkPath], files.Removed);
+        Assert.Empty(files.CreatedLinks);
+    }
+
+    [Fact]
+    public async Task DeletionLeavesAFileThatReplacedTheLinkDuringTheRequest()
+    {
+        FakeLinkFileSystem files = new();
+        var link = await SeedRegisteredFileAsync(files);
+        ControlledDeleteHandler handler = new();
+        var deleting = CreateService(handler, files).DeleteAsync(link.Id, link.Revision, default);
+        await handler.Started.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        files.Entries[link.LinkPath] = null;
+        handler.Reply.SetResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK));
+        Assert.Equal(409, (await Assert.ThrowsAsync<ApiProblemException>(() => deleting)).StatusCode);
+        Assert.Empty(files.Removed);
+        Assert.True(files.EntryExists(link.LinkPath));
+        Assert.Empty(await store.GetDeletionRefreshesAsync(default));
+
+        var pending = await StoredAsync(link.Id);
+        Assert.True(pending.SonarrDeletionConfirmed);
+        Assert.Equal(SymlinkOperationStatus.CleanupPending, pending.OperationStatus);
+        var restarted = CreateService(new NeverAskedHandler(), files);
+        await Assert.ThrowsAsync<ApiProblemException>(() => restarted.DeleteAsync(link.Id, pending.Revision, default));
+        Assert.Empty(files.Removed);
+        files.Entries.Remove(link.LinkPath);
+        await Assert.ThrowsAsync<ApiProblemException>(() => restarted.AcknowledgeCleanupAsync(link.Id, pending.Revision, default));
+        await Assert.ThrowsAsync<ApiProblemException>(() => restarted.RetryAsync(link.Id, pending.Revision, default));
+        Assert.True(await restarted.DeleteAsync(link.Id, pending.Revision, default));
+        Assert.Empty(files.Removed);
+        Assert.Null(await store.GetLinkAsync(link.Id, default));
+        Assert.Single(await store.GetDeletionRefreshesAsync(default));
+    }
+
+    [Theory]
+    [InlineData(SymlinkOperationStatus.CleanupPending)]
+    [InlineData(SymlinkOperationStatus.DeletePending)]
+    public async Task LegacyDeletionRequiresManualCleanupAndNeverSendsADelete(SymlinkOperationStatus status)
+    {
+        var link = await SeedOwedRowAsync(status, SymlinkSetupStep.Completed);
+        var handler = new ControlledDeleteHandler();
+        var files = new FakeLinkFileSystem();
+        var service = CreateService(handler, files);
+        await Assert.ThrowsAsync<ApiProblemException>(() => service.RetryAsync(link.Id, link.Revision, default));
+        await Assert.ThrowsAsync<ApiProblemException>(() => service.AcknowledgeCleanupAsync(link.Id, link.Revision + 1, default));
+        files.Entries[link.LinkPath] = null;
+        await Assert.ThrowsAsync<ApiProblemException>(() => service.AcknowledgeCleanupAsync(link.Id, link.Revision, default));
+        Assert.Empty(files.Removed);
+        files.Entries.Remove(link.LinkPath);
+        Assert.True(await service.AcknowledgeCleanupAsync(link.Id, link.Revision, default));
+        Assert.False(await service.AcknowledgeCleanupAsync(link.Id, link.Revision, default));
+        Assert.Empty(await store.GetLinksAsync(default));
+        Assert.Equal(0, handler.Requests);
+        Assert.Empty(await store.GetDeletionRefreshesAsync(default));
     }
 
     [Fact]
@@ -504,8 +677,6 @@ public sealed class SymlinkServiceTests
 
         Assert.True(await service.DeleteAsync(link.Id, link.Revision, CancellationToken.None));
 
-        Assert.Equal(SymlinkOperationStatus.CleanupPending, (await StoredAsync(link.Id)).OperationStatus);
-        Assert.Equal(SymlinkSetupOutcome.Completed, await service.FinishDeletionAsync(await StoredAsync(link.Id), CancellationToken.None));
         Assert.Null(await store.GetLinkAsync(link.Id, CancellationToken.None));
         Assert.Equal([link.LinkPath], files.Removed);
         // The source is a movie file someone else paid for: it is never part of removing a link.
@@ -640,22 +811,6 @@ public sealed class SymlinkServiceTests
     }
 
     [Fact]
-    public async Task AnOwedDeletionIsFinishedWithoutRejectingThePair()
-    {
-        SymlinkLink owed = await SeedOwedRowAsync(SymlinkOperationStatus.DeletePending, SymlinkSetupStep.Completed);
-        FakeLinkFileSystem files = new();
-        files.Entries[owed.LinkPath] = owed.LinkText;
-        SymlinkService service = CreateService(new StubArrHandler(HappyRoutes()), files);
-
-        Assert.Equal(SymlinkSetupOutcome.Completed, await service.FinishDeletionAsync(await StoredAsync(owed.Id), CancellationToken.None));
-
-        Assert.Null(await store.GetLinkAsync(owed.Id, CancellationToken.None));
-        Assert.Equal([owed.LinkPath], files.Removed);
-        Assert.False(await store.IsRejectedAsync(Pair, CancellationToken.None));
-        Assert.Empty(await store.GetRejectionsAsync(CancellationToken.None));
-    }
-
-    [Fact]
     public async Task DeletionCompletesWithoutWaitingForTheTargetedLibrarySync()
     {
         SymlinkLink link = await SeedLinkAsync();
@@ -666,8 +821,6 @@ public sealed class SymlinkServiceTests
         SymlinkService service = CreateService(new StubArrHandler(HappyRoutes()), files, snapshotSync: sync);
         Assert.True(await service.DeleteAsync(link.Id, link.Revision, CancellationToken.None));
 
-        SymlinkLink journal = await StoredAsync(link.Id);
-        Assert.Equal(SymlinkSetupOutcome.Completed, await service.FinishDeletionAsync(journal, CancellationToken.None));
         Assert.Null(await store.GetLinkAsync(link.Id, CancellationToken.None));
         Assert.Equal(0, sync.Calls);
         var pending = Assert.Single(await store.GetDeletionRefreshesAsync(CancellationToken.None));
@@ -679,15 +832,10 @@ public sealed class SymlinkServiceTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task DeletionUsesItsStoredFileIdWithoutReadingTheCurrentEpisode(bool ownedPath)
+    public async Task DeletionRequiresTheLiveEpisodeFileToMatchTheRegisteredPath(bool ownedPath)
     {
-        SymlinkLink link = await SeedLinkAsync();
-        link.SonarrFileId = 99;
-        await store.UpdateLinkAsync(link, link.Revision, CancellationToken.None);
-        link = await StoredAsync(link.Id);
         FakeLinkFileSystem files = new();
-        files.Entries[link.LinkPath] = link.LinkText;
-        files.Entries[link.SourcePath] = null;
+        var link = await SeedRegisteredFileAsync(files);
         Dictionary<string, List<string>> routes = HappyRoutes();
         routes["GET /api/v3/episode/5"] =
         [
@@ -700,35 +848,22 @@ public sealed class SymlinkServiceTests
         StubArrHandler handler = new(routes);
         SymlinkService service = CreateService(handler, files);
 
-        Assert.True(await service.DeleteAsync(link.Id, link.Revision, CancellationToken.None));
-        Assert.Equal(SymlinkOperationStatus.CleanupPending, (await StoredAsync(link.Id)).OperationStatus);
-        Assert.Equal(SymlinkSetupOutcome.Completed,
-            await service.FinishDeletionAsync(await StoredAsync(link.Id), CancellationToken.None));
-
-        Assert.Equal("DELETE", Assert.Single(handler.Requests).Method);
-        Assert.DoesNotContain(handler.Requests, request => request.Path == "/api/v3/command");
-        Assert.DoesNotContain(handler.Requests, request => request.Method == "DELETE" && request.Path != "/api/v3/episodefile/99");
-        Assert.Null(await store.GetLinkAsync(link.Id, CancellationToken.None));
-        Assert.Equal([link.LinkPath], files.Removed);
+        if (ownedPath)
+        {
+            Assert.True(await service.DeleteAsync(link.Id, link.Revision, default));
+            Assert.Equal("/api/v3/episodefile/99", Assert.Single(handler.Requests, r => r.Method == "DELETE").Path);
+            Assert.Null(await store.GetLinkAsync(link.Id, default));
+            Assert.Equal([link.LinkPath], files.Removed);
+        }
+        else
+        {
+            var error = await Assert.ThrowsAsync<ApiProblemException>(() => service.DeleteAsync(link.Id, link.Revision, default));
+            Assert.Equal(409, error.StatusCode);
+            Assert.DoesNotContain(handler.Requests, request => request.Method == "DELETE");
+            Assert.Empty(files.Removed);
+            Assert.True(files.EntryExists(link.LinkPath));
+        }
         Assert.True(files.EntryExists(link.SourcePath));
-        Assert.Empty(await store.GetRejectionsAsync(CancellationToken.None));
-    }
-
-    [Fact]
-    public async Task AnOwedDeletionOfAnEntryThatIsNotALinkIsWrittenDownAgainInsteadOfRemoved()
-    {
-        SymlinkLink owed = await SeedOwedRowAsync(SymlinkOperationStatus.DeletePending, SymlinkSetupStep.Completed);
-        FakeLinkFileSystem files = new();
-        // A copy took the place of the link while the deletion was owed. Removing it would remove a file
-        // this feature never made, so the row stays with the finding instead.
-        files.Entries[owed.LinkPath] = null;
-        SymlinkService service = CreateService(new StubArrHandler(HappyRoutes()), files);
-
-        Assert.Equal(SymlinkSetupOutcome.Blocked, await service.FinishDeletionAsync(owed, CancellationToken.None));
-
-        Assert.Equal("delete-entry-not-a-link", Assert.Single((await StoredAsync(owed.Id)).Findings).Code);
-        Assert.Empty(files.Removed);
-        Assert.False(await store.IsRejectedAsync(Pair, CancellationToken.None));
     }
 
     private sealed class TargetedSyncStub : ISnapshotSyncService
@@ -777,8 +912,18 @@ public sealed class SymlinkServiceTests
         public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource<HttpResponseMessage> Reply { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public int Requests { get; private set; }
+        public Action? OnFileRead { get; init; }
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
+            if (request.Method == HttpMethod.Get)
+            {
+                if (request.RequestUri!.AbsolutePath == "/api/v3/episode/5")
+                    return new() { Content = System.Net.Http.Json.JsonContent.Create(new { id = EpisodeId, seriesId = SeriesId, episodeFileId = 99, hasFile = true }) };
+                Assert.Equal("/api/v3/episodefile/99", request.RequestUri.AbsolutePath);
+                OnFileRead?.Invoke();
+                string path = SeriesInstance($"{SymlinkFixture.SeriesFolder}/Specials/{SymlinkFixture.LinkName}");
+                return new() { Content = System.Net.Http.Json.JsonContent.Create(new { id = 99, path }) };
+            }
             Assert.Equal(HttpMethod.Delete, request.Method);
             Assert.Equal("/api/v3/episodefile/99", request.RequestUri!.AbsolutePath);
             Requests++;

@@ -1,4 +1,6 @@
 import { formatAppDate } from '../../utils/format-app-date';
+import { Clipboard } from '@angular/cdk/clipboard';
+import { MatSnackBar } from '@angular/material/snack-bar';
 import { CdkVirtualScrollViewport } from '@angular/cdk/scrolling';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -86,7 +88,7 @@ describe('LogsPage', () => {
     httpTestingController.verify();
   });
 
-  it('renders the logs page and loads entries', async () => {
+  async function renderLogs(extra: LogEntry[] = []) {
     fixture.detectChanges();
 
     const logsRequest: TestRequest = httpTestingController.expectOne((request) => {
@@ -102,29 +104,96 @@ describe('LogsPage', () => {
         source: 'Cleanup Task',
         message: 'Cleanup completed.',
       },
+      ...extra,
     ]);
 
-    await fixture.whenStable();
-    fixture.detectChanges();
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    fixture.detectChanges();
-
-    const viewport: CdkVirtualScrollViewport = getViewport();
+    const viewport = await vi.waitFor(() => {
+      fixture.detectChanges();
+      return getViewport();
+    });
+    viewport.elementRef.nativeElement.style.height = '300px';
     viewport.checkViewportSize();
-    viewport.scrollToIndex(0);
-    await fixture.whenStable();
-    fixture.detectChanges();
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    fixture.detectChanges();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('tbody tr')).toBeTruthy();
+    });
 
-    const compiled: HTMLElement = fixture.nativeElement as HTMLElement;
+    return fixture.nativeElement as HTMLElement;
+  }
 
+  it('renders the logs page and loads entries', async () => {
+    const compiled = await renderLogs();
     expect(compiled.textContent).toContain('Logs');
     expect(compiled.textContent).toContain('Logs description');
     expect(fixture.componentInstance['logsState']()).toHaveLength(1);
     expect(fixture.componentInstance['logsState']()[0].message).toBe('Cleanup completed.');
     expect(compiled.querySelector('table')).not.toBeNull();
     expect(fixture.componentInstance['filters']()[1].persist).toBe(false);
+  });
+
+  it.each(['copyCell', 'copyRow'])('copies the displayed log text via %s', async (action) => {
+    const root = await renderLogs();
+    const row = root.querySelector<HTMLTableRowElement>('tbody tr')!;
+    const cell = row.querySelector('td.mat-column-message')!;
+    const write = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
+    try {
+      cell.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 }));
+      await fixture.whenStable();
+      const items = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'));
+      items.find((item) => item.textContent.includes(action))!.click();
+      await fixture.whenStable();
+      const expected = action === 'copyCell' ? 'Cleanup completed.' : Array.from(row.cells, (cell) => cell.textContent).join('\t');
+      expect(write).toHaveBeenCalledExactlyOnceWith(expected);
+    } finally {
+      write.mockRestore();
+    }
+  });
+
+  it.each(['F10', 'ContextMenu'])('navigates log cells and opens the copy menu from the keyboard with %s', async (key) => {
+    const root = await renderLogs([{ timestamp: '2026-05-26T08:14:00Z', level: 'Error', source: 'Other', message: 'Failed.' }]);
+    const cells = root.querySelectorAll<HTMLTableCellElement>('tbody td');
+    expect(Array.from(cells).filter((cell) => cell.tabIndex === 0)).toEqual([cells[0]]);
+    cells[0].focus();
+    const press = (key: string) =>
+      document.activeElement!.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key,
+          shiftKey: key === 'F10',
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    press('ArrowUp');
+    press('ArrowLeft');
+    expect(document.activeElement).toBe(cells[0]);
+    press('ArrowRight');
+    press('ArrowRight');
+    press('ArrowDown');
+    expect(document.activeElement).toBe(cells[6]);
+    press('ArrowUp');
+    press('ArrowLeft');
+    expect(document.activeElement).toBe(cells[1]);
+    press(key);
+    await fixture.whenStable();
+    expect(document.querySelectorAll('[role="menuitem"]')).toHaveLength(2);
+    expect(fixture.componentInstance['cellText']).toBe('Information');
+    expect(fixture.componentInstance['rowText']).toContain('Cleanup completed.');
+  });
+
+  it.each([true, false])('uses the clipboard fallback without a secure context (success=%s)', async (success) => {
+    const clipboard = vi.spyOn(navigator, 'clipboard', 'get').mockReturnValue(undefined!);
+    const copy = vi.spyOn(TestBed.inject(Clipboard), 'copy').mockReturnValue(success);
+    const feedback = vi.spyOn(TestBed.inject(MatSnackBar), 'openFromComponent').mockReturnValue(undefined!);
+    try {
+      await fixture.componentInstance['copyLogText']('Selected log');
+      expect(copy).toHaveBeenCalledExactlyOnceWith('Selected log');
+      expect(feedback.mock.calls[0][1]?.data).toEqual({
+        type: success ? 'success' : 'error',
+        message: success ? 'settings.logs.copySuccess' : 'settings.logs.copyError',
+      });
+    } finally {
+      clipboard.mockRestore();
+    }
   });
 
   it('searches loaded sources and messages as case-insensitive phrases without API requests', async () => {

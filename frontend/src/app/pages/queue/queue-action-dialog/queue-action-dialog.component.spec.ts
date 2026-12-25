@@ -5,6 +5,7 @@ import { MAT_DIALOG_DATA, MatDialogRef, MatDialogState } from '@angular/material
 import { By } from '@angular/platform-browser';
 import { of, Subject, throwError } from 'rxjs';
 import { QueueAction, QueueOutcome, QueuePreview, QueueRowResult, QueueSelection } from '../../../interfaces/queue/queue-action';
+import { QueueActionMonitor } from '../../../services/queue-action-monitor';
 import { QueueApiService } from '../../../services/queue-api.service';
 import { QueueImportTableComponent } from '../queue-import-table/queue-import-table.component';
 import { entry, episodes, importFile, instance, options, sonarr } from '../testing/queue.fixtures';
@@ -74,7 +75,9 @@ describe('QueueActionDialogComponent', () => {
       },
       onDestroy: vi.fn(),
     };
-    const data: QueueDialogData = { action, selections, report, lifetime };
+    const monitor = new QueueActionMonitor(api);
+    vi.spyOn(monitor, 'report').mockImplementation(report);
+    const data: QueueDialogData = { action, selections, lifetime, monitor };
     TestBed.configureTestingModule({
       imports: [QueueActionDialogComponent],
       providers: [
@@ -113,6 +116,16 @@ describe('QueueActionDialogComponent', () => {
     expect(api.confirm).not.toHaveBeenCalled();
   });
 
+  it('includes a single file without selection controls', async () => {
+    await render();
+    expect(root.querySelector('mat-checkbox')).toBeNull();
+    expect(root.querySelector('.bulk-edit')).toBeNull();
+    expect(button().disabled).toBe(false);
+    button().click();
+    await settle();
+    expect(api.check).toHaveBeenCalledExactlyOnceWith('preview', [importFile().edit]);
+  });
+
   it.each(['missingId', 'emptyFiles'] as const)('explains %s and prevents an empty import', async (error) => {
     api.preview.mockReturnValue(of({ groups: [preview({ files: [], token: null, error })], options: null }));
     await render();
@@ -129,7 +142,6 @@ describe('QueueActionDialogComponent', () => {
       Object.assign(file.edit, invalid);
       api.preview.mockReturnValue(of({ groups: [preview({ files: [file] })], options }));
       await render();
-      selectFile();
       expect(button().disabled).toBe(true);
       expect(api.check).not.toHaveBeenCalled();
     },
@@ -166,14 +178,14 @@ describe('QueueActionDialogComponent', () => {
     expect(dialog.close).not.toHaveBeenCalled();
     expect(api.preview).toHaveBeenNthCalledWith(2, 'import', movie);
     expect(Array.from(root.querySelectorAll('td.filename > span'), (cell) => cell.textContent)).toEqual(['sample.mkv']);
-    expect(button().disabled).toBe(true);
+    expect(root.querySelector('mat-checkbox')).toBeNull();
+    expect(button().disabled).toBe(false);
   });
 
   it('does not send a command if the user closed the dialog during validation', async () => {
     const check = new Subject<QueuePreview>();
     api.check.mockReturnValue(check);
     await render();
-    selectFile();
     button().click();
     dialog.getState.mockReturnValue(MatDialogState.CLOSING);
     check.next(preview({ token: 'new' }));
@@ -189,7 +201,6 @@ describe('QueueActionDialogComponent', () => {
       Object.assign(file.edit, changes);
       api.check.mockReturnValue(of(preview({ token: 'new', files: [file] })));
       await render();
-      selectFile();
       button().click();
       await settle();
       expect(root.querySelector('[role=alert]')?.textContent).toContain('Check the file selection');
@@ -212,7 +223,6 @@ describe('QueueActionDialogComponent', () => {
   ] as const)('rejects unusable check results %o', async (result) => {
     api.check.mockReturnValue(of(preview(result)));
     await render();
-    selectFile();
     button().click();
     await settle();
     expect(root.querySelector('[role=alert]')).not.toBeNull();
@@ -223,7 +233,6 @@ describe('QueueActionDialogComponent', () => {
   it('allows another check after a temporary failure without submitting the first attempt', async () => {
     api.check.mockReturnValueOnce(throwError(() => new Error('offline')));
     await render();
-    selectFile();
     button().click();
     await settle();
     expect(api.confirm).not.toHaveBeenCalled();
@@ -238,7 +247,6 @@ describe('QueueActionDialogComponent', () => {
     const late = new Subject<typeof episodes>();
     api.episodes.mockReturnValueOnce(of(episodes)).mockReturnValueOnce(late);
     await render();
-    selectFile();
     const table: QueueImportTableComponent = fixture.debugElement.query(By.directive(QueueImportTableComponent)).componentInstance;
     const file = table.files()[0];
     file.edit.mediaId = 8;
@@ -279,10 +287,9 @@ describe('QueueActionDialogComponent', () => {
     expect(file.episodes).toEqual(episodes);
   });
 
-  it('refreshes an expired check and requires renewed selection', async () => {
+  it('refreshes an expired check and includes the single file again', async () => {
     api.check.mockReturnValue(conflict('changed'));
     await render();
-    selectFile();
     button().click();
     await settle();
     expect(button().disabled).toBe(true);
@@ -291,21 +298,21 @@ describe('QueueActionDialogComponent', () => {
     await settle();
     expect(api.preview).toHaveBeenCalledTimes(2);
     expect(api.episodes).toHaveBeenCalledTimes(2);
-    expect(root.querySelector('tbody input:checked')).toBeNull();
-    expect(button().disabled).toBe(true);
+    expect(root.querySelector('mat-checkbox')).toBeNull();
+    expect(button().disabled).toBe(false);
   });
 
-  it('stops monitoring an accepted command when the queue page is destroyed', async () => {
+  it('monitors a confirmed command after navigation without updating the closed dialog', async () => {
     api.confirm.mockReturnValue(of(running));
     await render();
-    selectFile();
     button().click();
     await settle();
     pageDestroyed = true;
     await settle(4000);
     expect(api.confirm).toHaveBeenCalledOnce();
-    expect(api.status).not.toHaveBeenCalled();
-    expect(report).toHaveBeenCalledExactlyOnceWith({ ...series, issue: 'running' });
+    expect(api.status).toHaveBeenCalledExactlyOnceWith('checked');
+    expect(report).toHaveBeenLastCalledWith({ ...series, issue: null });
+    expect(dialog.close).not.toHaveBeenCalled();
   });
 
   it('does not send remaining cancellations after navigation away from the queue', async () => {
@@ -328,9 +335,7 @@ describe('QueueActionDialogComponent', () => {
     api.status.mockReturnValueOnce(of(running));
     await render();
     const start = button();
-    expect(start.disabled).toBe(true);
     expect(start.previousElementSibling).toBe(button('.cancel-button'));
-    selectFile();
     expect(start.disabled).toBe(false);
     start.click();
     await settle();
@@ -340,7 +345,7 @@ describe('QueueActionDialogComponent', () => {
     expect(start.querySelector('.button-content > span')?.textContent?.trim()).toBe('Import');
     expect(start.querySelector('app-feedback-icon .spinning')).not.toBeNull();
     expect(start.getAttribute('aria-busy')).toBe('true');
-    expect(root.querySelector('tbody input:disabled')).not.toBeNull();
+    expect(root.querySelector('tbody .assignment button:disabled')).not.toBeNull();
     await settle(2000);
     expect(api.status).toHaveBeenCalledExactlyOnceWith('checked');
     expect(dialog.close).not.toHaveBeenCalled();
@@ -354,7 +359,6 @@ describe('QueueActionDialogComponent', () => {
     api.confirm.mockReturnValue(throwError(() => new HttpErrorResponse({ status })));
     api.status.mockReturnValueOnce(conflict('busy'));
     await render();
-    selectFile();
     button().click();
     await settle(4000);
     expect(api.status).toHaveBeenCalledTimes(2);
@@ -366,7 +370,6 @@ describe('QueueActionDialogComponent', () => {
     api.confirm.mockReturnValue(of(running));
     api.status.mockReturnValue(throwError(() => new Error('offline')));
     await render();
-    selectFile();
     button().click();
     await settle(12000);
     expect(api.status).toHaveBeenCalledTimes(4);
@@ -379,7 +382,6 @@ describe('QueueActionDialogComponent', () => {
     api.confirm.mockReturnValue(of(running));
     api.status.mockReturnValue(of({ ...success, state, succeeded: [], imported: [] }));
     await render();
-    selectFile();
     button().click();
     await settle(2000);
     expect(report).toHaveBeenLastCalledWith({ ...series, issue: state });

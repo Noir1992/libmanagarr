@@ -60,8 +60,7 @@ public sealed class SnapshotSyncService(
         }
 
         logger.LogInformation("Starting Sonarr snapshot sync for instance {InstanceName}.", instance.Name);
-        SonarrInstanceSnapshot? previousSnapshot = settings.SonarrSnapshots.FirstOrDefault(
-            currentSnapshot => currentSnapshot.InstanceId == instanceId);
+        SonarrInstanceSnapshot? previousSnapshot = settings.SonarrSnapshots.FirstOrDefault(instance.CanResume);
         bool hasSonarrLibraryHistory = await historyStore.HasLibraryHistoryAsync(
             ArrApplicationKind.Sonarr,
             instanceId,
@@ -102,12 +101,12 @@ public sealed class SnapshotSyncService(
 
     /// <summary>Refreshes one series through the same persistence pipeline as a full sync.</summary>
     public Task<SyncInstanceResult> SyncSonarrSeriesAsync(string instanceId, int seriesId, CancellationToken cancellationToken) =>
-        SyncSonarrSeriesCoreAsync(instanceId, seriesId, true, cancellationToken);
+        SyncSonarrSeriesCoreAsync(instanceId, seriesId, null, cancellationToken);
 
-    public Task<SyncInstanceResult> SyncSonarrSeriesAfterDeletionAsync(string instanceId, int seriesId, CancellationToken cancellationToken) =>
-        SyncSonarrSeriesCoreAsync(instanceId, seriesId, false, cancellationToken);
+    public Task<SyncInstanceResult> SyncSonarrSeriesAfterDeletionAsync(string instanceId, int seriesId, Guid sourceId, CancellationToken cancellationToken) =>
+        SyncSonarrSeriesCoreAsync(instanceId, seriesId, sourceId, cancellationToken);
 
-    private async Task<SyncInstanceResult> SyncSonarrSeriesCoreAsync(string instanceId, int seriesId, bool requestMatching, CancellationToken cancellationToken)
+    private async Task<SyncInstanceResult> SyncSonarrSeriesCoreAsync(string instanceId, int seriesId, Guid? deletionSourceId, CancellationToken cancellationToken)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(seriesId);
 
@@ -118,7 +117,9 @@ public sealed class SnapshotSyncService(
             AppSettings settings = await settingsService.GetAsync(cancellationToken);
             ArrInstanceSettings instance = settings.SonarrInstances.FirstOrDefault(value => value.Id == instanceId)
                 ?? throw new ApiProblemException(StatusCodes.Status404NotFound, "Sonarr instance not found", $"No Sonarr instance exists for id '{instanceId}'.");
-            SonarrInstanceSnapshot? previous = settings.SonarrSnapshots.FirstOrDefault(value => value.InstanceId == instanceId);
+            if (deletionSourceId.HasValue && deletionSourceId != instance.SnapshotSourceId)
+                throw new ApiProblemException(409, "Sonarr connection changed", "The deletion belongs to a previous connection.");
+            SonarrInstanceSnapshot? previous = settings.SonarrSnapshots.FirstOrDefault(instance.CanResume);
             // Establish the baseline once; subsequent targeted syncs never read unrelated series.
             if (previous is null || (await historyStore.GetLibraryHistoryEventsAsync(ArrApplicationKind.Sonarr, cancellationToken))
                 .Any(e => e.InstanceId == instanceId && e.NeedsHistoryBackfill))
@@ -144,7 +145,7 @@ public sealed class SnapshotSyncService(
             };
             merged.Series = merged.Series.OrderBy(value => value.Title, StringComparer.OrdinalIgnoreCase).ToList();
             await PersistSonarrSnapshotAsync(instance, previous, merged, resources, cancellationToken, seriesId: seriesId);
-            if (requestMatching) symlinkMatching.Request();
+            if (!deletionSourceId.HasValue) symlinkMatching.Request();
             logger.LogInformation("Synchronized Sonarr series {SeriesId} in instance {InstanceId}.", seriesId, instanceId);
             return new SyncInstanceResult { Message = "Sonarr series synchronized.", SyncedAt = observedAt, ItemCount = 1 };
         }
@@ -154,7 +155,10 @@ public sealed class SnapshotSyncService(
     private async Task PersistSonarrSnapshotAsync(ArrInstanceSettings instance, SonarrInstanceSnapshot? previous,
         SonarrInstanceSnapshot snapshot, IReadOnlyList<SonarrHistoryResource> resources, CancellationToken token, bool backfill = false, int? seriesId = null)
     {
-        Dictionary<int, SonarrSeriesSnapshot> priorSeries = (previous?.Series ?? []).ToDictionary(value => value.SeriesId);
+        // A single-series update cannot verify the other rows in a legacy snapshot.
+        snapshot.SourceId = seriesId.HasValue ? previous?.SourceId : instance.SnapshotSourceId;
+        Dictionary<int, SonarrSeriesSnapshot> priorSeries = previous?.SourceId is null
+            ? [] : previous.Series.ToDictionary(value => value.SeriesId);
         foreach (SonarrSeriesSnapshot series in snapshot.Series)
         {
             if (!priorSeries.TryGetValue(series.SeriesId, out SonarrSeriesSnapshot? known)
@@ -178,6 +182,8 @@ public sealed class SnapshotSyncService(
                     .Where(episode => episode.HasFile).Sum(episode => episode.File.Size ?? 0));
         if (backfill) LibraryHistoryReconciler.CompleteBackfill(combined, instance.Id);
 
+        using IDisposable lease = await settingsService.BeginUpdateAsync(token);
+        AppSettings current = await CurrentSettingsAsync(ArrApplicationKind.Sonarr, instance, token);
         await historyStore.AppendSnapshotHistoryAsync(ArrApplicationKind.Sonarr, snapshot.InstanceId, snapshot.InstanceName,
             snapshot.SyncedAt, snapshot, token);
 
@@ -186,12 +192,21 @@ public sealed class SnapshotSyncService(
 
         LibraryFilterValues filterValues = LibraryFilterValuesBuilder.Build(instance.Id, snapshot);
 
-        await settingsService.UpdateAsync(current =>
-        {
-            if (!current.SonarrInstances.Any(value => value.Id == instance.Id)) return;
-            current.SonarrSnapshots = [.. current.SonarrSnapshots.Where(value => value.InstanceId != instance.Id), snapshot];
-            current.LibraryFilterValues = [.. current.LibraryFilterValues.Where(value => value.InstanceId != instance.Id), filterValues];
-        }, token);
+        current.SonarrSnapshots = [.. current.SonarrSnapshots.Where(value => value.InstanceId != instance.Id), snapshot];
+        current.LibraryFilterValues = [.. current.LibraryFilterValues.Where(value => value.InstanceId != instance.Id), filterValues];
+        await settingsService.SaveAsync(current, token);
+    }
+
+    // Called under the settings update lease, after the remote reads and before any history or snapshot writes.
+    private async Task<AppSettings> CurrentSettingsAsync(ArrApplicationKind kind, ArrInstanceSettings source, CancellationToken token)
+    {
+        AppSettings current = await settingsService.GetAsync(token);
+        var instances = kind == ArrApplicationKind.Sonarr ? current.SonarrInstances : current.RadarrInstances;
+        if (!instances.Any(value => value.Id == source.Id && value.SnapshotSourceId == source.SnapshotSourceId
+            && value.BaseUrl == source.BaseUrl && value.ApiKey == source.ApiKey))
+            throw new ApiProblemException(StatusCodes.Status409Conflict, "Connection changed",
+                "The instance changed during synchronization. Synchronize the current connection again.");
+        return current;
     }
 
     private async Task<SyncInstanceResult> SyncRadarrAsync(
@@ -212,8 +227,7 @@ public sealed class SnapshotSyncService(
         }
 
         logger.LogInformation("Starting Radarr snapshot sync for instance {InstanceName}.", instance.Name);
-        RadarrInstanceSnapshot? previousSnapshot = settings.RadarrSnapshots.FirstOrDefault(
-            (currentSnapshot) => currentSnapshot.InstanceId == instanceId);
+        RadarrInstanceSnapshot? previousSnapshot = settings.RadarrSnapshots.FirstOrDefault(instance.CanResume);
         bool hasRadarrLibraryHistory = await historyStore.HasLibraryHistoryAsync(
             ArrApplicationKind.Radarr,
             instanceId,
@@ -221,7 +235,8 @@ public sealed class SnapshotSyncService(
         IReadOnlyList<LibraryChangeHistoryEntry> raw = await historyStore.GetLibraryHistoryEventsAsync(ArrApplicationKind.Radarr, cancellationToken);
         bool backfill = raw.Any(e => e.InstanceId == instanceId && e.NeedsHistoryBackfill);
         RadarrInstanceSnapshot snapshot = await radarrClient.FetchSnapshotAsync(instance, cancellationToken);
-        ReuseRadarrTitles(snapshot.Movies, previousSnapshot?.Movies ?? []);
+        snapshot.SourceId = instance.SnapshotSourceId;
+        if (previousSnapshot?.SourceId is not null) ReuseRadarrTitles(snapshot.Movies, previousSnapshot.Movies);
         DateTimeOffset historyStart = previousSnapshot?.SyncedAt ?? GetRadarrBootstrapDate(snapshot);
         if (!hasRadarrLibraryHistory || backfill)
         {
@@ -237,10 +252,8 @@ public sealed class SnapshotSyncService(
             snapshot,
             previousSnapshot,
             historyResources);
-        settings.RadarrSnapshots = [
-            .. settings.RadarrSnapshots.Where((currentSnapshot) => currentSnapshot.InstanceId != instanceId),
-            snapshot
-        ];
+        using IDisposable lease = await settingsService.BeginUpdateAsync(cancellationToken);
+        AppSettings current = await CurrentSettingsAsync(ArrApplicationKind.Radarr, instance, cancellationToken);
         await historyStore.AppendSnapshotHistoryAsync(
             ArrApplicationKind.Radarr,
             snapshot.InstanceId,
@@ -266,19 +279,13 @@ public sealed class SnapshotSyncService(
             cancellationToken, combinedRadarrHistory);
 
         LibraryFilterValues radarrFilterValues = LibraryFilterValuesBuilder.Build(instance.Id, snapshot);
-        settings.LibraryFilterValues = [
-            .. settings.LibraryFilterValues.Where((fv) => fv.InstanceId != instanceId),
-            radarrFilterValues
-        ];
-
-        await settingsService.UpdateAsync(current =>
-        {
-            if (!current.RadarrInstances.Any(item => item.Id == instanceId)) return;
-            // Enrichment may have finished while the full sync was reading files/history.
-            ReuseRadarrTitles(snapshot.Movies, current.RadarrSnapshots.Where(value => value.InstanceId == instanceId).SelectMany(value => value.Movies));
-            current.RadarrSnapshots = [.. current.RadarrSnapshots.Where(item => item.InstanceId != instanceId), snapshot];
-            current.LibraryFilterValues = [.. current.LibraryFilterValues.Where(item => item.InstanceId != instanceId), radarrFilterValues];
-        }, cancellationToken);
+        // Enrichment may have finished while the full sync was reading files/history.
+        ReuseRadarrTitles(snapshot.Movies, current.RadarrSnapshots
+            .Where(value => value.InstanceId == instanceId && value.SourceId == instance.SnapshotSourceId)
+            .SelectMany(value => value.Movies));
+        current.RadarrSnapshots = [.. current.RadarrSnapshots.Where(item => item.InstanceId != instanceId), snapshot];
+        current.LibraryFilterValues = [.. current.LibraryFilterValues.Where(item => item.InstanceId != instanceId), radarrFilterValues];
+        await settingsService.SaveAsync(current, cancellationToken);
 
         logger.LogInformation(
             "Completed Radarr snapshot sync for instance {InstanceName} with {ItemCount} items.",

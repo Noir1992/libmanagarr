@@ -454,6 +454,23 @@ make sure the mounted `/config` and `/app/data` directories are writable for tha
 
 ---
 
+## Removing managed symlinks
+
+LibManagarr checks the episode, file ID and mapped path before asking Sonarr to delete an
+episode file. Sonarr may remove the link from disk itself. LibManagarr only removes a remaining
+link after Sonarr confirms deletion or reports that the episode has no file. A failed request
+is never replayed automatically. If the response was lost, check Sonarr before trying again.
+
+Changing the Sonarr address or API key starts a new connection. Sync the library again.
+Before switching to another database at the same address with the same credentials, remove
+the old instance and configure a new one so old snapshots cannot be reused.
+
+For unfinished deletions from older releases, check the original Sonarr server and the link
+path. On the current release, enable **Symlinks** if necessary and confirm manual cleanup.
+Before downgrading, resolve these entries and let library refreshes finish on the current
+release. Back up the configuration and database together. Older releases may replay unfinished deletions against a different server or discard
+pending refreshes.
+
 ## Documentation
 
 | Resource                                       | Description                                              |

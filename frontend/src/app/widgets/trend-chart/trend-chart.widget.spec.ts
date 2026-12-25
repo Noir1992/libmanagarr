@@ -11,7 +11,7 @@ describe('TrendChartWidget', () => {
 
     fixture = TestBed.createComponent(TrendChartWidget);
     fixture.componentRef.setInput('chartId', 'media');
-    fixture.componentRef.setInput('title', 'Media changes');
+    fixture.componentRef.setInput('title', 'Media file count');
     fixture.componentRef.setInput('chartAccentColor', 'var(--theme-accent)');
     fixture.componentRef.setInput('chart', {
       points: [
@@ -214,7 +214,7 @@ describe('TrendChartWidget', () => {
 
     const svg: SVGElement | null = fixture.nativeElement.querySelector('svg');
     expect(svg).toBeTruthy();
-    expect(fixture.nativeElement.textContent).toContain('Media changes');
+    expect(fixture.nativeElement.textContent).toContain('Media file count');
 
     vi.spyOn(svg!, 'getBoundingClientRect').mockReturnValue({
       x: 0,

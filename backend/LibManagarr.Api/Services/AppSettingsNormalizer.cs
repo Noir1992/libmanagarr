@@ -61,6 +61,8 @@ public static class AppSettingsNormalizer
             .Select((instance) => new ArrInstanceSettings
             {
                 Id = UuidV7.IsUuidV7(instance.Id) ? instance.Id.Trim() : UuidV7.Create(),
+                CanResumeLegacySnapshot = instance.CanResumeLegacySnapshot,
+                SnapshotSourceId = instance.SnapshotSourceId == Guid.Empty ? Guid.NewGuid() : instance.SnapshotSourceId,
                 Name = instance.Name.Trim(),
                 BaseUrl = instance.BaseUrl.Trim().TrimEnd('/'),
                 ApiKey = instance.ApiKey.Trim(),

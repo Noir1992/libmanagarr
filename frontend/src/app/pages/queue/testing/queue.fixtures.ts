@@ -4,6 +4,7 @@ export function entry(overrides: Partial<QueueEntry> = {}): QueueEntry {
   return {
     queueId: 1,
     releaseTitle: 'Sample.Release.2026',
+    mediaId: null,
     mediaTitle: 'Sample Movie',
     year: 2026,
     seasonNumber: null,

@@ -1,4 +1,16 @@
-import { ChangeDetectionStrategy, Component, computed, inject, OnDestroy, OnInit, signal, WritableSignal } from '@angular/core';
+import {
+  afterRenderEffect,
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  ElementRef,
+  inject,
+  OnDestroy,
+  OnInit,
+  signal,
+  viewChild,
+  WritableSignal,
+} from '@angular/core';
 import { MatIcon } from '@angular/material/icon';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSortModule, Sort } from '@angular/material/sort';
@@ -333,6 +345,24 @@ export class CalendarPage implements OnInit, OnDestroy {
     weekDays(this.now()).map((date: Date): string => this.formatDate(date, 'EEE')),
   );
 
+  private readonly weekScroll = viewChild<ElementRef<HTMLElement>>('weekScroll');
+
+  constructor() {
+    afterRenderEffect(() => {
+      const viewport = this.weekScroll()?.nativeElement;
+      if (!viewport) return;
+      this.anchorDate();
+      const today = viewport.querySelector('.is-today');
+      if (!today) return;
+
+      const bounds = viewport.getBoundingClientRect();
+      const day = today.getBoundingClientRect();
+      if (day.left < bounds.left || day.right > bounds.right) {
+        viewport.scrollLeft += day.left - bounds.left - (bounds.width - day.width) / 2;
+      }
+    });
+  }
+
   ngOnInit(): void {
     void this.initializeAsync();
   }
@@ -514,8 +544,8 @@ export class CalendarPage implements OnInit, OnDestroy {
   private load(mode: 'load' | 'refresh' | 'poll' = 'load'): void {
     const sequence = ++this.requestSequence;
     const range = this.currentRange();
-    // Keep focused agenda rows mounted during background updates.
-    if (mode !== 'poll' || this.viewMode() !== 'agenda') this.loading.set(true);
+    // Preserve the week's scroll position and focused agenda rows during background updates.
+    if (mode !== 'poll' || this.viewMode() === 'month' || this.loadError() !== null) this.loading.set(true);
     this.loadError.set(null);
 
     this.calendarApi.fetchCalendar(dayKeyFromDate(range.start), dayKeyFromDate(range.end), this.timeZoneId, mode === 'refresh').subscribe({

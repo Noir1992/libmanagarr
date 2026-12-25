@@ -47,6 +47,7 @@ public static class SymlinkEndpoints
         group.MapPost("/symlinks/links", SaveLinkAsync).AddEndpointFilter(RequireEnabledAsync);
         group.MapPut("/symlinks/links/{id}", EditLinkAsync).AddEndpointFilter(RequireEnabledAsync);
         group.MapPost("/symlinks/links/{id}/retry", RetryLinkAsync).AddEndpointFilter(RequireEnabledAsync);
+        group.MapPost("/symlinks/links/{id}/acknowledge-cleanup", AcknowledgeCleanupAsync).AddEndpointFilter(RequireEnabledAsync);
         group.MapGet("/symlinks/choices", GetChoicesAsync);
         group.MapGet("/symlinks/links/{id}", GetLinkAsync);
         group.MapPut("/symlinks/links/{id}/follow-up", SetFollowUpAsync).AddEndpointFilter(RequireEnabledAsync);
@@ -405,6 +406,19 @@ public static class SymlinkEndpoints
         return TypedResults.Ok(LinkDto(checkedLink, SnapshotTitles.Collect(settings)));
     }
 
+    private static async Task<Results<NoContent, NotFound, ProblemHttpResult>> AcknowledgeCleanupAsync(
+        string id, RetrySymlinkRequest request, SymlinkService links, CancellationToken cancellationToken)
+    {
+        using IDisposable lease = await links.LockLinkAsync(id, cancellationToken);
+        try
+        {
+            return await links.AcknowledgeCleanupAsync(id, request.Revision, cancellationToken)
+                ? TypedResults.NoContent()
+                : TypedResults.NotFound();
+        }
+        catch (ApiProblemException exception) { return Problem(exception); }
+    }
+
     private static async Task<Results<NoContent, NotFound, ProblemHttpResult>> DeleteLinkAsync(
         string id,
         long revision,
@@ -414,7 +428,7 @@ public static class SymlinkEndpoints
         using IDisposable lease = await links.LockLinkAsync(id, cancellationToken);
         try
         {
-            return await links.DeleteAndCleanupAsync(id, revision, cancellationToken)
+            return await links.DeleteAsync(id, revision, cancellationToken)
                 ? TypedResults.NoContent()
                 : TypedResults.NotFound();
         }
@@ -630,6 +644,8 @@ public static class SymlinkEndpoints
         SymlinkLinkDto result = LinkDto(row, titles);
         result.OperationStatus = SymlinkOperationStatus.CleanupPending;
         result.CanEdit = false;
+        result.CanAcknowledgeCleanup = false;
+        result.CanFinishDeletion = false;
         return result;
     }
 
@@ -656,6 +672,8 @@ public static class SymlinkEndpoints
             LinkText = link.LinkText,
             SourcePath = link.SourcePath,
             CanEdit = SymlinkService.CanEdit(link),
+            CanAcknowledgeCleanup = SymlinkService.IsLegacyDeletion(link),
+            CanFinishDeletion = SymlinkService.CanFinishDeletion(link),
             OperationStatus = link.OperationStatus == SymlinkOperationStatus.Active && link.SetupStep != SymlinkSetupStep.Completed
                 ? SymlinkOperationStatus.Pending : link.OperationStatus,
             SetupStep = link.SetupStep,

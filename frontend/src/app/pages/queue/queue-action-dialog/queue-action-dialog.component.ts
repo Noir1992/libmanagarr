@@ -4,7 +4,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef, MatDialogState } from '@angular/material/dialog';
-import { firstValueFrom, timer } from 'rxjs';
+import { firstValueFrom } from 'rxjs';
 import {
   ImportOptions,
   QueueAction,
@@ -12,10 +12,10 @@ import {
   QueueOption,
   QueueOutcome,
   QueuePreview,
-  QueueRowResult,
   QueueSelection,
 } from '../../../interfaces/queue/queue-action';
 import { AppI18nService } from '../../../services/app-i18n.service';
+import { QueueActionMonitor } from '../../../services/queue-action-monitor';
 import { QueueApiService } from '../../../services/queue-api.service';
 import { FeedbackIconWidget } from '../../../widgets/feedback-icon/feedback-icon.widget';
 import { InfoIconWidget } from '../../../widgets/info-icon/info-icon.widget';
@@ -26,7 +26,7 @@ export interface QueueDialogData {
   action: QueueAction;
   selections: QueueSelection[];
   lifetime: DestroyRef;
-  report: (result: QueueRowResult) => void;
+  monitor: QueueActionMonitor;
 }
 
 interface Group extends QueuePreview {
@@ -148,7 +148,7 @@ export class QueueActionDialogComponent implements OnInit {
       items: preview.fileNames?.length
         ? preview.fileNames
         : [...new Set(preview.rows.map((row) => row.releaseTitle || row.mediaTitle || '#' + row.queueId))],
-      files: preview.files.map((file) => ({ ...file, selected: false, episodes: [] })),
+      files: preview.files.map((file) => ({ ...file, selected: preview.files.length === 1, episodes: [] })),
     };
   }
 
@@ -276,19 +276,20 @@ export class QueueActionDialogComponent implements OnInit {
         for (const group of section.groups) {
           if (this.data.lifetime.destroyed) return;
           if (group.token && !group.error && (!this.importing || group === this.importGroup)) {
-            this.data.report({ instance: section.instance, queueIds: group.selected, issue: 'running' });
+            this.data.monitor.report({ instance: section.instance, queueIds: group.selected, issue: 'running' });
             await this.execute(group);
           }
           monitors.push(this.finish(section, group));
         }
       }),
     );
-    // Once all confirmations have been sent, closing the dialog leaves monitoring with the page.
+    // The session monitor continues polling after the dialog or the page closes.
     this.sending = this.dialog.disableClose = false;
     this.changes.markForCheck();
     const results = await Promise.all(monitors);
+    if (this.data.lifetime.destroyed || this.dialog.getState() !== MatDialogState.OPEN) return;
     const importedCount = this.importGroup?.outcome?.imported?.length ?? 0;
-    if (this.importing && importedCount > 0 && importedCount < chosenCount && !this.data.lifetime.destroyed) {
+    if (this.importing && importedCount > 0 && importedCount < chosenCount) {
       // Partial import: keep the dialog open and reload so only the remaining files are listed.
       this.running = false;
       this.submitted = false;
@@ -305,28 +306,23 @@ export class QueueActionDialogComponent implements OnInit {
   }
 
   private async finish(section: Section, group: Group): Promise<boolean> {
-    let retries = 0;
-    while (group.outcome?.state === 'running' && !this.data.lifetime.destroyed) {
+    if (group.outcome?.state === 'running') {
       this.changes.markForCheck();
-      await firstValueFrom(timer(2000));
-      if (this.data.lifetime.destroyed) return false;
       try {
-        group.outcome = await firstValueFrom(this.api.status(group.token!));
-        retries = 0;
+        group.outcome = await this.data.monitor.waitForResult(group.token!);
+        if (!group.outcome) return false;
       } catch (error) {
-        if (++retries >= 4) {
-          group.error = issue(error);
-          group.outcome = undefined;
-        }
+        group.error = issue(error);
+        group.outcome = undefined;
       }
     }
     const state = group.outcome?.state;
     if (state === 'failed' || state === 'unconfirmed') group.error = state;
     const succeeded = group.outcome?.succeeded ?? [];
     const failed = group.selected.filter((id) => !succeeded.includes(id));
-    if (succeeded.length) this.data.report({ instance: section.instance, queueIds: succeeded, issue: null });
+    if (succeeded.length) this.data.monitor.report({ instance: section.instance, queueIds: succeeded, issue: null });
     if (failed.length && (group.outcome || group.error)) {
-      this.data.report({ instance: section.instance, queueIds: failed, issue: group.error ?? 'unconfirmed' });
+      this.data.monitor.report({ instance: section.instance, queueIds: failed, issue: group.error ?? 'unconfirmed' });
     }
     this.changes.markForCheck();
     return state === 'success' && failed.length === 0;

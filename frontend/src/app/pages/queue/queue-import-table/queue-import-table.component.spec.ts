@@ -164,6 +164,16 @@ describe('QueueImportTableComponent', () => {
     expect(open).not.toHaveBeenCalled();
   });
 
+  it('allows multiple episodes for the only file and keeps its existing assignment selected', () => {
+    fixture.componentRef.setInput('files', [files[0]]);
+    fixture.detectChanges();
+    expect(root.querySelector('mat-checkbox')).toBeNull();
+    returnValues([11, 12]);
+    root.querySelector<HTMLButtonElement>('td.mat-column-episodeIds button')!.click();
+    expect(open.mock.calls[0][1].data).toMatchObject({ multiple: true, episodeSelection: true, selected: [11], episodeFiles: undefined });
+    expect(files[0].edit.episodeIds).toEqual([11, 12]);
+  });
+
   it('replaces the episode assignment from a cell even when multiple files are selected', () => {
     select(0);
     select(1);

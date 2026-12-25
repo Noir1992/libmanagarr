@@ -18,7 +18,11 @@ export class QueueRefreshService {
     const refresh = !this.connected || areas.includes('queue');
     this.connecting = false;
     this.connected = true;
-    if (refresh) this.changes.next(true);
+    if (refresh) this.refresh();
+  }
+
+  refresh(): void {
+    this.changes.next(true);
   }
 
   disconnect(): void {

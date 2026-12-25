@@ -13,7 +13,9 @@ public static class RadarrEndpoints
         group.RequireAuthorization();
 
         group.MapGet("/{instanceId}/library", GetLibraryAsync).AddEndpointFilter(new ArrDownloadStatusFilter(ArrApplicationKind.Radarr));
-        group.MapPost("/library", PostLibraryAsync).AddEndpointFilter(new ArrDownloadStatusFilter(ArrApplicationKind.Radarr));
+        group.MapPost("/library", PostLibraryAsync)
+            .AddEndpointFilter(new QueueLibraryLookupFilter(ArrApplicationKind.Radarr))
+            .AddEndpointFilter(new ArrDownloadStatusFilter(ArrApplicationKind.Radarr));
         group.MapPost("/library/filter-values", PostFilterValuesAsync);
         group.MapGet("/{instanceId}/poster/{movieId:int}", GetPosterAsync);
 
@@ -137,7 +139,8 @@ public static class RadarrEndpoints
         foreach (ArrInstanceSettings instance in instances)
         {
             RadarrInstanceSnapshot? snapshot =
-                settings.RadarrSnapshots.FirstOrDefault(currentSnapshot => currentSnapshot.InstanceId == instance.Id);
+                filter.LiveSnapshot is RadarrInstanceSnapshot live && live.InstanceId == instance.Id
+                    ? live : settings.RadarrSnapshots.FirstOrDefault(currentSnapshot => currentSnapshot.InstanceId == instance.Id);
 
             if (snapshot is not null && syncedAt is null)
                 syncedAt = snapshot.SyncedAt;
@@ -171,6 +174,7 @@ public static class RadarrEndpoints
 
             instanceResults.Add(new RadarrLibraryInstanceResult
             {
+                SnapshotSourceId = snapshot?.SourceId,
                 InstanceId = instance.Id,
                 InstanceName = instance.Name,
                 Rows = rows
@@ -318,9 +322,10 @@ public static class RadarrEndpoints
         string instanceId,
         int movieId,
         [FromQuery] int width = 342,
+        [FromQuery] Guid? connectionId = null,
         HttpResponse httpResponse = null!,
         ISettingsService settingsService = null!,
-        IPosterCacheService posterCache = null!,
+        LibraryPosterService posters = null!,
         CancellationToken cancellationToken = default)
     {
         AppSettings settings = await settingsService.GetSnapshotAsync(cancellationToken);
@@ -340,14 +345,8 @@ public static class RadarrEndpoints
         RadarrInstanceSnapshot? snapshot =
             settings.RadarrSnapshots.FirstOrDefault((currentSnapshot) => currentSnapshot.InstanceId == instanceId);
 
-        string? remoteUrl = null;
-        if (snapshot is not null && snapshot.PosterUrls.TryGetValue(movieId, out string? url))
-        {
-            remoteUrl = url;
-        }
-
-        PosterImage? poster = await posterCache.GetOrDownloadPosterAsync(
-            $"radarr_{movieId}", remoteUrl, width, cancellationToken);
+        PosterImage? poster = await posters.GetAsync(ArrApplicationKind.Radarr, instance, snapshot,
+            movieId, connectionId, width, cancellationToken);
 
         if (poster is null)
         {

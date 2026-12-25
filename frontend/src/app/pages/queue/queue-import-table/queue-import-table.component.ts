@@ -54,7 +54,7 @@ export class QueueImportTableComponent {
     { id: 'customFormatScore', label: 'queue.column.customFormatScore' },
   ];
   protected readonly displayedColumns = computed(() => [
-    'select',
+    ...(this.files().length > 1 ? ['select'] : []),
     'name',
     ...this.editableColumns(),
     ...this.metadata.map((column) => column.id),
@@ -172,7 +172,8 @@ export class QueueImportTableComponent {
         label: field === 'episodeIds' ? this.i18n.t('queue.episodes') : this.label(field),
         options: this.choices(files[0], field),
         selected,
-        multiple: field === 'languageIds' || (field === 'episodeIds' && source === 'bulk'),
+        episodeSelection: field === 'episodeIds',
+        multiple: field === 'languageIds' || distribute || (field === 'episodeIds' && this.files().length === 1),
         episodeFiles: distribute ? files.map((file) => file.name) : undefined,
       },
     });

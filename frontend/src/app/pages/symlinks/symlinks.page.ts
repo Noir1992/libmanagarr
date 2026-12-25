@@ -366,7 +366,7 @@ export class SymlinksPage implements OnInit {
       Updating: 'symlinks.operation.Updating',
       Conflict: 'symlinks.operation.Conflict',
       DeletePending: 'symlinks.operation.DeletePending',
-      CleanupPending: 'symlinks.operation.DeletePending',
+      CleanupPending: 'symlinks.operation.CleanupPending',
     };
     return this.t(keys[status]);
   }
@@ -426,6 +426,8 @@ export class SymlinksPage implements OnInit {
   }
 
   protected operationStatus(link: SymlinkLink): string {
+    if (link.canFinishDeletion) return this.t('symlinks.cleanup.localPending');
+    if (link.canAcknowledgeCleanup) return this.t('symlinks.cleanup.blocked');
     return operationStatusLabel(
       link.operationStatus === 'Active' && link.setupStep !== 'Completed' ? 'Pending' : link.operationStatus,
       this.translate,
@@ -433,6 +435,7 @@ export class SymlinksPage implements OnInit {
   }
 
   protected operationStatusClass(link: SymlinkLink): string {
+    if (link.canAcknowledgeCleanup || link.canFinishDeletion) return this.statusClass('error');
     return this.statusClass(
       operationFeedbackState(link.operationStatus === 'Active' && link.setupStep !== 'Completed' ? 'Pending' : link.operationStatus),
     );
@@ -510,7 +513,7 @@ export class SymlinksPage implements OnInit {
     return (
       this.isRepairing(link) ||
       link.operationStatus === 'Conflict' ||
-      !!this.linkState(link.id).error ||
+      (link.setupStep !== 'Completed' && !!this.linkState(link.id).error) ||
       link.findings.some(
         (finding) =>
           !this.isInformationalFinding(finding) && !['renaming-disabled', 'source-replaced', 'restored-unchecked'].includes(finding.code),
@@ -535,6 +538,19 @@ export class SymlinksPage implements OnInit {
         remaining.delete(link.id);
         return remaining;
       });
+    }
+  }
+
+  protected async finishCleanupAsync(link: SymlinkLink): Promise<void> {
+    if (!this.featureEnabled() || this.linkState(link.id).busy) return;
+    try {
+      if (link.canFinishDeletion) {
+        await this.symlinks.deleteLink(link.id, link.revision);
+      } else if (link.canAcknowledgeCleanup && globalThis.confirm(this.t('symlinks.cleanup.question'))) {
+        await this.symlinks.acknowledgeCleanup(link.id, link.revision);
+      }
+    } catch {
+      // The action state shows conflicts on the row.
     }
   }
 

@@ -8,7 +8,6 @@ import {
   inject,
   OnInit,
   OnDestroy,
-  resource,
   Signal,
   signal,
   viewChild,
@@ -16,16 +15,16 @@ import {
 } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
-import { MatMenuModule } from '@angular/material/menu';
-import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
-import { AccountService } from './services/account.service';
+import { isActive, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AppI18nService } from './services/app-i18n.service';
 import { AuthService } from './services/auth.service';
 import { ReleasesService } from './services/releases.service';
 import { SymlinkLiveService } from './services/symlink-live.service';
 import { SymlinkService } from './services/symlink.service';
 import { RequestLiveService } from './services/request-live.service';
+import { QueueRefreshService } from './services/queue-refresh.service';
 import { QueueLiveService } from './services/queue-live.service';
+import { PullToRefreshWidget } from './widgets/pull-to-refresh/pull-to-refresh.widget';
 import { bindFavicon } from './utils/favicon';
 
 const NARROW_VIEWPORT_QUERY: string = '(max-width: 820px)';
@@ -34,7 +33,7 @@ const NAVIGATION_OPEN_STORAGE_KEY: string = 'navigation:open';
 
 @Component({
   selector: 'app-root',
-  imports: [NgTemplateOutlet, RouterLink, RouterLinkActive, RouterOutlet, MatButtonModule, MatIconModule, MatMenuModule],
+  imports: [NgTemplateOutlet, RouterLink, RouterLinkActive, RouterOutlet, MatButtonModule, MatIconModule, PullToRefreshWidget],
   templateUrl: './app.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './app.scss',
@@ -42,16 +41,12 @@ const NAVIGATION_OPEN_STORAGE_KEY: string = 'navigation:open';
 export class App implements OnInit, OnDestroy {
   private readonly i18n: AppI18nService = inject(AppI18nService);
   private readonly authService: AuthService = inject(AuthService);
-  private readonly accountService = inject(AccountService);
-  private readonly username = resource({
-    params: () => (this.authService.state() === 'authenticated' ? true : undefined),
-    loader: async () => (await this.accountService.getAccountAsync()).username,
-  });
-  protected readonly accountLabel = computed(() => (this.username.hasValue() ? this.username.value() : this.userMenuLabel()));
   private readonly releasesService: ReleasesService = inject(ReleasesService);
   private readonly symlinks = inject(SymlinkService);
   private readonly symlinkLive = inject(SymlinkLiveService);
   private readonly requestLive = inject(RequestLiveService);
+  private readonly queueActive = isActive('/queue', inject(Router), { paths: 'exact' });
+  private readonly queueUpdates = inject(QueueRefreshService);
   private readonly queueLive = inject(QueueLiveService);
   private readonly requestCountLabel = computed(() => {
     const count = this.requestLive.pending() ?? 0;
@@ -123,7 +118,7 @@ export class App implements OnInit, OnDestroy {
   protected readonly navigationOpen: WritableSignal<boolean> = signal<boolean>(false);
   protected readonly narrowViewport: WritableSignal<boolean> = signal<boolean>(false);
   protected readonly scrollToTopVisible: WritableSignal<boolean> = signal<boolean>(false);
-  private readonly contentScroll: Signal<ElementRef<HTMLDivElement> | undefined> = viewChild<ElementRef<HTMLDivElement>>('contentScroll');
+  private readonly contentScroll = viewChild('contentScroll', { read: ElementRef<HTMLElement> });
   protected readonly settingsLabel: Signal<string> = computed((): string => this.i18n.t('navigation.settings'));
   protected readonly releasesLabel: Signal<string> = computed((): string => this.i18n.t('navigation.releases'));
   protected readonly versionLabel: Signal<string> = computed((): string => this.i18n.t('navigation.version'));
@@ -131,7 +126,6 @@ export class App implements OnInit, OnDestroy {
   protected readonly updateAvailable: Signal<boolean> = this.releasesService.updateAvailable;
   protected readonly updateAvailableHint: Signal<string> = computed((): string => this.i18n.t('releases.updateAvailable'));
   protected readonly navigationToggleLabel: Signal<string> = computed((): string => this.i18n.t('navigation.toggle'));
-  protected readonly userMenuLabel: Signal<string> = computed((): string => this.i18n.t('navigation.userMenu'));
   protected readonly scrollToTopLabel: Signal<string> = computed((): string => this.i18n.t('common.scrollToTop'));
   protected readonly logoutLabel: Signal<string> = computed((): string => this.i18n.t('navigation.logout'));
   protected readonly logoutError = signal<string | null>(null);
@@ -195,9 +189,19 @@ export class App implements OnInit, OnDestroy {
   }
 
   protected onContentScroll(): void {
-    const scrollHost: HTMLDivElement | undefined = this.contentScroll()?.nativeElement;
+    const scrollHost: HTMLElement | undefined = this.contentScroll()?.nativeElement;
 
     this.scrollToTopVisible.set((scrollHost?.scrollTop ?? 0) > SCROLL_TO_TOP_THRESHOLD);
+  }
+
+  protected refreshPage(): void {
+    // A document reload would discard status polling for confirmed queue actions.
+    if (this.queueActive()) this.queueUpdates.refresh();
+    else this.reloadPage();
+  }
+
+  protected reloadPage(): void {
+    globalThis.location.reload();
   }
 
   protected scrollToTop(): void {

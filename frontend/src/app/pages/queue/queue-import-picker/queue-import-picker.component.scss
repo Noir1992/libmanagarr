@@ -59,6 +59,11 @@ mat-dialog-content {
   color: var(--theme-muted);
 }
 
+[role='alert'] {
+  color: var(--theme-warning-color);
+  overflow-wrap: anywhere;
+}
+
 .episode-plan {
   margin-bottom: 0.5rem;
   font-size: 0.85rem;

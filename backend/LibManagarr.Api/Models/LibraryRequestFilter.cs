@@ -2,6 +2,10 @@ namespace LibManagarr.Api.Models;
 
 public sealed class LibraryRequestFilter
 {
+    // A verified, single-title read for this request only. Never supplied by the browser or persisted.
+    internal IInstanceSnapshot? LiveSnapshot { get; set; }
+    public Guid? ConnectionId { get; set; }
+    public int? MediaId { get; set; }
     public IReadOnlyList<string> ExcludedFilters { get; set; } = [];
     public string? AiredFilter { get; set; }
     public string? MonitoredFilter { get; set; }

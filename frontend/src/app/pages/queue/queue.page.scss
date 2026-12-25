@@ -90,6 +90,27 @@
   font-weight: 600;
 }
 
+.queue-library-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  vertical-align: middle;
+  color: var(--theme-accent);
+  text-decoration: none;
+
+  .material-symbols-outlined {
+    font-size: 1.05rem;
+  }
+
+  &:hover,
+  &:focus-visible {
+    background: var(--theme-interactive-hover-bg);
+    border-radius: var(--theme-border-radius);
+  }
+}
+
 .queue-text {
   display: block;
   color: var(--theme-text);

@@ -13,7 +13,9 @@ public static class SonarrEndpoints
         group.RequireAuthorization();
 
         group.MapGet("/{instanceId}/library", GetLibraryAsync).AddEndpointFilter(new ArrDownloadStatusFilter(ArrApplicationKind.Sonarr));
-        group.MapPost("/library", PostLibraryAsync).AddEndpointFilter(new ArrDownloadStatusFilter(ArrApplicationKind.Sonarr));
+        group.MapPost("/library", PostLibraryAsync)
+            .AddEndpointFilter(new QueueLibraryLookupFilter(ArrApplicationKind.Sonarr))
+            .AddEndpointFilter(new ArrDownloadStatusFilter(ArrApplicationKind.Sonarr));
         group.MapPost("/library/filter-values", PostFilterValuesAsync);
         group.MapGet("/{instanceId}/poster/{seriesId:int}", GetPosterAsync);
 
@@ -150,7 +152,8 @@ public static class SonarrEndpoints
         foreach (ArrInstanceSettings instance in instances)
         {
             SonarrInstanceSnapshot? snapshot =
-                settings.SonarrSnapshots.FirstOrDefault(s => s.InstanceId == instance.Id);
+                filter.LiveSnapshot is SonarrInstanceSnapshot live && live.InstanceId == instance.Id
+                    ? live : settings.SonarrSnapshots.FirstOrDefault(s => s.InstanceId == instance.Id);
 
             if (snapshot is not null && syncedAt is null)
                 syncedAt = snapshot.SyncedAt;
@@ -224,6 +227,7 @@ public static class SonarrEndpoints
 
             instanceResults.Add(new SonarrLibraryInstanceResult
             {
+                SnapshotSourceId = snapshot?.SourceId,
                 InstanceId = instance.Id,
                 InstanceName = instance.Name,
                 Rows = rows
@@ -470,9 +474,10 @@ public static class SonarrEndpoints
         string instanceId,
         int seriesId,
         [FromQuery] int width = 342,
+        [FromQuery] Guid? connectionId = null,
         HttpResponse httpResponse = default!,
         ISettingsService settingsService = default!,
-        IPosterCacheService posterCache = default!,
+        LibraryPosterService posters = default!,
         CancellationToken cancellationToken = default)
     {
         AppSettings settings = await settingsService.GetSnapshotAsync(cancellationToken);
@@ -492,14 +497,8 @@ public static class SonarrEndpoints
         SonarrInstanceSnapshot? snapshot =
             settings.SonarrSnapshots.FirstOrDefault((currentSnapshot) => currentSnapshot.InstanceId == instanceId);
 
-        string? remoteUrl = null;
-        if (snapshot is not null && snapshot.PosterUrls.TryGetValue(seriesId, out string? url))
-        {
-            remoteUrl = url;
-        }
-
-        PosterImage? poster = await posterCache.GetOrDownloadPosterAsync(
-            $"sonarr_{seriesId}", remoteUrl, width, cancellationToken);
+        PosterImage? poster = await posters.GetAsync(ArrApplicationKind.Sonarr, instance, snapshot,
+            seriesId, connectionId, width, cancellationToken);
 
         if (poster is null)
         {

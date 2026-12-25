@@ -329,7 +329,7 @@ public sealed class SymlinkLinkEndpointTests
         files.Entries[other.LinkPath] = other.LinkText;
         Dictionary<string, List<string>> routes = SymlinkFixture.HappyRoutes();
         routes[$"GET /api/v3/episode/{other.SonarrEpisodeId}"] =
-            [$$"""{"id":{{other.SonarrEpisodeId}},"hasFile":false,"episodeFileId":0}"""];
+            [$$"""{"id":{{other.SonarrEpisodeId}},"seriesId":{{other.SonarrSeriesId}},"hasFile":false,"episodeFileId":0}"""];
         SymlinkService service = Links(new StubArrHandler(routes), files);
 
         using IDisposable busy = await service.LockLinkAsync(first.Id, CancellationToken.None);
@@ -343,9 +343,40 @@ public sealed class SymlinkLinkEndpointTests
     }
 
     [Fact]
+    public async Task LegacyCleanupCanBeAcknowledgedAfterManualReview()
+    {
+        var row = await SeedRowAsync("blocked", operation: SymlinkOperationStatus.CleanupPending);
+        row.DeletionSourceId = Guid.NewGuid();
+        row.SonarrFileId = 42;
+        Assert.True(await store.UpdateLinkAsync(row, row.Revision, default));
+        var settings = new FixedSettings(Settings());
+        var registered = (await Invoke<Ok<IReadOnlyList<SymlinkLinkDto>>>("GetLinksAsync",
+            settings, store, new DefaultHttpContext(), CancellationToken.None)).Value!;
+        var visible = Assert.Single(registered);
+        Assert.True(visible.CanAcknowledgeCleanup);
+        Assert.False(visible.CanFinishDeletion);
+        var service = Links(new StubArrHandler([]), new FakeLinkFileSystem());
+        Task<Results<NoContent, NotFound, ProblemHttpResult>> Acknowledge(long revision) =>
+            Invoke<Results<NoContent, NotFound, ProblemHttpResult>>("AcknowledgeCleanupAsync",
+                row.Id, new RetrySymlinkRequest { Revision = revision }, service, CancellationToken.None);
+        Assert.IsType<ProblemHttpResult>((await Acknowledge(visible.Revision - 1)).Result);
+        Assert.IsType<NoContent>((await Acknowledge(visible.Revision)).Result);
+        Assert.IsType<NotFound>((await Acknowledge(visible.Revision)).Result);
+    }
+
+    [Fact]
     public async Task LinksKeepTheCleanupRowUntilTheBackgroundRefreshFinishes()
     {
         SymlinkLink row = await SeedRowAsync("deleting", operation: SymlinkOperationStatus.CleanupPending);
+        row.SonarrDeletionConfirmed = true;
+        Assert.True(await store.UpdateLinkAsync(row, row.Revision, default));
+        var registered = (await Invoke<Ok<IReadOnlyList<SymlinkLinkDto>>>("GetLinksAsync",
+            new FixedSettings(Settings()), store, new DefaultHttpContext(), CancellationToken.None)).Value!;
+        var interrupted = Assert.Single(registered);
+        Assert.True(interrupted.CanFinishDeletion);
+        Assert.False(interrupted.CanAcknowledgeCleanup);
+        Assert.False(interrupted.CanEdit);
+        row.Revision++;
         Assert.True(await store.CompleteDeletionAsync(row, CancellationToken.None));
         DefaultHttpContext context = new();
         var pending = (await Invoke<Ok<IReadOnlyList<SymlinkLinkDto>>>("GetLinksAsync",
@@ -357,6 +388,8 @@ public sealed class SymlinkLinkEndpointTests
         Assert.Equal(row.SourcePath, visible.SourcePath);
         Assert.Equal(SymlinkOperationStatus.CleanupPending, visible.OperationStatus);
         Assert.False(visible.CanEdit);
+        Assert.False(visible.CanAcknowledgeCleanup);
+        Assert.False(visible.CanFinishDeletion);
         Assert.Equal("true", context.Response.Headers["X-LibManagarr-Deletion-Refresh-Pending"].ToString());
 
         await store.RemoveDeletionRefreshAsync(row.Id, CancellationToken.None);
@@ -386,6 +419,22 @@ public sealed class SymlinkLinkEndpointTests
         // Deleting a link does not reject the pairing.
         Assert.Empty(await store.GetRejectionsAsync(CancellationToken.None));
         Assert.Empty(await store.GetRejectionsAsync(CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Delete_SonarrErrorIsReturnedToTheCaller()
+    {
+        var row = await SeedRowAsync("link-1");
+        FakeLinkFileSystem files = new();
+        files.Entries[row.LinkPath] = row.LinkText;
+        var handler = new StubArrHandler([]) { Throws = new HttpRequestException("offline") };
+        var result = await Invoke<Results<NoContent, NotFound, ProblemHttpResult>>(
+            "DeleteLinkAsync", row.Id, row.Revision, Links(handler, files), CancellationToken.None);
+        var error = Assert.IsType<ProblemHttpResult>(result.Result).ProblemDetails;
+        Assert.Equal(502, error.Status);
+        Assert.Contains("Sonarr", error.Detail);
+        Assert.Empty(files.Removed);
+        Assert.Empty(await store.GetDeletionRefreshesAsync(default));
     }
 
     [Fact]

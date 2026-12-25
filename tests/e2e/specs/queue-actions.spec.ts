@@ -14,6 +14,7 @@ function pack(instanceId: string, title: string) {
     entries: [1, 2, 3].map((queueId) => ({
       queueId,
       releaseTitle: title + '.Pack',
+      mediaId: 7,
       mediaTitle: title,
       episodeNumber: queueId,
       seasonNumber: 1,
@@ -130,6 +131,89 @@ async function setup(page: Page, fileNames = ['Part.One.mkv', 'Part.Two.mkv'], e
   await expect(page.locator('tbody tr')).toHaveCount(6);
   return { instances, confirmations, checks };
 }
+
+async function mockLibrary(page: Page) {
+  const instance = (id: string) => ({ id, name: id, baseUrl: 'https://' + id + '.example.org' });
+  await page.route('**/api/settings/instances', (route) =>
+    route.fulfill({ json: { sonarrInstances: [instance('first'), instance('second')], radarrInstances: [instance('first')] } }),
+  );
+  const series = (id: string, title: string) => ({
+    instanceId: id,
+    instanceName: id,
+    rows: [{ seriesId: 7, seriesTitle: title, seriesTitleSlug: title, seasons: [], status: 'continuing' }],
+  });
+  await page.route('**/api/sonarr/instances/library', (route) => {
+    const filter = route.request().postDataJSON();
+    if (filter.mediaId && filter.connectionId !== 'connection-first') return route.fulfill({ status: 409 });
+    return route.fulfill({ json: { instances: [series('second', 'Alpha'), series('first', 'Beta')] } });
+  });
+  await page.route('**/api/radarr/instances/library', (route) => {
+    const filter = route.request().postDataJSON();
+    const movie = { movieId: 7, movieTitle: 'Beta Movie', movieTitleSlug: 'beta', status: 'released' };
+    const rows = filter.radarrInstanceFilter.includes('first') && filter.connectionId === 'connection-first' ? [movie] : [];
+    return route.fulfill({ json: { instances: [{ instanceId: 'first', instanceName: 'first', rows }] } });
+  });
+}
+
+test('opens the matching series or movie in the library even when IDs overlap or the list is filtered', async ({ page }) => {
+  const { instances } = await setup(page);
+  await mockLibrary(page);
+  const dialog = page.getByRole('dialog');
+  await page.getByRole('link', { name: 'Open Beta in the library' }).first().click();
+  await expect(page).toHaveURL(/\/library$/);
+  await expect(dialog.getByRole('heading')).toHaveText('Beta');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/queue$/);
+
+  instances[0].application = 'Radarr';
+  await page.evaluate(() => {
+    localStorage.setItem('viewMode:library', 'table');
+    window.dispatchEvent(new Event('queue-snapshot'));
+  });
+  await page.locator('[data-application="Radarr"]').getByRole('link', { name: 'Open Beta in the library' }).first().tap();
+  await expect(page).toHaveURL(/\/library$/);
+  await expect(dialog.getByRole('heading')).toHaveText('Beta Movie');
+});
+
+test('rejects an old queue link even if the new connection has the same series ID', async ({ page }) => {
+  const { instances } = await setup(page);
+  await mockLibrary(page);
+  instances[0].connectionId = 'previous-connection';
+  await page.evaluate(() => window.dispatchEvent(new Event('queue-snapshot')));
+  const link = page.getByRole('link', { name: 'Open Beta in the library' }).first();
+  await expect(link).toHaveAttribute('href', /connectionId=previous-connection/);
+  await link.click();
+  await expect(page).toHaveURL(/\/library$/);
+  await expect(page.getByText(/no longer available in the library/i).first()).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test('reports an import failure after following the busy row to the library and returning', async ({ page }) => {
+  const { confirmations } = await setup(page);
+  await mockLibrary(page);
+  let inLibrary = false;
+  await page.route('**/api/queue/actions/first', (route) =>
+    route.fulfill({ json: { state: inLibrary ? 'failed' : 'running', succeeded: [], imported: [] } }),
+  );
+  const row = page.locator('tbody tr').filter({ hasText: 'Beta' }).first();
+  await row.getByRole('button', { name: 'Adjust for import' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Import', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await expect(row.getByRole('status')).toContainText('In progress');
+  await row.getByRole('link', { name: 'Open Beta in the library' }).click();
+  await expect(dialog.getByRole('heading')).toHaveText('Beta');
+  const outcome = page.waitForResponse('**/api/queue/actions/first');
+  inLibrary = true;
+  await outcome;
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await page.goBack();
+  await expect(row.getByRole('status')).toHaveText('Action failed.');
+  expect(confirmations).toEqual(['first']);
+});
 
 test('updates download progress in place without dropping the selection', async ({ page }) => {
   const { instances } = await setup(page);
@@ -314,17 +398,18 @@ test('one Import click checks the selected files, starts the command and closes 
   const start = dialog.getByRole('button', { name: 'Import', exact: true });
   await expect(dialog.locator('mat-dialog-actions button').last()).toHaveText('Import');
   await expect(start).toBeVisible();
-  await expect(start).toBeDisabled();
-  await dialog.getByRole('checkbox', { name: 'double.mkv' }).tap();
+  await expect(dialog.getByRole('checkbox')).toHaveCount(0);
+  await expect(start).toBeEnabled();
   await dialog.getByRole('button', { name: 'Episode · Pilot' }).tap();
   const picker = page.getByRole('dialog', { name: 'Episodes' });
   await picker.getByRole('combobox', { name: 'Season', exact: true }).tap();
   await page.getByRole('option', { name: 'Season 1', exact: true }).tap();
   await expect(picker.getByText('Return')).toHaveCount(0);
-  await expect(picker.getByRole('button', { name: 'Pilot', pressed: true })).toBeVisible();
-  await picker.getByRole('button', { name: 'Part Two' }).tap();
+  await expect(picker.getByRole('checkbox', { name: 'Pilot' })).toBeChecked();
+  await picker.getByRole('checkbox', { name: 'Part Two' }).tap();
+  await picker.getByRole('button', { name: 'Apply' }).tap();
   await expect(picker).toBeHidden();
-  await expect(dialog.getByRole('button', { name: 'Episode · Part Two' })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Episode · Pilot, Part Two' })).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Check selected files' })).toHaveCount(0);
   expect(checks).toEqual([]);
   expect(confirmations).toEqual([]);
@@ -335,7 +420,7 @@ test('one Import click checks the selected files, starts the command and closes 
   await expect(start.locator('app-feedback-icon .spinning')).toBeVisible();
   await expect(dialog.getByText('In progress', { exact: false })).toBeHidden();
   await expect(dialog.getByRole('button', { name: 'Reviewed' })).toBeVisible();
-  expect(checks).toEqual([[expect.objectContaining({ episodeIds: [12] })]]);
+  expect(checks).toEqual([[expect.objectContaining({ episodeIds: [11, 12] })]]);
   await expect(dialog).toBeHidden();
   expect(confirmations).toEqual(['first']);
 });
@@ -376,8 +461,8 @@ test('bulk editing updates only the selected files and distributes episodes in f
   await apply.click();
   await dialog.getByRole('button', { name: 'Import', exact: true }).click();
   await expect(dialog.locator('tbody td.filename')).toHaveText(['skip.mkv']);
-  await expect(dialog.getByRole('checkbox', { name: 'skip.mkv' })).not.toBeChecked();
-  await expect(dialog.getByRole('button', { name: 'Import', exact: true })).toBeDisabled();
+  await expect(dialog.getByRole('checkbox')).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: 'Import', exact: true })).toBeEnabled();
   expect(confirmations).toEqual(['first']);
   expect(checks).toEqual([
     [
@@ -441,8 +526,8 @@ test('movie import checks only selected files with their latest assignments', as
   expect(checks).toEqual([]);
   await dialog.getByRole('button', { name: 'Import', exact: true }).click();
   await expect(dialog.locator('tbody td.filename')).toHaveText(['sample.mkv']);
-  await expect(dialog.getByRole('checkbox', { name: 'sample.mkv' })).not.toBeChecked();
-  await expect(dialog.getByRole('button', { name: 'Import', exact: true })).toBeDisabled();
+  await expect(dialog.getByRole('checkbox')).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: 'Import', exact: true })).toBeEnabled();
   expect(checks).toEqual([[{ fileId: 'file', mediaId: 2, episodeIds: [], qualityId: 5, languageIds: [3, 4], releaseGroup: 'Example' }]]);
   expect(confirmations).toEqual(['first']);
 });
@@ -452,7 +537,6 @@ test('a stale preview stops the import and offers to refresh it', async ({ page 
   await page.route('**/api/queue/actions/first/check', (route) => route.fulfill({ status: 409, json: { code: 'changed' } }));
   await page.locator('tbody tr').filter({ hasText: 'Beta' }).first().getByRole('button', { name: 'Adjust for import' }).click();
   const dialog = page.getByRole('dialog');
-  await dialog.getByRole('checkbox', { name: 'double.mkv' }).check();
   const start = dialog.getByRole('button', { name: 'Import', exact: true });
   await start.click();
   await expect(dialog.getByRole('alert')).toContainText('out of date');
@@ -473,7 +557,6 @@ test('closing the dialog while the file check is pending never submits a command
   });
   await page.locator('tbody tr').filter({ hasText: 'Beta' }).first().getByRole('button', { name: 'Adjust for import' }).click();
   const dialog = page.getByRole('dialog');
-  await dialog.getByRole('checkbox', { name: 'double.mkv' }).check();
   const start = dialog.getByRole('button', { name: 'Import', exact: true });
   await start.click();
   await expect(start).toBeDisabled();
@@ -497,14 +580,14 @@ test('switching series clears episodes and a failed import stays visible', async
   );
   await page.locator('tbody tr').filter({ hasText: 'Beta' }).first().getByRole('button', { name: 'Adjust for import' }).click();
   const dialog = page.getByRole('dialog', { name: /Adjust for import/ });
-  await dialog.getByRole('checkbox', { name: 'double.mkv' }).check();
   await dialog.getByRole('button', { name: 'Series · Beta' }).click();
   await page.getByRole('button', { name: 'Alpha (2020)' }).click();
   await expect(dialog.getByRole('button', { name: 'Import', exact: true })).toBeDisabled();
   await dialog.getByRole('button', { name: /Episode.*Choose/ }).click();
   const picker = page.getByRole('dialog', { name: 'Episodes' });
   await expect(picker.getByText('Pilot')).toHaveCount(0);
-  await picker.getByRole('button', { name: /Premiere/ }).click();
+  await picker.getByRole('checkbox', { name: /Premiere/ }).check();
+  await picker.getByRole('button', { name: 'Apply' }).click();
   await expect(picker).toBeHidden();
   await dialog.getByRole('button', { name: 'Import', exact: true }).click();
   await expect(dialog.getByRole('alert')).toHaveText('Action failed.');
@@ -529,7 +612,6 @@ test('an unconfirmed result stays open and confirmation uses the new preview tok
   );
   await page.locator('tbody tr').filter({ hasText: 'Beta' }).first().getByRole('button', { name: 'Adjust for import' }).click();
   const dialog = page.getByRole('dialog');
-  await dialog.getByRole('checkbox', { name: 'double.mkv' }).check();
   await dialog.getByRole('button', { name: 'Import', exact: true }).click();
   await expect(dialog.getByRole('alert')).toContainText('Import could not be verified');
   expect(confirmations).toEqual([]);
@@ -549,7 +631,6 @@ test('closing a running import keeps the affected row locked until the result ar
   const open = row.getByRole('button', { name: 'Adjust for import' });
   await open.click();
   const dialog = page.getByRole('dialog');
-  await dialog.getByRole('checkbox', { name: 'double.mkv' }).check();
   const confirmed = page.waitForResponse((response) => response.url().endsWith('/confirm'));
   const start = dialog.getByRole('button', { name: 'Import', exact: true });
   await start.click();

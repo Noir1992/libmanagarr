@@ -1,4 +1,3 @@
-import { AccountService } from './services/account.service';
 import { SymlinkService } from './services/symlink.service';
 import { SymlinkLiveService } from './services/symlink-live.service';
 import { AuthService } from './services/auth.service';
@@ -6,7 +5,11 @@ import type { MockInstance } from 'vitest';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { computed, signal, WritableSignal } from '@angular/core';
-import { provideRouter } from '@angular/router';
+import { By } from '@angular/platform-browser';
+import { provideRouter, Router } from '@angular/router';
+import { of } from 'rxjs';
+import { QueuePage } from './pages/queue/queue.page';
+import { QueueApiService } from './services/queue-api.service';
 import { ReleaseOverview } from './interfaces/releases/release-overview';
 import { ReleaseVersion } from './interfaces/releases/release-version';
 import { ReleasesService } from './services/releases.service';
@@ -42,7 +45,7 @@ describe('App', () => {
     }).compileComponents();
   });
 
-  it.each([false, true])('aligns the version icon and text with the user entry (narrow=%s)', async (narrow) => {
+  it.each([false, true])('aligns the version icon and text with the logout button (narrow=%s)', async (narrow) => {
     stubNarrowViewport(narrow);
     overview.set(overviewWith('1.3.0', false));
 
@@ -61,8 +64,8 @@ describe('App', () => {
     expect(versionEntry?.getAttribute('aria-label')).toBe("What's new");
     expect(versionEntry.querySelector('.navigation-label')?.textContent).toBe('Version: 1.3.0');
     expect(versionEntry.querySelector('mat-icon')?.textContent?.trim()).toBe('info');
-    expect(left('.navigation-version mat-icon')).toBe(left('.user-menu mat-icon'));
-    expect(left('.navigation-version .navigation-label')).toBe(left('.user-menu .navigation-label'));
+    expect(left('.navigation-version mat-icon')).toBe(left('.navigation-logout mat-icon'));
+    expect(left('.navigation-version .navigation-label')).toBe(left('.navigation-logout .navigation-label'));
   });
 
   it.each([false, true])('shows the full accessible pending count with both badges (narrow=%s)', async (narrow) => {
@@ -223,11 +226,6 @@ describe('App', () => {
   it('combines live activity and release dots in the tab icon and restores the logo on sign-out', async () => {
     const auth = signal<'anonymous' | 'authenticated'>('anonymous');
     TestBed.overrideProvider(AuthService, { useValue: { state: auth } });
-    vi.spyOn(TestBed.inject(AccountService), 'getAccountAsync').mockResolvedValue({
-      username: 'admin',
-      twoFactorEnabled: false,
-      recoveryCodesRemaining: 0,
-    });
     const requests = TestBed.inject(RequestLiveService);
     const queue = TestBed.inject(QueueLiveService);
     for (const live of [requests, queue, TestBed.inject(SymlinkLiveService)]) {
@@ -330,38 +328,6 @@ describe('App', () => {
     },
   );
 
-  it('loads the username after authentication and opens a logout-only menu above it', async () => {
-    stubNarrowViewport(false);
-    const auth = signal<'loading' | 'authenticated'>('loading');
-    TestBed.overrideProvider(AuthService, { useValue: { state: auth } });
-    vi.spyOn(TestBed.inject(SymlinkLiveService), 'start').mockImplementation(() => undefined);
-    vi.spyOn(TestBed.inject(RequestLiveService), 'start').mockImplementation(() => undefined);
-    vi.spyOn(TestBed.inject(QueueLiveService), 'start').mockImplementation(() => undefined);
-    const getAccount = vi.spyOn(TestBed.inject(AccountService), 'getAccountAsync').mockResolvedValue({
-      username: 'media-admin',
-      twoFactorEnabled: false,
-      recoveryCodesRemaining: 0,
-    });
-    const fixture = TestBed.createComponent(App);
-    await fixture.whenStable();
-    const root: HTMLElement = fixture.nativeElement;
-    const user = root.querySelector<HTMLButtonElement>('.user-menu')!;
-    expect(getAccount).not.toHaveBeenCalled();
-    expect(user.textContent).toContain('User menu');
-
-    auth.set('authenticated');
-    await fixture.whenStable();
-    expect(getAccount).toHaveBeenCalledTimes(1);
-    expect(user.textContent).toContain('media-admin');
-    user.click();
-    await fixture.whenStable();
-
-    const items = document.querySelectorAll('[role="menuitem"]');
-    expect(items).toHaveLength(1);
-    expect(items[0].textContent).toContain('Log out');
-    expect(items[0].getBoundingClientRect().bottom).toBeLessThanOrEqual(user.getBoundingClientRect().top);
-  });
-
   it('closes the mobile drawer so a logout failure stays visible', async () => {
     stubNarrowViewport(true);
     const fixture = TestBed.createComponent(App);
@@ -370,7 +336,9 @@ describe('App', () => {
     await fixture.whenStable();
     expect(isNavigationOpen(fixture)).toBe(true);
     const logout = vi.spyOn(TestBed.inject(AuthService), 'logoutAsync').mockRejectedValue(new Error('network unavailable'));
-    await fixture.componentInstance['logoutAsync']();
+    const button = fixture.nativeElement.querySelector('.navigation-logout');
+    expect(button.getAttribute('aria-label')).toBe('Log out');
+    button.click();
     await fixture.whenStable();
     expect(logout).toHaveBeenCalledTimes(1);
     expect(isNavigationOpen(fixture)).toBe(false);
@@ -397,17 +365,17 @@ describe('App', () => {
 
     const compiled: HTMLElement = fixture.nativeElement as HTMLElement;
     const navigationItem: Element | null = compiled.querySelector('.navigation-item');
-    const userMenuTrigger: Element | null = compiled.querySelector('.user-menu');
+    const logoutButton: Element | null = compiled.querySelector('.navigation-logout');
 
     expect(compiled.querySelector('.app-sidebar > .app-header .app-logo + .app-title + .navigation-toggle')).toBeTruthy();
     expect(compiled.querySelectorAll('.main-navigation > hr')).toHaveLength(2);
     expect(compiled.querySelector('a[href="/calendar"] + hr + a[href="/requests"]')).toBeTruthy();
     expect(compiled.querySelector('a[href="/symlinks"] + hr + a[href="/logs"]')).toBeTruthy();
-    expect(compiled.querySelector('a[href="/settings"] + .user-menu')).toBe(userMenuTrigger);
+    expect(compiled.querySelector('a[href="/settings"] + .navigation-logout')).toBe(logoutButton);
     expect(compiled.querySelector('.main-navigation')?.lastElementChild?.matches('.navigation-version')).toBe(true);
     expect(compiled.querySelector('.app-title')?.textContent).toContain('LibManagarr');
     expect(navigationItem?.textContent).toContain('Library');
-    expect(userMenuTrigger).toBeTruthy();
+    expect(logoutButton).toBeTruthy();
   });
 
   it('should open the navigation by default on a wide viewport', () => {
@@ -629,6 +597,78 @@ describe('App', () => {
     expect(header.inert).toBe(false);
     expect(drawer.getBoundingClientRect().right).toBe(0);
     expect(drawer.checkVisibility({ visibilityProperty: true })).toBe(false);
+  });
+
+  it('refreshes queue rows and the badge without destroying the page monitoring confirmed actions', async () => {
+    const router = TestBed.inject(Router);
+    router.resetConfig([{ path: 'queue', component: QueuePage }]);
+    const api = TestBed.inject(QueueApiService);
+    const rows = vi.spyOn(api, 'fetchQueue').mockReturnValue(of({ fetchedAt: '', instances: [] }));
+    const count = vi.spyOn(api, 'fetchCount').mockReturnValue(of({ count: 3, stale: false }));
+    const fixture = TestBed.createComponent(App);
+    const reload = vi.spyOn(fixture.componentInstance, 'reloadPage').mockImplementation(() => undefined);
+    fixture.detectChanges();
+    await router.navigateByUrl('/queue?source=test#top');
+    fixture.detectChanges();
+    const page = fixture.debugElement.query(By.directive(QueuePage)).componentInstance;
+    const live = TestBed.inject(QueueLiveService);
+    live.start();
+    try {
+      expect(rows).toHaveBeenCalledOnce();
+      expect(count).toHaveBeenCalledOnce();
+      fixture.componentInstance['refreshPage']();
+      expect(rows).toHaveBeenCalledTimes(2);
+      expect(count).toHaveBeenCalledTimes(2);
+      expect(reload).not.toHaveBeenCalled();
+      expect(fixture.debugElement.query(By.directive(QueuePage)).componentInstance).toBe(page);
+    } finally {
+      live.stop();
+    }
+  });
+
+  it('refreshes only on release after a deliberate single-finger pull from the top', () => {
+    const fixture = TestBed.createComponent(App);
+    const reload = vi.spyOn(fixture.componentInstance, 'reloadPage').mockImplementation(() => undefined);
+    fixture.detectChanges();
+    const host = makeScrollable(fixture.nativeElement);
+    const nested = document.createElement('div');
+    nested.style.cssText = 'height: 50px; overflow: auto';
+    nested.append(document.createElement('div'));
+    (nested.firstChild as HTMLElement).style.height = '300px';
+    host.prepend(nested);
+    const touch = (type: string, x = 0, y = 0, count = 1) => {
+      const touches = Array.from({ length: count }, (_, identifier) => new Touch({ identifier, target: nested, clientX: x, clientY: y }));
+      nested.dispatchEvent(new TouchEvent(type, { touches, bubbles: true }));
+      fixture.detectChanges();
+    };
+
+    for (const element of [host, nested]) {
+      element.scrollTop = 30;
+      touch('touchstart');
+      element.scrollTop = 0;
+      touch('touchmove', 0, 120);
+      touch('touchend');
+    }
+    for (const [x, y, count] of [
+      [0, 30, 1],
+      [200, 120, 1],
+      [0, 120, 2],
+      [0, -120, 1],
+    ]) {
+      touch('touchstart');
+      touch('touchmove', x, y, count);
+      touch('touchend');
+    }
+    touch('touchstart');
+    touch('touchmove', 0, 120);
+    touch('touchcancel');
+    touch('touchstart');
+    touch('touchmove', 0, 120);
+    expect(host.querySelector('.pull-to-refresh.ready')).toBeTruthy();
+    expect(reload).not.toHaveBeenCalled();
+    touch('touchend');
+    expect(reload).toHaveBeenCalledOnce();
+    expect(host.querySelector('.pull-to-refresh')).toBeNull();
   });
 
   it('should hide the scroll-to-top button while the content is not scrolled', () => {

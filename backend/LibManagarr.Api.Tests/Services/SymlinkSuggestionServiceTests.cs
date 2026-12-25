@@ -521,7 +521,7 @@ public sealed class SymlinkSuggestionServiceTests
             Id = "deleted-link", RadarrInstanceId = RadarrInstance, RadarrMovieId = 70,
             SonarrInstanceId = SonarrInstance, SonarrSeriesId = 12, SonarrEpisodeId = 5,
             LinkPath = SymlinkTestPaths.LibManagarr("series/Specials/special.mkv"),
-            OperationStatus = SymlinkOperationStatus.CleanupPending, SetupStep = SymlinkSetupStep.Completed,
+            OperationStatus = SymlinkOperationStatus.Active, SetupStep = SymlinkSetupStep.Completed,
             CreatedAt = Start, UpdatedAt = Start
         };
         await store.InsertLinkAsync(journal, CancellationToken.None);
@@ -534,7 +534,7 @@ public sealed class SymlinkSuggestionServiceTests
             files, clock, NullLogger<SymlinkService>.Instance);
 
         using (await links.LockLinkAsync(journal.Id, CancellationToken.None))
-            Assert.Equal(SymlinkSetupOutcome.Completed, await links.FinishDeletionAsync(journal, CancellationToken.None));
+            Assert.True(await links.DeleteAsync(journal.Id, journal.Revision, CancellationToken.None));
         Assert.Single(await store.GetDeletionRefreshesAsync(CancellationToken.None));
         await matching.RefreshDeletedEpisodeAsync(journal.Pair, CancellationToken.None);
 
