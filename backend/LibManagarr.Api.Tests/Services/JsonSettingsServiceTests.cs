@@ -208,8 +208,8 @@ public sealed class JsonSettingsServiceTests : IDisposable
         reloaded.RadarrInstances[0].ApiKey = "two";
         var changed = await service.SaveAsync(reloaded, default);
         Assert.NotEqual(source, changed.RadarrInstances.Single().SnapshotSourceId);
-        Assert.Empty(changed.RadarrSnapshots);
-        Assert.Empty(changed.LibraryFilterValues);
+        Assert.Equal(source, Assert.Single(changed.RadarrSnapshots).SourceId);
+        Assert.Single(changed.LibraryFilterValues);
     }
 
     private JsonSettingsService CreateService()

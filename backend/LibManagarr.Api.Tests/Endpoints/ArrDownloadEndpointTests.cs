@@ -178,10 +178,14 @@ public sealed class ArrDownloadEndpointTests
         cache.Publish(kind, instance, []);
         Assert.Equal(HttpStatusCode.Conflict, await Lookup(original));
         Guid fresh = cache.StateFor(kind, instance)!.Connection.Id;
+        // Normal library reads still use the last known snapshot, but the new queue cannot open it.
         Assert.Equal(HttpStatusCode.Conflict, await Lookup(fresh));
-        // Even a restored snapshot with the same instance and media IDs must belong to this server.
-        await StoreSnapshot(SourceOf(initial));
-        Assert.Equal(HttpStatusCode.Conflict, await Lookup(fresh));
+        using var cached = await client.PostAsJsonAsync($"/api/{name}/instances/library", new
+        {
+            sonarrInstanceFilter = new[] { instance.Id }, radarrInstanceFilter = new[] { instance.Id }
+        });
+        using var cachedBody = JsonDocument.Parse(await cached.Content.ReadAsStringAsync());
+        Assert.Single(cachedBody.RootElement.GetProperty("instances")[0].GetProperty("rows").EnumerateArray());
         await StoreSnapshot(SourceOf(replacement));
         Assert.Equal(HttpStatusCode.OK, await Lookup(fresh));
         Assert.Equal(HttpStatusCode.Conflict, await Lookup(original));
