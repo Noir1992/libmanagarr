@@ -47,7 +47,7 @@ public sealed class SymlinkSuggestionService(
     private static readonly SemaphoreSlim PassLock = new(1, 1);
 
     public Task<SymlinkMatchingRun> RefreshDeletedEpisodeAsync(SpecialMoviePair pair, CancellationToken cancellationToken, Guid? sourceId = null) =>
-        RunAsync(true, cancellationToken, pair, sourceId);
+        RunAsync(true, pair, sourceId, cancellationToken);
 
     public async Task<SymlinkMatchingRun> RefreshAsync(bool force, CancellationToken cancellationToken)
     {
@@ -55,7 +55,7 @@ public sealed class SymlinkSuggestionService(
 
         try
         {
-            return await RunAsync(force, cancellationToken, null);
+            return await RunAsync(force, null, null, cancellationToken);
         }
         finally
         {
@@ -107,7 +107,7 @@ public sealed class SymlinkSuggestionService(
     /// signature is for. <paramref name="force"/> is the „refresh suggestions" action, which re-reads
     /// even when nothing looks different, because the user just asked for it.
     /// </summary>
-    private async Task<SymlinkMatchingRun> RunAsync(bool force, CancellationToken cancellationToken, SpecialMoviePair? episodeScope, Guid? sourceId = null)
+    private async Task<SymlinkMatchingRun> RunAsync(bool force, SpecialMoviePair? episodeScope, Guid? sourceId, CancellationToken cancellationToken)
     {
         AppSettings settings = await settingsService.GetSnapshotAsync(cancellationToken);
         if (sourceId.HasValue && !settings.SonarrInstances.Any(i => i.Id == episodeScope?.SonarrInstanceId && i.SnapshotSourceId == sourceId))

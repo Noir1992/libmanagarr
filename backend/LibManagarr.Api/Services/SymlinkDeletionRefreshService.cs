@@ -22,7 +22,7 @@ public sealed class SymlinkDeletionRefreshService(
                     foreach (var episode in series.DistinctBy(r => r.Pair.SonarrEpisodeId))
                         await matching.RefreshDeletedEpisodeAsync(episode.Pair, token, instance.SnapshotSourceId);
                 }
-                else
+                else if (logger.IsEnabled(LogLevel.Information))
                 {
                     logger.LogInformation("Discarding superseded deletion refresh for Sonarr instance {InstanceId}, series {SeriesId}.",
                         series.Key.SonarrInstanceId, series.Key.SonarrSeriesId);
