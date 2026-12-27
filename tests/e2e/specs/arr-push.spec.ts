@@ -1,5 +1,14 @@
 import { expect, test } from '@playwright/test';
-import { instanceSettings, instanceSection, login, mutation, prepareAccount } from '../fixtures/app.js';
+import {
+  editConnection,
+  saveConnection,
+  instanceSettings,
+  removeConnection,
+  instanceSection,
+  login,
+  mutation,
+  prepareAccount,
+} from '../fixtures/app.js';
 import { arrRequest, configureLibrary, expected, libraryTitleCell } from '../fixtures/library.js';
 import { agents, deliver, payload, secret, setupWebhook } from '../fixtures/arr-push.js';
 
@@ -28,14 +37,24 @@ test('E19: browser webhook setup, live library activity, retries and explicit re
   });
   await login(page);
   await instanceSettings(page);
-  // A refused callback stays editable and can be retried without creating duplicate connections.
-  await instanceSection(page, 'Sonarr').getByRole('button', { name: 'Set up webhook', exact: true }).click();
-  await page.getByLabel('Callback base address', { exact: true }).fill('http://runner:1');
-  await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(page.getByRole('dialog').getByRole('alert')).toContainText(/HTTP|callback|ARR/i);
-  await page.getByLabel('Callback base address', { exact: true }).fill('http://app:8080');
-  await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(page.getByRole('dialog')).toBeHidden();
+  // Simulate a refused callback once, then retry with the default address.
+  const editor = await editConnection(page, 'Sonarr');
+  const endpoint = '**/api/settings/sonarr/*/webhook';
+  await page.route(
+    endpoint,
+    async (route) => {
+      const body = route.request().postDataJSON();
+      expect(body.callbackBaseUrl).toBe(new URL(page.url()).origin);
+      await route.continue({ postData: JSON.stringify({ ...body, callbackBaseUrl: 'http://runner:1' }) });
+    },
+    { times: 1 },
+  );
+  await editor.getByRole('switch', { name: 'Webhooks' }).click();
+  await editor.getByRole('button', { name: 'Test', exact: true }).click();
+  await editor.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(editor.getByRole('alert')).toContainText('Connection saved');
+  await editor.getByRole('button', { name: 'Retry webhook' }).click();
+  await expect(editor).toBeHidden();
   await setupWebhook(page, 'sonarr');
   await setupWebhook(page, 'radarr');
   const sonarrAgents = await agents(request, 'sonarr');
@@ -190,13 +209,11 @@ test('E19: browser webhook setup, live library activity, retries and explicit re
   await expect(page.getByRole('button', { name: 'Downloading', exact: true })).toHaveCount(2);
   await expect(page.getByRole('button', { name: 'Downloading', exact: true })).toHaveCount(0, { timeout: 150_000 });
   await instanceSettings(page);
-  await instanceSection(page, 'Sonarr').getByRole('button', { name: 'Edit webhook', exact: true }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Remove', exact: true }).click();
-  await expect(page.getByRole('dialog')).toBeHidden();
+  await editConnection(page, 'Sonarr');
+  await editor.getByRole('switch', { name: 'Webhooks' }).click();
+  await saveConnection(page);
   expect(await agents(request, 'sonarr')).toHaveLength(0);
-  await instanceSection(page, 'Radarr').getByRole('button', { name: 'Remove', exact: true }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Also remove from ARR', exact: true }).click();
-  await expect(page.getByRole('dialog')).toBeHidden();
+  await removeConnection(page, 'Radarr', 'Remove webhook');
   expect(await agents(request, 'radarr')).toHaveLength(0);
   // Stored identity still produces a cleanup choice when ARR can no longer be reached.
   await mutation(request, 'put', '/api/settings/sonarr/1', { ...instances.sonarrInstances[0], id: undefined, name: 'Unreachable copy' });
@@ -206,10 +223,23 @@ test('E19: browser webhook setup, live library activity, retries and explicit re
   const leftover = (await agents(request, 'sonarr'))[0];
   await mutation(request, 'put', '/api/settings/sonarr/1', { ...extra, baseUrl: 'http://runner:1' });
   await instanceSettings(page);
-  await instanceSection(page, 'Sonarr').getByRole('button', { name: 'Remove', exact: true }).last().click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Also remove from ARR', exact: true }).click();
-  await expect(page.getByRole('dialog')).toBeHidden();
-  await expect(instanceSection(page, 'Sonarr').getByLabel('Name*', { exact: true })).toHaveCount(1);
+  const sonarrTiles = instanceSection(page, 'Sonarr').getByRole('article');
+  await sonarrTiles.last().getByRole('button').click();
+  const webhookCalls: string[] = [];
+  page.on('request', (entry) => {
+    if (entry.url().includes('/' + extra.id + '/webhook')) webhookCalls.push(entry.method());
+  });
+  const remove = page.getByRole('dialog').getByRole('button', { name: 'Remove', exact: true });
+  const confirmation = page.getByRole('dialog', { name: 'Remove webhook' });
+  await remove.click();
+  await confirmation.getByRole('button', { name: 'Remove webhook' }).click();
+  await expect(page.getByText('Could not check or remove the webhook. The instance was kept.')).toBeVisible();
+  expect((await (await request.get('/api/settings/instances')).json()).sonarrInstances).toHaveLength(2);
+  await remove.click();
+  await confirmation.getByRole('button', { name: 'Remove only here' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect(webhookCalls).toEqual(['DELETE']);
+  await expect(sonarrTiles).toHaveCount(1);
   expect((await agents(request, 'sonarr'))[0].id).toBe(leftover.id);
   expect((await arrRequest(request, 'sonarr', `/notification/${leftover.id}`, 'delete')).ok()).toBe(true);
   await page.goto('/library');

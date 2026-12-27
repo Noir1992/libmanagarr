@@ -18,7 +18,7 @@ test('save real Arr instances, synchronize media and open details', async ({ req
   await page.reload();
   await selectConnectionsTab(page);
   for (const kind of ['Radarr', 'Sonarr'] as const) {
-    await expect(instanceSection(page, kind).getByLabel('Name*', { exact: true })).toHaveValue(`E2E ${kind}`);
+    await expect(instanceSection(page, kind).getByRole('article', { name: `E2E ${kind}` })).toBeVisible();
     await syncInstance(page, kind);
   }
   await page.goto('/library');

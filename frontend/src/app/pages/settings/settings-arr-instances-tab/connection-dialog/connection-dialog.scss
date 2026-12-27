@@ -1,0 +1,51 @@
+.title-content {
+  display: flex;
+  align-items: center;
+  gap: var(--theme-default-gap-small);
+}
+.title-content img {
+  flex-shrink: 0;
+}
+.dialog-content {
+  display: grid;
+  gap: var(--theme-default-gap);
+  font-family: var(--app-font-family), sans-serif;
+  overflow-wrap: anywhere;
+  grid-template-columns: minmax(0, 1fr);
+}
+.field-control-wrap,
+.webhook-row,
+.instance-actions,
+.save-actions {
+  display: flex;
+  align-items: center;
+}
+.field-control-wrap {
+  gap: var(--theme-default-gap-small);
+}
+.webhook-row app-info-icon {
+  margin-inline-start: 5px;
+}
+.webhook-row mat-slide-toggle {
+  margin-inline-start: var(--theme-default-gap);
+  display: flex;
+  align-items: center;
+  min-height: var(--mat-slide-toggle-touch-target-size);
+}
+input[matInput] {
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+}
+mat-dialog-actions {
+  flex-wrap: wrap;
+  gap: var(--theme-default-gap-small);
+}
+.instance-actions {
+  margin-inline-end: auto;
+}
+p,
+output {
+  margin: 0;
+  font-size: 0.88rem;
+}

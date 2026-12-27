@@ -1,0 +1,146 @@
+<div class="dialog-header">
+  <h2 mat-dialog-title class="dialog-title">
+    <span class="title-content">
+      <img [ngSrc]="'/icons/logo_' + data.kind.toLowerCase() + '.svg'" [height]="20" [width]="20" alt="" />
+      {{ i18n.t(data.instance || saved() ? 'settings.connections.editTitle' : 'settings.connections.addTitle', { kind: data.kind }) }}
+    </span>
+  </h2>
+  <button
+    type="button"
+    mat-icon-button
+    class="material-symbols-outlined close-button"
+    [attr.aria-label]="i18n.t('common.close')"
+    [disabled]="!canClose()"
+    (click)="close()"
+  >
+    close
+  </button>
+</div>
+<mat-dialog-content class="dialog-content" [formGroup]="form">
+  @if (!seerr) {
+    <div class="field">
+      <div class="field-label-row">
+        <label for="instance-name">{{ i18n.t('settings.instanceName') }}*</label>
+      </div>
+      <input id="instance-name" matInput formControlName="name" maxlength="255" spellcheck="false" [readOnly]="!!busy() || saved()" />
+      @if (form.controls.name.getError('server'); as message) {
+        <p class="field-error">{{ message }}</p>
+      }
+    </div>
+  }
+  <div class="field">
+    <div class="field-label-row">
+      <label for="instance-url">{{ i18n.t('settings.instanceUrl') }}*</label
+      ><app-info-icon [messageText]="i18n.t('settings.instanceUrl.info')" />
+    </div>
+    <input id="instance-url" type="url" matInput formControlName="baseUrl" maxlength="255" [readOnly]="!!busy() || saved()" />
+    @if (form.controls.baseUrl.getError('server'); as message) {
+      <p class="field-error">{{ message }}</p>
+    }
+  </div>
+  <div class="field">
+    <div class="field-label-row">
+      <label for="instance-api-key">{{ i18n.t('settings.instanceApiKey') }}*</label
+      ><app-info-icon [messageText]="i18n.t('settings.instanceApiKey.info')" />
+    </div>
+    <div class="field-control-wrap">
+      <input
+        id="instance-api-key"
+        [type]="visible() ? 'text' : 'password'"
+        matInput
+        formControlName="apiKey"
+        maxlength="255"
+        autocomplete="off"
+        spellcheck="false"
+        [readOnly]="!!busy() || saved()"
+      />
+      <button
+        type="button"
+        mat-icon-button
+        class="material-symbols-outlined"
+        [attr.aria-label]="i18n.t(visible() ? 'settings.connections.hideKey' : 'settings.connections.showKey')"
+        (click)="visible.set(!visible())"
+      >
+        {{ visible() ? 'visibility_off' : 'visibility' }}
+      </button>
+    </div>
+    @if (form.controls.apiKey.getError('server'); as message) {
+      <p class="field-error">{{ message }}</p>
+    }
+  </div>
+  <div class="webhook-row">
+    <label id="webhook-label" [attr.for]="webhookToggle.buttonId">{{ i18n.t('settings.push.label') }}</label>
+    <app-info-icon [messageText]="i18n.t(seerr ? 'seerr.webhook.intro' : 'settings.push.intro')" />
+    <mat-slide-toggle
+      #webhookToggle
+      aria-labelledby="webhook-label"
+      [checked]="enabled()"
+      [disabled]="!!busy() || !!conflict || saved()"
+      (change)="enabled.set($event.checked)"
+    />
+  </div>
+  @if (conflict || unknown) {
+    <output>{{ i18n.t(conflict ? 'settings.push.conflict' : 'settings.push.unreachable') }}</output>
+  }
+  @if (seerr && enabled() && (!initiallyEnabled || credentialsChanged())) {
+    <p role="alert">{{ i18n.t('seerr.webhook.warning') }}</p>
+  }
+  @if (duplicates && enabled()) {
+    <label
+      ><input type="checkbox" [checked]="consolidate()" [disabled]="!!busy() || saved()" (change)="consolidate.set(!consolidate())" />{{
+        i18n.t('settings.push.duplicates')
+      }}</label
+    >
+  }
+  @if (error()) {
+    <p class="field-error" role="alert">
+      @if (saved()) {
+        {{ i18n.t('settings.push.partial') }}
+      }
+      {{ error() }}
+    </p>
+  }
+</mat-dialog-content>
+<mat-dialog-actions align="end">
+  @if (data.actions) {
+    <div class="instance-actions">
+      <button type="button" mat-flat-button class="danger-button" [disabled]="!!busy()" (click)="runAction('remove')">
+        <span class="button-content"
+          >{{ i18n.t('settings.remove') }}<app-feedback-icon variant="inline" [state]="busy() === 'remove' ? 'loading' : null"
+        /></span>
+      </button>
+      <button
+        type="button"
+        mat-stroked-button
+        class="secondary-button"
+        [disabled]="!!busy()"
+        [matTooltip]="i18n.t('settings.sync')"
+        (click)="runAction('sync')"
+      >
+        <span class="button-content"
+          >{{ i18n.t('settings.connections.sync') }}<app-feedback-icon variant="inline" [state]="busy() === 'sync' ? 'loading' : null"
+        /></span>
+      </button>
+    </div>
+  }
+  <div class="save-actions">
+    <button
+      type="button"
+      mat-stroked-button
+      class="secondary-button test-button"
+      [disabled]="form.invalid || !!busy() || saved()"
+      [attr.aria-description]="tested() ? i18n.t('settings.connections.tested') : null"
+      (click)="test()"
+    >
+      <span class="button-content"
+        >{{ i18n.t('settings.testConnection') }}<app-feedback-icon variant="inline" [state]="testFeedback()"
+      /></span>
+    </button>
+    <button type="button" mat-stroked-button class="secondary-button save-button" [disabled]="!canSave()" (click)="save()">
+      <span class="button-content"
+        >{{ i18n.t(saved() && error() ? 'settings.push.retry' : data.instance ? 'settings.push.confirm' : 'settings.connections.create')
+        }}<app-feedback-icon variant="inline" [state]="busy() === 'save' ? 'loading' : null"
+      /></span>
+    </button>
+  </div>
+</mat-dialog-actions>

@@ -6,9 +6,9 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding-right: 12px;
-  border-bottom: 1px solid var(--theme-border-color);
-  height: 48px;
+  padding-inline: var(--theme-dialog-padding-inline);
+  border-bottom: var(--theme-dialog-divider);
+  height: var(--theme-dialog-header-height);
   h2 {
     margin: 0;
     flex: 1;
@@ -16,11 +16,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    padding: 0 0 0 24px;
-
-    &::before {
-      height: auto;
-    }
+    padding: 0;
   }
   button {
     flex-shrink: 0;

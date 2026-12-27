@@ -1,5 +1,14 @@
 import { test, expect } from '@playwright/test';
-import { credentials, prepareAccount, login, instanceSettings, instanceSection } from '../fixtures/app.js';
+import {
+  credentials,
+  prepareAccount,
+  login,
+  editConnection,
+  saveConnection,
+  instanceSettings,
+  removeConnection,
+  instanceSection,
+} from '../fixtures/app.js';
 import { configureLibrary, expected, assertTitles, arrRequest } from '../fixtures/library.js';
 import { backupTab, exportBackup, selectArchive, validateArchive } from '../fixtures/backup.js';
 import { logout } from '../fixtures/account.js';
@@ -17,11 +26,12 @@ test('E12: applying a backup restarts the real host and restores settings and li
   await instanceSettings(page);
   const section = instanceSection(page, 'Sonarr');
   const renamed = page.waitForResponse((response) => /\/sonarr\/0$/i.test(response.url()) && response.request().method() === 'PUT');
-  await section.getByLabel('Name*', { exact: true }).fill('Changed after backup');
-  await section.getByLabel('Name*', { exact: true }).press('Tab');
+  const dialog = await editConnection(page, 'Sonarr');
+  await dialog.getByLabel('Name*', { exact: true }).fill('Changed after backup');
+  await saveConnection(page);
   expect((await renamed).ok()).toBe(true);
   const removed = page.waitForResponse((response) => /\/radarr\/0$/i.test(response.url()) && response.request().method() === 'DELETE');
-  await instanceSection(page, 'Radarr').getByRole('button', { name: 'Remove', exact: true }).click();
+  await removeConnection(page, 'Radarr');
   expect((await removed).ok()).toBe(true);
   await page.goto('/library');
   await expect(page.getByRole('heading', { name: 'Library (2)', exact: true })).toBeVisible();
@@ -65,7 +75,7 @@ test('E12: applying a backup restarts the real host and restores settings and li
       async () => {
         try {
           await instanceSettings(page);
-          return await section.getByLabel('Name*', { exact: true }).inputValue({ timeout: 5_000 });
+          return await section.locator('.instance-name').innerText({ timeout: 5_000 });
         } catch {
           return '';
         }

@@ -1,290 +1,233 @@
-import { signal, WritableSignal } from '@angular/core';
-import type { MockInstance } from 'vitest';
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { TestBed } from '@angular/core/testing';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { AppI18nService } from '../../../services/app-i18n.service';
+import { MatDialog, MatDialogRef } from '@angular/material/dialog';
+import { of, Subject } from 'rxjs';
 import { AppSettingsService } from '../../../services/app-settings.service';
-import { SettingsArrInstancesTabWidget } from './settings-arr-instances-tab.widget';
+import { RequestsService } from '../../../services/requests.service';
 import { ArrWebhookApiService } from '../../../services/arr-webhook-api.service';
-import { MatDialog } from '@angular/material/dialog';
-import { of } from 'rxjs';
+import { SeerrWebhookApiService } from '../../../services/seerr-webhook-api.service';
+import { SettingsArrInstancesTabWidget } from './settings-arr-instances-tab.widget';
+import { ConnectionDialog } from './connection-dialog/connection-dialog';
+import { RemoveConnectionDialog } from './remove-connection-dialog';
 
-describe('SettingsInstancesTabWidget', () => {
-  let fixture: ComponentFixture<SettingsArrInstancesTabWidget>;
-  let snackBarOpenFromComponentSpy: MockInstance;
-  let sonarrInstancesSignal: WritableSignal<
-    {
-      id: string;
-      name: string;
-      baseUrl: string;
-      apiKey: string;
-    }[]
-  >;
-  let radarrInstancesSignal: WritableSignal<
-    {
-      id: string;
-      name: string;
-      baseUrl: string;
-      apiKey: string;
-    }[]
-  >;
-  let seerrInstanceSignal: WritableSignal<{
-    id: string;
-    baseUrl: string;
-    apiKey: string;
-  } | null>;
-
-  const sonarrInstances = [
-    {
-      id: 'sonarr-1',
-      name: 'Instance',
-      baseUrl: 'http://localhost',
-      apiKey: 'secret',
-    },
-  ];
-
-  const radarrInstances = [
-    {
-      id: 'radarr-1',
-      name: 'Instance',
-      baseUrl: 'http://localhost',
-      apiKey: 'secret',
-    },
-  ];
-
-  const i18nStub: Pick<AppI18nService, 't'> = {
-    t: (key: string): string =>
-      ({
-        'settings.instancesTab': 'Instances',
-        'settings.instancesTab.description': 'Instance settings',
-        'settings.sonarr': 'Sonarr',
-        'settings.radarr': 'Radarr',
-        'settings.seerr': 'Seerr',
-        'settings.addInstance': 'Add instance',
-        'common.noInstanceConfigured': 'No instance configured',
-        'settings.instanceName': 'Name',
-        'settings.instanceUrl': 'URL',
-        'settings.instanceUrl.info': 'URL info',
-        'settings.instanceApiKey': 'API key',
-        'settings.instanceApiKey.info': 'API key info',
-        'settings.deleteSuccess': 'Deleted',
-        'settings.deleteError': 'Delete error',
-        'settings.unsavedChangesNewInstance': 'New instance',
-        'common.info': 'info',
-      })[key] ?? key,
-  } as Pick<AppI18nService, 't'>;
-
-  let settingsServiceStub: Pick<
-    AppSettingsService,
-    | 'loadInstances'
-    | 'loadSeerrInstance'
-    | 'deleteSonarrInstance'
-    | 'deleteRadarrInstance'
-    | 'deleteSeerrInstance'
-    | 'sonarrInstances'
-    | 'radarrInstances'
-    | 'seerrInstance'
-    | 'isSyncing'
-  >;
-
-  beforeEach(async () => {
-    sonarrInstancesSignal = signal([...sonarrInstances]);
-    radarrInstancesSignal = signal([...radarrInstances]);
-    seerrInstanceSignal = signal(null);
-    settingsServiceStub = {
-      loadInstances: vi.fn().mockResolvedValue(undefined),
-      loadSeerrInstance: vi.fn().mockResolvedValue(undefined),
-      deleteSonarrInstance: vi.fn().mockImplementation(async (index: number) => {
-        sonarrInstancesSignal.update((current) => current.filter((_, currentIndex) => currentIndex !== index));
-      }),
-      deleteRadarrInstance: vi.fn().mockImplementation(async (index: number) => {
-        radarrInstancesSignal.update((current) => current.filter((_, currentIndex) => currentIndex !== index));
-      }),
-      deleteSeerrInstance: vi.fn().mockImplementation(async () => {
-        seerrInstanceSignal.set(null);
-      }),
-      sonarrInstances: sonarrInstancesSignal,
-      radarrInstances: radarrInstancesSignal,
-      seerrInstance: seerrInstanceSignal,
-      isSyncing: () => false,
-    };
-
-    await TestBed.configureTestingModule({
-      imports: [SettingsArrInstancesTabWidget],
+describe('SettingsArrInstancesTabWidget', () => {
+  const instance = { id: 'a', name: 'Movies', baseUrl: 'https://movies', apiKey: 'secret' };
+  const settings = {
+    loadInstances: vi.fn(),
+    loadSeerrInstance: vi.fn(),
+    radarrInstances: () => [instance, { ...instance, name: 'Family', id: 'b' }],
+    sonarrInstances: () => [{ ...instance, name: 'Series', id: 'c', webhookVerifiedAt: '2026-01-01T00:00:00Z' }],
+    seerrInstance: vi.fn(),
+    isSyncing: vi.fn(),
+    syncInstance: vi.fn(),
+    deleteRadarrInstance: vi.fn(),
+    deleteSonarrInstance: vi.fn(),
+    deleteSeerrInstance: vi.fn(),
+  };
+  const arr = { get: vi.fn(), remove: vi.fn() };
+  const seerr = { get: vi.fn(), remove: vi.fn() };
+  const requests = { loadAsync: vi.fn(), loading: vi.fn(), loadError: vi.fn(), notConfigured: vi.fn() };
+  const open = vi.fn();
+  const toast = vi.fn();
+  const onStart = vi.fn();
+  let tab: SettingsArrInstancesTabWidget;
+  let root: HTMLElement;
+  async function render() {
+    TestBed.configureTestingModule({
       providers: [
-        {
-          provide: ArrWebhookApiService,
-          useValue: {
-            get: vi.fn().mockResolvedValue({ configured: false, reachable: true, hasStoredIdentity: false, agentId: null }),
-            remove: vi.fn().mockResolvedValue(undefined),
-          },
-        },
-        { provide: AppI18nService, useValue: i18nStub },
-        { provide: AppSettingsService, useValue: settingsServiceStub },
+        { provide: AppSettingsService, useValue: settings },
+        { provide: RequestsService, useValue: requests },
+        { provide: MatDialog, useValue: { open } },
+        { provide: MatSnackBar, useValue: { openFromComponent: toast } },
+        { provide: ArrWebhookApiService, useValue: arr },
+        { provide: SeerrWebhookApiService, useValue: seerr },
       ],
-    }).compileComponents();
-
-    fixture = TestBed.createComponent(SettingsArrInstancesTabWidget);
-    fixture.detectChanges();
-    await fixture.whenStable();
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    fixture.detectChanges();
-    snackBarOpenFromComponentSpy = vi.spyOn(fixture.debugElement.injector.get(MatSnackBar), 'openFromComponent');
-  });
-
-  it('renders both instance sections', () => {
-    const compiled: HTMLElement = fixture.nativeElement as HTMLElement;
-
-    expect(compiled.textContent).toContain('Instance settings');
-    expect(compiled.textContent).toContain('Sonarr');
-    expect(compiled.textContent).toContain('Radarr');
-  });
-
-  it('shows an empty state in both instance containers when no instances are configured', async () => {
-    sonarrInstancesSignal.set([]);
-    radarrInstancesSignal.set([]);
-    const emptyFixture: ComponentFixture<SettingsArrInstancesTabWidget> = TestBed.createComponent(SettingsArrInstancesTabWidget);
-    emptyFixture.detectChanges();
-    await emptyFixture.whenStable();
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    emptyFixture.detectChanges();
-
-    const compiled: HTMLElement = emptyFixture.nativeElement as HTMLElement;
-    const emptyStates: NodeListOf<HTMLElement> = compiled.querySelectorAll('.instance-empty-state');
-
-    expect(emptyStates).toHaveLength(2);
-    expect(emptyStates[0]?.textContent).toContain('No instance configured');
-    expect(emptyStates[1]?.textContent).toContain('No instance configured');
-    expect(compiled.querySelector('app-settings-arr-instance-card')).toBeNull();
-  });
-
-  it('adds a Sonarr instance locally', async () => {
-    const initialLength: number = fixture.componentInstance['sonarrInstancesForm'].length;
-    const addButton: HTMLButtonElement = fixture.nativeElement.querySelectorAll('.card-header .secondary-button')[1];
-    addButton.click();
-    await fixture.whenStable();
-    fixture.detectChanges();
-
-    expect(fixture.componentInstance['sonarrInstancesForm']).toHaveLength(initialLength + 1);
-  });
-
-  it('removes a Radarr instance through the backend service', async () => {
-    await fixture.componentInstance['removeRadarrInstanceAsync'](0);
-    await fixture.whenStable();
-    fixture.detectChanges();
-
-    expect(settingsServiceStub.deleteRadarrInstance).toHaveBeenCalledTimes(1);
-    expect(snackBarOpenFromComponentSpy).toHaveBeenCalled();
-    expect(fixture.componentInstance['radarrInstancesForm']).toHaveLength(0);
-  });
-
-  it('removes a new Sonarr instance locally without calling the backend', async () => {
-    await fixture.componentInstance['addSonarrInstanceAsync']();
-
-    await fixture.componentInstance['removeSonarrInstanceAsync'](1);
-    await fixture.whenStable();
-    fixture.detectChanges();
-
-    expect(settingsServiceStub.deleteSonarrInstance).not.toHaveBeenCalled();
-    expect(fixture.componentInstance['sonarrInstancesForm']).toHaveLength(1);
-  });
-
-  it('cancelling removal with a stored hook keeps both the instance and its ARR agent', async () => {
-    const webhooks = TestBed.inject(ArrWebhookApiService);
-    vi.mocked(webhooks.get).mockResolvedValue({
-      configured: true,
-      reachable: true,
-      hasStoredIdentity: true,
-      agentId: 7,
-      agentName: 'LibManagarr',
-      callbackMatches: true,
-      ownershipConflict: false,
-      eventNames: [],
-      duplicates: 0,
-      callbackUrl: 'http://app/api/integrations/arr-events/sonarr-1',
     });
-    vi.spyOn(TestBed.inject(MatDialog), 'open').mockReturnValue({ afterClosed: () => of(undefined) } as never);
-    await fixture.componentInstance['removeSonarrInstanceAsync'](0);
-    expect(settingsServiceStub.deleteSonarrInstance).not.toHaveBeenCalled();
-    expect(webhooks.remove).not.toHaveBeenCalled();
-    expect(fixture.componentInstance['sonarrInstancesForm']).toHaveLength(1);
-  });
-
-  it.each(['instanceOnly', 'removeAgent'])('honours the %s choice when deleting an instance', async (choice) => {
-    const webhooks = TestBed.inject(ArrWebhookApiService);
-    vi.mocked(webhooks.get).mockResolvedValue({
-      configured: true,
-      reachable: true,
-      hasStoredIdentity: true,
-      agentId: 7,
-      agentName: 'LibManagarr',
-      callbackMatches: true,
-      ownershipConflict: false,
-      eventNames: [],
-      duplicates: 0,
-      callbackUrl: 'http://app/api/integrations/arr-events/sonarr-1',
-    });
-    vi.spyOn(TestBed.inject(MatDialog), 'open').mockReturnValue({ afterClosed: () => of(choice) } as never);
-    await fixture.componentInstance['removeSonarrInstanceAsync'](0);
-    expect(settingsServiceStub.deleteSonarrInstance).toHaveBeenCalledExactlyOnceWith(0);
-    expect(webhooks.remove).toHaveBeenCalledTimes(choice === 'removeAgent' ? 1 : 0);
-  });
-
-  it('an unreachable ARR cannot prevent instance deletion after cleanup is requested', async () => {
-    const webhooks = TestBed.inject(ArrWebhookApiService);
-    vi.mocked(webhooks.get).mockResolvedValue({
-      configured: false,
-      reachable: false,
-      hasStoredIdentity: true,
-      agentId: 7,
-      agentName: null,
-      callbackMatches: false,
-      ownershipConflict: false,
-      eventNames: [],
-      duplicates: 0,
-      callbackUrl: 'http://app/api/integrations/arr-events/sonarr-1',
-    });
-    vi.mocked(webhooks.remove).mockRejectedValue(new Error('ARR unavailable'));
-    vi.spyOn(TestBed.inject(MatDialog), 'open').mockReturnValue({ afterClosed: () => of('removeAgent') } as never);
-    await fixture.componentInstance['removeSonarrInstanceAsync'](0);
-    expect(webhooks.remove).toHaveBeenCalledExactlyOnceWith('Sonarr', 'sonarr-1');
-    expect(settingsServiceStub.deleteSonarrInstance).toHaveBeenCalledExactlyOnceWith(0);
-    expect(snackBarOpenFromComponentSpy).toHaveBeenCalled();
-    expect(fixture.componentInstance['sonarrInstancesForm']).toHaveLength(0);
-  });
-
-  it('discards pending instance edits when navigation is confirmed', () => {
-    const confirmTarget: typeof globalThis & {
-      confirm: (message?: string) => boolean;
-    } = globalThis as typeof globalThis & {
-      confirm: (message?: string) => boolean;
-    };
-    vi.spyOn(confirmTarget, 'confirm').mockReturnValue(true);
-
-    fixture.componentInstance['sonarrInstancesForm'].at(0).controls.name.setValue('Changed');
-    fixture.componentInstance['sonarrInstancesForm'].at(0).controls.name.markAsDirty();
-
-    expect(fixture.componentInstance.canDeactivate()).toBe(true);
-    expect(fixture.componentInstance['sonarrInstancesForm'].at(0).controls.name.getRawValue()).toBe('Instance');
-    expect(fixture.componentInstance['sonarrInstancesForm'].dirty).toBe(false);
-  });
-
-  it('renders the Seerr section with its own configuration card', () => {
-    const compiled: HTMLElement = fixture.nativeElement as HTMLElement;
-
-    expect(compiled.textContent).toContain('Seerr');
-    expect(compiled.querySelectorAll('app-settings-seerr-card')).toHaveLength(1);
-  });
-
-  it('removes the Seerr configuration through the backend service', async () => {
-    seerrInstanceSignal.set({ id: 'seerr-1', baseUrl: 'http://localhost:5055', apiKey: 'secret' });
-
-    await fixture.componentInstance['removeSeerrInstanceAsync']();
+    const fixture = TestBed.createComponent(SettingsArrInstancesTabWidget);
+    tab = fixture.componentInstance;
+    root = fixture.nativeElement;
+    fixture.detectChanges();
+    await vi.waitFor(() => expect(tab['loaded']() || tab['failed']()).toBe(true));
     await fixture.whenStable();
     fixture.detectChanges();
+  }
+  beforeEach(() => {
+    vi.resetAllMocks();
+    settings.seerrInstance.mockReturnValue({ ...instance, id: 's' });
+    arr.get.mockResolvedValue({ reachable: true, configured: false, hasStoredIdentity: false });
+    seerr.get.mockResolvedValue({ reachable: true, configured: true });
+    open.mockReturnValue({ afterClosed: () => of(undefined) });
+  });
 
-    expect(settingsServiceStub.deleteSeerrInstance).toHaveBeenCalledTimes(1);
-    expect(snackBarOpenFromComponentSpy).toHaveBeenCalled();
-    expect(fixture.componentInstance['seerrFormState']().controls.id.getRawValue()).toBe('');
+  it('groups saved connections, masks secrets and distinguishes unknown from disabled', async () => {
+    arr.get.mockRejectedValueOnce(new Error('Offline'));
+    await render();
+    expect(root.querySelectorAll('.card')).toHaveLength(3);
+    expect(root.querySelectorAll('.add')).toHaveLength(2);
+    expect(root.querySelectorAll('article')).toHaveLength(4);
+    expect(root.textContent).not.toContain('secret');
+    expect(root.querySelectorAll('input')).toHaveLength(0);
+    expect([...root.querySelectorAll('.badge')].map((e) => e.textContent?.trim())).toEqual(['Unknown', 'Off', 'Off', 'On']);
+    expect(root.querySelectorAll('article button')).toHaveLength(4);
+  });
+
+  it('opens the editor from the entire tile and keeps it open on backdrop clicks', async () => {
+    await render();
+    const tile = root.querySelector<HTMLButtonElement>('button.instance-card')!;
+    expect(tile.querySelector('.instance-name + .instance-url')?.textContent?.trim()).toBe(instance.baseUrl);
+    tile.click();
+    const actions = open.mock.lastCall?.[1].data.actions;
+    await actions.sync();
+    expect(settings.syncInstance).toHaveBeenCalledExactlyOnceWith('Radarr', instance.id);
+    expect(await actions.remove(onStart)).toBe(true);
+    expect(open).toHaveBeenCalledExactlyOnceWith(
+      ConnectionDialog,
+      expect.objectContaining({ disableClose: true, data: expect.objectContaining({ instance }) }),
+    );
+    expect(settings.deleteRadarrInstance).toHaveBeenCalledExactlyOnceWith(0);
+  });
+
+  it('uses the editor for existing and new instances, including the empty Seerr slot', async () => {
+    settings.seerrInstance.mockReturnValue(null);
+    await render();
+    expect(root.querySelectorAll('.add')).toHaveLength(3);
+    const groups = tab['groups']();
+    await tab['edit'](groups[0], 0);
+    expect(open).toHaveBeenCalledWith(ConnectionDialog, expect.objectContaining({ data: expect.objectContaining({ index: 0, instance }) }));
+    await tab['edit'](groups[0]);
+    expect(open.mock.lastCall?.[1].data.index).toBe(2);
+    await tab['edit'](groups[2]);
+    expect(open.mock.lastCall?.[1].data.kind).toBe('Seerr');
+    expect(tab.canDeactivate()).toBe(true);
+  });
+
+  it('checks pending edits instead of treating an open dialog as unsaved', async () => {
+    await render();
+    const closed = new Subject<void>();
+    const canDeactivate = vi.fn().mockReturnValue(true);
+    open.mockReturnValue({ componentInstance: { canDeactivate }, afterClosed: () => closed });
+    const editing = tab['edit'](tab['groups']()[0], 0);
+    expect(tab.canDeactivate()).toBe(true);
+    canDeactivate.mockReturnValue(false);
+    expect(tab.canDeactivate()).toBe(false);
+    closed.next();
+    await editing;
+    expect(tab.canDeactivate()).toBe(true);
+  });
+
+  it('blocks creation on load failure and allows retry', async () => {
+    settings.loadInstances.mockRejectedValueOnce(new Error('Offline'));
+    await render();
+    expect(root.querySelector('[role=alert]')).not.toBeNull();
+    expect(root.querySelector('.add')).toBeNull();
+    await tab['load']();
+    expect(tab['loaded']()).toBe(true);
+  });
+
+  it('syncs snapshots or Seerr requests and shows failures', async () => {
+    await render();
+    await tab['sync']('Radarr', 'b');
+    settings.isSyncing.mockReturnValue(true);
+    await tab['sync']('Sonarr', 'c');
+    expect(settings.syncInstance).toHaveBeenCalledExactlyOnceWith('Radarr', 'b');
+    requests.loadError.mockReturnValue('Offline');
+    await tab['sync']('Seerr', 's');
+    expect(requests.loadAsync).toHaveBeenCalledOnce();
+    expect(toast).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ data: { type: 'error', message: 'Offline' } }));
+  });
+
+  it('removes unverified connections directly, even with a pending agent or conflict', async () => {
+    arr.get.mockResolvedValue({ configured: false, hasStoredIdentity: true, agentId: 7, ownershipConflict: true });
+    seerr.get.mockResolvedValue({ configured: false, hasWebhook: true });
+    await render();
+    const groups = tab['groups']();
+    arr.get.mockClear();
+    seerr.get.mockClear();
+    expect(await tab['remove'](groups[0], 1, onStart)).toBe(true);
+    expect(await tab['remove'](groups[2], 0, onStart)).toBe(true);
+    expect(onStart).toHaveBeenCalledTimes(2);
+    expect(open).not.toHaveBeenCalled();
+    expect(settings.deleteRadarrInstance).toHaveBeenCalledExactlyOnceWith(1);
+    expect(settings.deleteSeerrInstance).toHaveBeenCalledOnce();
+    expect(arr.get).not.toHaveBeenCalled();
+    expect(seerr.get).not.toHaveBeenCalled();
+    expect(arr.remove).not.toHaveBeenCalled();
+    expect(seerr.remove).not.toHaveBeenCalled();
+  });
+
+  it('uses the locally verified webhook when offline and honours cancel and local-only deletion', async () => {
+    arr.get.mockRejectedValue(new Error('Offline'));
+    await render();
+    const group = tab['groups']()[1];
+    arr.get.mockClear();
+    expect(await tab['remove'](group, 0, onStart)).toBe(false);
+    expect(onStart).not.toHaveBeenCalled();
+    expect(open).toHaveBeenCalledWith(RemoveConnectionDialog, expect.objectContaining({ disableClose: true }));
+    expect(settings.deleteSonarrInstance).not.toHaveBeenCalled();
+    open.mockReturnValue({ afterClosed: () => of('instanceOnly') });
+    expect(await tab['remove'](group, 0, onStart)).toBe(true);
+    expect(onStart).toHaveBeenCalledBefore(settings.deleteSonarrInstance);
+    expect(settings.deleteSonarrInstance).toHaveBeenCalledExactlyOnceWith(0);
+    expect(arr.get).not.toHaveBeenCalled();
+    expect(arr.remove).not.toHaveBeenCalled();
+  });
+
+  it('keeps the instance after a failed cleanup and allows retrying', async () => {
+    await render();
+    arr.get.mockClear();
+    arr.remove.mockRejectedValueOnce(new Error('Offline'));
+    open.mockReturnValue({ afterClosed: () => of('removeAgent') });
+    const group = tab['groups']()[1];
+    expect(await tab['remove'](group, 0, onStart)).toBe(false);
+    expect(settings.deleteSonarrInstance).not.toHaveBeenCalled();
+    expect(onStart).toHaveBeenCalledBefore(arr.remove);
+    expect(toast.mock.lastCall?.[1].data).toEqual({
+      type: 'error',
+      message: 'Could not check or remove the webhook. The instance was kept.',
+    });
+    expect(await tab['remove'](group, 0, onStart)).toBe(true);
+    expect(arr.get).not.toHaveBeenCalled();
+    expect(arr.remove).toHaveBeenCalledWith('Sonarr', 'c');
+    expect(settings.deleteSonarrInstance).toHaveBeenCalledExactlyOnceWith(0);
+  });
+
+  it.each(['instanceOnly', 'removeAgent'])('only disables the Seerr webhook on explicit request (%s)', async (choice) => {
+    settings.seerrInstance.mockReturnValue({ ...instance, id: 's', webhookConfigured: true });
+    await render();
+    seerr.get.mockClear();
+    open.mockReturnValue({ afterClosed: () => of(choice) });
+    expect(await tab['remove'](tab['groups']()[2], 0, onStart)).toBe(true);
+    expect(open).toHaveBeenCalledOnce();
+    expect(seerr.get).not.toHaveBeenCalled();
+    expect(seerr.remove).toHaveBeenCalledTimes(choice === 'removeAgent' ? 1 : 0);
+    expect(settings.deleteSeerrInstance).toHaveBeenCalledOnce();
+  });
+
+  it('reloads server-owned webhook settings after saving and handles a failed reload', async () => {
+    await render();
+    open.mockReturnValue({ afterClosed: () => of(true) });
+    const groups = tab['groups']();
+    await tab['edit'](groups[0], 0);
+    expect(settings.loadInstances).toHaveBeenCalledTimes(2);
+    settings.loadSeerrInstance.mockRejectedValueOnce(new Error('Offline'));
+    await tab['edit'](groups[2], 0);
+    expect(tab['failed']()).toBe(true);
+  });
+});
+
+describe('RemoveConnectionDialog', () => {
+  it('offers cancellation, local removal and webhook cleanup', () => {
+    const close = vi.fn();
+    TestBed.configureTestingModule({ providers: [{ provide: MatDialogRef, useValue: { close } }] });
+    const fixture = TestBed.createComponent(RemoveConnectionDialog);
+    fixture.detectChanges();
+    const root: HTMLElement = fixture.nativeElement;
+    expect(root.querySelector('h2')?.textContent?.trim()).toBe('Remove webhook');
+    expect(root.querySelector('mat-dialog-content')?.textContent?.trim()).toBe('Also remove the LibManagarr webhook from this instance?');
+    expect(root.querySelector('.dialog-header .close-button')?.getAttribute('aria-label')).toBe('Close');
+    expect(root.querySelectorAll('mat-dialog-actions button')).toHaveLength(2);
+    expect(root.querySelector('.danger-button')?.textContent?.trim()).toBe('Remove webhook');
+    root.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(close).toHaveBeenCalledExactlyOnceWith();
   });
 });

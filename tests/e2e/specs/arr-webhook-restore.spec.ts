@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { credentials, instanceSettings, instanceSection, login, prepareAccount } from '../fixtures/app.js';
+import { credentials, instanceSettings, removeConnection, login, prepareAccount } from '../fixtures/app.js';
 import { configureLibrary } from '../fixtures/library.js';
 import { backupTab, exportBackup, selectArchive, validateArchive } from '../fixtures/backup.js';
 import { agents, deliver, payload, secret, setupWebhook } from '../fixtures/arr-push.js';
@@ -18,9 +18,7 @@ test('E20: encrypted backup restores webhook credentials, download observations 
   const archive = await exportBackup(page);
   await deliver(request, instances, 'radarr', { ...payload('radarr', 'download'), downloadId: 'restore-job' }, token);
   await instanceSettings(page);
-  await instanceSection(page, 'Radarr').getByRole('button', { name: 'Remove', exact: true }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Remove only here', exact: true }).click();
-  await expect(page.getByRole('dialog')).toBeHidden();
+  await removeConnection(page, 'Radarr', 'Remove only here');
   expect(await agents(request, 'radarr')).toHaveLength(1);
   await backupTab(page);
   await selectArchive(page, archive);

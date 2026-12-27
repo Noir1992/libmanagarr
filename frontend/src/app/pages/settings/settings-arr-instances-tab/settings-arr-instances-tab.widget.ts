@@ -1,410 +1,185 @@
 import { NgOptimizedImage } from '@angular/common';
-import { Component, computed, inject, OnInit, Signal, signal, WritableSignal, ChangeDetectionStrategy } from '@angular/core';
-import { FormArray, NonNullableFormBuilder, Validators } from '@angular/forms';
+import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
-import { MatIconModule } from '@angular/material/icon';
 import { MatDialog } from '@angular/material/dialog';
+import { MatSnackBar } from '@angular/material/snack-bar';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { firstValueFrom } from 'rxjs';
-import { ArrWebhookApiService } from '../../../services/arr-webhook-api.service';
-import { ArrWebhookDialogComponent, ArrWebhookDialogResult } from './arr-webhook-dialog/arr-webhook-dialog.component';
-import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
-import { ARR_APPLICATION_KINDS, ArrApplicationKind } from '../../../interfaces/general/arr-application-kind';
-import { ArrInstanceFormGroup } from '../../../interfaces/settings/arr-instance-form-group';
+import { ArrApplicationKind } from '../../../interfaces/general/arr-application-kind';
 import { ArrInstanceSettings } from '../../../interfaces/settings/arr-instance-settings';
-import { SeerrInstanceFormGroup } from '../../../interfaces/settings/seerr-instance-form-group';
-import { SeerrInstanceSettings } from '../../../interfaces/settings/seerr-instance-settings';
 import { AppSettingsService } from '../../../services/app-settings.service';
+import { AppI18nService } from '../../../services/app-i18n.service';
+import { RequestsService } from '../../../services/requests.service';
 import { openErrorToast, openSuccessToast } from '../../../utils/feedback-toast-utils';
-import { createUuidV7 } from '../../../utils/uuid-v7-utils';
-import { SettingsUnsavedChangesBase } from '../settings-unsaved-changes.base';
-import { SettingsArrInstanceCardWidget } from './settings-arr-instance-card/settings-arr-instance-card.widget';
-import { SettingsSeerrCardWidget } from './settings-seerr-card/settings-seerr-card.widget';
+import { ConnectionDialog, ConnectionDialogData } from './connection-dialog/connection-dialog';
+import { ConnectionWebhooksService, WebhookStatus } from './connection-webhooks.service';
+import { RemoveConnectionDialog } from './remove-connection-dialog';
 
-const MAX_INSTANCE_FIELD_LENGTH: number = 255;
+interface ConnectionGroup {
+  kind: ArrApplicationKind;
+  title: string;
+  instances: readonly (ArrInstanceSettings & { webhookConfigured?: boolean | null })[];
+  single?: boolean;
+}
+
+const dialogOptions = { width: '480px', maxWidth: '95vw', panelClass: 'libmanagarr-dialog-panel', disableClose: true };
 
 @Component({
   selector: 'app-settings-arr-instances-tab-widget',
-  imports: [MatButtonModule, MatIconModule, MatSnackBarModule, SettingsArrInstanceCardWidget, SettingsSeerrCardWidget, NgOptimizedImage],
+  imports: [MatButtonModule, MatTooltipModule, NgOptimizedImage],
   templateUrl: './settings-arr-instances-tab.widget.html',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './settings-arr-instances-tab.widget.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class SettingsArrInstancesTabWidget extends SettingsUnsavedChangesBase implements OnInit {
-  private readonly appSettingsService: AppSettingsService = inject(AppSettingsService);
-  private readonly formBuilder: NonNullableFormBuilder = inject(NonNullableFormBuilder);
-  private readonly snackBar: MatSnackBar = inject(MatSnackBar);
-  private readonly webhooks = inject(ArrWebhookApiService);
+export class SettingsArrInstancesTabWidget implements OnInit {
+  private readonly settings = inject(AppSettingsService);
+  private readonly requests = inject(RequestsService);
   private readonly dialogs = inject(MatDialog);
-  private instanceKeyCounter: number = 0;
-  private static readonly seerrClientKey: string = 'seerr';
-
-  readonly instancesDescription: Signal<string> = computed((): string => this.i18n.t('settings.instancesTab.description'));
-  readonly sonarrHeading: Signal<string> = computed((): string => this.i18n.t('settings.sonarr'));
-  readonly radarrHeading: Signal<string> = computed((): string => this.i18n.t('settings.radarr'));
-  readonly seerrHeading: Signal<string> = computed((): string => this.i18n.t('settings.seerr'));
-  readonly addInstanceLabel: Signal<string> = computed((): string => this.i18n.t('settings.addInstance'));
-  readonly noInstanceConfiguredLabel: Signal<string> = computed((): string => this.i18n.t('common.noInstanceConfigured'));
-  readonly sonarrApplicationKind: ArrApplicationKind = ARR_APPLICATION_KINDS.SONARR;
-  readonly radarrApplicationKind: ArrApplicationKind = ARR_APPLICATION_KINDS.RADARR;
-
-  protected readonly sonarrInstancesForm: FormArray<ArrInstanceFormGroup> = this.formBuilder.array<ArrInstanceFormGroup>([]);
-  protected readonly radarrInstancesForm: FormArray<ArrInstanceFormGroup> = this.formBuilder.array<ArrInstanceFormGroup>([]);
-  protected readonly seerrFormState: WritableSignal<SeerrInstanceFormGroup> = signal<SeerrInstanceFormGroup>(this.createSeerrFormGroup());
-  protected readonly deletingState: WritableSignal<Record<string, boolean>> = signal<Record<string, boolean>>({});
-  protected readonly instancesLoadedState: WritableSignal<boolean> = signal<boolean>(false);
+  private readonly snackBar = inject(MatSnackBar);
+  private readonly webhooks = inject(ConnectionWebhooksService);
+  protected readonly i18n = inject(AppI18nService);
+  protected readonly groups = computed<ConnectionGroup[]>(() => {
+    const seerr = this.settings.seerrInstance();
+    return [
+      { kind: 'Radarr', title: this.i18n.t('settings.radarr'), instances: this.settings.radarrInstances() },
+      { kind: 'Sonarr', title: this.i18n.t('settings.sonarr'), instances: this.settings.sonarrInstances() },
+      { kind: 'Seerr', title: this.i18n.t('settings.seerr'), instances: seerr ? [{ ...seerr, name: 'Seerr' }] : [], single: true },
+    ];
+  });
+  protected readonly loaded = signal(false);
+  protected readonly failed = signal(false);
+  private editor?: ConnectionDialog;
+  private readonly statuses = signal<Record<string, WebhookStatus | null | undefined>>({});
 
   ngOnInit(): void {
-    void this.initializeInstancesAsync();
+    void this.load();
   }
 
-  protected instanceLogoPath(kind: ArrApplicationKind): string {
-    if (kind === ARR_APPLICATION_KINDS.SEERR) {
-      return '/icons/logo_seerr.svg';
-    }
-
-    return kind === ARR_APPLICATION_KINDS.SONARR ? '/icons/logo_sonarr.svg' : '/icons/logo_radarr.svg';
-  }
-
-  protected isDeleting(instanceGroup: ArrInstanceFormGroup): boolean {
-    return this.deletingState()[instanceGroup.controls.clientKey.getRawValue()] ?? false;
-  }
-
-  protected addSonarrInstanceAsync(): void {
-    this.addInstanceAsync(ARR_APPLICATION_KINDS.SONARR);
-  }
-
-  protected addRadarrInstanceAsync(): void {
-    this.addInstanceAsync(ARR_APPLICATION_KINDS.RADARR);
-  }
-
-  protected async removeSonarrInstanceAsync(index: number): Promise<void> {
-    await this.removeInstanceAsync(ARR_APPLICATION_KINDS.SONARR, index);
-  }
-
-  protected async removeRadarrInstanceAsync(index: number): Promise<void> {
-    await this.removeInstanceAsync(ARR_APPLICATION_KINDS.RADARR, index);
-  }
-
-  protected isSeerrConfigured(): boolean {
-    return this.appSettingsService.seerrInstance() !== null;
-  }
-
-  protected isSeerrDeleting(): boolean {
-    return this.deletingState()[SettingsArrInstancesTabWidget.seerrClientKey] ?? false;
-  }
-
-  protected async removeSeerrInstanceAsync(): Promise<void> {
-    if (this.appSettingsService.seerrInstance() === null) {
-      this.syncSeerrFromService();
+  protected async load(): Promise<void> {
+    this.failed.set(false);
+    const results = await Promise.allSettled([this.settings.loadInstances(), this.settings.loadSeerrInstance()]);
+    if (results.some((result) => result.status === 'rejected')) {
+      this.failed.set(true);
       return;
     }
-
-    this.deletingState.update((current) => ({ ...current, [SettingsArrInstancesTabWidget.seerrClientKey]: true }));
-
-    try {
-      await this.appSettingsService.deleteSeerrInstance();
-      this.syncSeerrFromService();
-      openSuccessToast(this.snackBar, this.i18n.t('settings.deleteSuccess'));
-    } catch (error) {
-      const message: string =
-        error instanceof Error && error.message.trim().length > 0 ? error.message.trim() : this.i18n.t('settings.deleteError');
-      openErrorToast(this.snackBar, message);
-    } finally {
-      this.deletingState.update((current) => ({ ...current, [SettingsArrInstancesTabWidget.seerrClientKey]: false }));
+    this.loaded.set(true);
+    for (const group of this.groups()) {
+      for (const instance of group.instances) void this.refresh(group.kind, instance.id);
     }
   }
 
-  private async initializeInstancesAsync(): Promise<void> {
-    void this.initializeSeerrAsync();
-
-    try {
-      await this.appSettingsService.loadInstances();
-      this.syncInstancesFromService();
-    } catch {
-      // Keep the existing/default instance list until the next successful load.
-    }
-
-    queueMicrotask(() => {
-      this.instancesLoadedState.set(true);
-    });
+  protected statusFor(kind: ArrApplicationKind, id: string): WebhookStatus | null | undefined {
+    return this.statuses()[kind + '/' + id];
   }
 
-  private async initializeSeerrAsync(): Promise<void> {
-    try {
-      await this.appSettingsService.loadSeerrInstance();
-      this.syncSeerrFromService();
-    } catch {
-      // Keep the existing/default Seerr form state until the next successful load.
-    }
+  protected statusLabel(status: WebhookStatus | null | undefined): string {
+    if (status === undefined) return this.i18n.t('instances.loading');
+    if (!status?.reachable) return this.i18n.t('settings.push.unknown');
+    return this.i18n.t(status.configured ? 'settings.push.on' : 'settings.push.off');
   }
 
-  private addInstanceAsync(kind: ArrApplicationKind): void {
-    const instances: FormArray<ArrInstanceFormGroup> =
-      kind === ARR_APPLICATION_KINDS.SONARR ? this.sonarrInstancesForm : this.radarrInstancesForm;
-
-    instances.push(this.createInstanceFormGroup());
-    instances.markAsDirty();
-  }
-
-  private async cleanupWebhook(kind: ArrApplicationKind, instanceId: string): Promise<'done' | 'cancelled' | 'failed'> {
-    const status = await this.webhooks.get(kind, instanceId);
-    if (status.hasStoredIdentity || status.agentId || status.ownershipConflict) {
-      const choice = await firstValueFrom(
-        this.dialogs
-          .open<ArrWebhookDialogComponent, unknown, ArrWebhookDialogResult>(ArrWebhookDialogComponent, {
-            width: '480px',
-            maxWidth: '95vw',
-            panelClass: 'libmanagarr-dialog-panel',
-            data: { kind, instanceId, status, mode: 'removeInstance' },
-          })
-          .afterClosed(),
-      );
-      if (!choice) return 'cancelled';
-      if (choice === 'removeAgent') {
-        try {
-          await this.webhooks.remove(kind, instanceId);
-        } catch {
-          return 'failed';
-        }
+  private async refresh(kind: ArrApplicationKind, id: string, reloadSettings = false): Promise<void> {
+    const key = kind + '/' + id;
+    this.statuses.update((current) => ({ ...current, [key]: undefined }));
+    if (reloadSettings) {
+      // Webhook metadata belongs to the backend and is absent from the editor payload.
+      try {
+        if (kind === 'Seerr') await this.settings.loadSeerrInstance();
+        else await this.settings.loadInstances();
+      } catch {
+        this.failed.set(true);
+        return;
       }
     }
-    return 'done';
+    const status = await this.webhooks.get(kind, id).catch(() => null);
+    this.statuses.update((current) => ({ ...current, [key]: status }));
   }
 
-  private async removeInstanceAsync(kind: ArrApplicationKind, index: number): Promise<void> {
-    const instances: FormArray<ArrInstanceFormGroup> =
-      kind === ARR_APPLICATION_KINDS.SONARR ? this.sonarrInstancesForm : this.radarrInstancesForm;
-    const instanceGroup: ArrInstanceFormGroup | undefined = instances.at(index);
-    if (!instanceGroup) {
-      return;
-    }
+  canDeactivate(): boolean {
+    return this.editor?.canDeactivate() ?? true;
+  }
 
-    const instanceId: string = instanceGroup.controls.id.getRawValue().trim();
-    if (!this.isPersistedInstance(kind, index, instanceId)) {
-      instances.removeAt(index);
-      instances.markAsPristine();
-      return;
-    }
-
-    const instanceKey: string = instanceGroup.controls.clientKey.getRawValue();
-    this.deletingState.update((current) => ({ ...current, [instanceKey]: true }));
-
+  protected async edit(group: ConnectionGroup, index = group.instances.length): Promise<void> {
+    const instance = group.instances[index];
+    const data: ConnectionDialogData = {
+      kind: group.kind,
+      index,
+      instance,
+      actions: instance
+        ? {
+            sync: () => this.sync(group.kind, instance.id),
+            remove: (onStart) => this.remove(group, index, onStart),
+          }
+        : undefined,
+      status: instance ? (this.statusFor(group.kind, instance.id) ?? null) : null,
+    };
     try {
-      const cleanup = await this.cleanupWebhook(kind, instanceId);
-      if (cleanup === 'cancelled') return;
-      if (kind === ARR_APPLICATION_KINDS.SONARR) {
-        await this.appSettingsService.deleteSonarrInstance(index);
+      const dialog = this.dialogs.open<ConnectionDialog, ConnectionDialogData, boolean>(ConnectionDialog, {
+        ...dialogOptions,
+        data,
+        autoFocus: 'first-heading',
+      });
+      this.editor = dialog.componentInstance;
+      if (!(await firstValueFrom(dialog.afterClosed()))) return;
+    } finally {
+      this.editor = undefined;
+    }
+    const saved = this.groups().find((item) => item.kind === group.kind)?.instances[index];
+    if (saved) await this.refresh(group.kind, saved.id, true);
+  }
+
+  protected isSyncing(kind: ArrApplicationKind, id: string): boolean {
+    return kind === 'Seerr' ? this.requests.loading() : this.settings.isSyncing(kind, id);
+  }
+
+  protected async sync(kind: ArrApplicationKind, id: string): Promise<void> {
+    if (this.isSyncing(kind, id)) return;
+    try {
+      if (kind === 'Seerr') {
+        await this.requests.loadAsync();
+        const error = this.requests.loadError();
+        if (error || this.requests.notConfigured()) throw new Error(error ?? this.i18n.t('settings.syncError'));
       } else {
-        await this.appSettingsService.deleteRadarrInstance(index);
+        await this.settings.syncInstance(kind, id);
       }
-
-      this.syncInstancesFromService();
-      if (cleanup === 'failed') openErrorToast(this.snackBar, this.i18n.t('settings.push.cleanupFailed'));
-      else openSuccessToast(this.snackBar, this.i18n.t('settings.deleteSuccess'));
+      openSuccessToast(this.snackBar, this.i18n.t('settings.connections.synced'));
     } catch (error) {
-      const message: string =
-        error instanceof Error && error.message.trim().length > 0 ? error.message.trim() : this.i18n.t('settings.deleteError');
-      openErrorToast(this.snackBar, message);
-    } finally {
-      this.deletingState.update((current) => ({ ...current, [instanceKey]: false }));
+      openErrorToast(this.snackBar, error instanceof Error ? error.message : this.i18n.t('settings.syncError'));
     }
   }
 
-  private isPersistedInstance(kind: ArrApplicationKind, index: number, instanceId: string): boolean {
-    if (instanceId.length === 0) {
+  private async removeWebhook(kind: ArrApplicationKind, id: string): Promise<boolean> {
+    try {
+      await this.webhooks.remove(kind, id);
+      return true;
+    } catch {
+      openErrorToast(this.snackBar, this.i18n.t('settings.push.cleanupFailed'));
       return false;
     }
-
-    const persistedInstances: readonly ArrInstanceSettings[] =
-      kind === ARR_APPLICATION_KINDS.SONARR ? this.appSettingsService.sonarrInstances() : this.appSettingsService.radarrInstances();
-    const persistedInstance: ArrInstanceSettings | undefined = persistedInstances[index];
-    if (!persistedInstance) {
-      return false;
-    }
-
-    return persistedInstance.id.trim() === instanceId;
   }
 
-  private createInstanceFormGroup(instance?: ArrInstanceSettings): ArrInstanceFormGroup {
-    const instanceId: string = instance?.id ?? createUuidV7();
-    return this.formBuilder.group({
-      clientKey: this.formBuilder.control<string>(this.buildClientKey(instance)),
-      id: this.formBuilder.control<string>(instanceId),
-      name: this.formBuilder.control<string>(instance?.name ?? '', [Validators.required, Validators.maxLength(MAX_INSTANCE_FIELD_LENGTH)]),
-      baseUrl: this.formBuilder.control<string>(instance?.baseUrl ?? '', [
-        Validators.required,
-        Validators.maxLength(MAX_INSTANCE_FIELD_LENGTH),
-      ]),
-      apiKey: this.formBuilder.control<string>(instance?.apiKey ?? '', [
-        Validators.required,
-        Validators.maxLength(MAX_INSTANCE_FIELD_LENGTH),
-      ]),
-      testSucceeded: this.formBuilder.control<boolean>(instance !== undefined),
-      testMessage: this.formBuilder.control<string>(''),
-      lastTestedFingerprint: this.formBuilder.control<string>(instance === undefined ? '' : this.buildFingerprint(instance)),
-      syncMessage: this.formBuilder.control<string>(''),
-    });
-  }
-
-  private buildClientKey(instance?: ArrInstanceSettings): string {
-    if (instance?.id) {
-      return instance.id;
-    }
-
-    const clientKey: string = `instance-${this.instanceKeyCounter}`;
-    this.instanceKeyCounter += 1;
-
-    return clientKey;
-  }
-
-  private createSeerrFormGroup(instance?: SeerrInstanceSettings): SeerrInstanceFormGroup {
-    return this.formBuilder.group({
-      clientKey: this.formBuilder.control<string>(SettingsArrInstancesTabWidget.seerrClientKey),
-      id: this.formBuilder.control<string>(instance?.id ?? ''),
-      baseUrl: this.formBuilder.control<string>(instance?.baseUrl ?? '', [
-        Validators.required,
-        Validators.maxLength(MAX_INSTANCE_FIELD_LENGTH),
-      ]),
-      apiKey: this.formBuilder.control<string>(instance?.apiKey ?? '', [
-        Validators.required,
-        Validators.maxLength(MAX_INSTANCE_FIELD_LENGTH),
-      ]),
-      testSucceeded: this.formBuilder.control<boolean>(instance !== undefined),
-      testMessage: this.formBuilder.control<string>(''),
-      lastTestedFingerprint: this.formBuilder.control<string>(instance === undefined ? '' : this.buildFingerprint(instance)),
-    });
-  }
-
-  private syncSeerrFromService(): void {
-    this.seerrFormState.set(this.createSeerrFormGroup(this.appSettingsService.seerrInstance() ?? undefined));
-  }
-
-  private buildFingerprint(instance: { name?: string; baseUrl: string; apiKey: string }): string {
-    return JSON.stringify({
-      name: instance.name,
-      baseUrl: instance.baseUrl,
-      apiKey: instance.apiKey,
-    });
-  }
-
-  protected override isBusy(): boolean {
-    return this.isDeletionPending();
-  }
-
-  protected override hasUnsavedChanges(): boolean {
-    return (
-      [...this.sonarrInstancesForm.controls, ...this.radarrInstancesForm.controls].some(
-        (instanceGroup) => instanceGroup.dirty || instanceGroup.controls.id.getRawValue().trim().length === 0,
-      ) || this.seerrFormState().dirty
-    );
-  }
-
-  private isDeletionPending(): boolean {
-    return Object.values(this.deletingState()).some(Boolean);
-  }
-
-  protected override discardUnsavedChanges(): void {
-    this.syncInstancesFromService();
-    this.syncSeerrFromService();
-    this.sonarrInstancesForm.markAsPristine();
-    this.radarrInstancesForm.markAsPristine();
-  }
-
-  private syncInstancesFromService(): void {
-    this.replaceInstances(this.sonarrInstancesForm, this.appSettingsService.sonarrInstances());
-    this.replaceInstances(this.radarrInstancesForm, this.appSettingsService.radarrInstances());
-    this.deletingState.set({});
-  }
-
-  private replaceInstances(target: FormArray<ArrInstanceFormGroup>, instances: readonly ArrInstanceSettings[]): void {
-    target.clear();
-
-    for (const instance of instances) {
-      target.push(this.createInstanceFormGroup(instance));
-    }
-
-    target.markAsPristine();
-  }
-
-  protected override collectUnsavedChangeDescriptions(): string[] {
-    const descriptions: string[] = [];
-
-    for (const [label, instances] of [
-      [this.i18n.t('settings.radarr'), this.radarrInstancesForm.controls],
-      [this.i18n.t('settings.sonarr'), this.sonarrInstancesForm.controls],
-    ] as const) {
-      for (let index: number = 0; index < instances.length; index += 1) {
-        const instanceGroup: ArrInstanceFormGroup = instances[index];
-        const description: string | null = this.buildInstanceUnsavedChangeDescription(label, index, instanceGroup);
-        if (description !== null) {
-          descriptions.push(description);
-        }
+  protected async remove(group: ConnectionGroup, index: number, onStart: () => void): Promise<boolean> {
+    const { kind, instances } = group;
+    const instance = instances[index];
+    try {
+      const configured = kind === 'Seerr' ? instance.webhookConfigured : instance.webhookVerifiedAt;
+      let removeWebhook = false;
+      if (configured) {
+        const dialog = this.dialogs.open(RemoveConnectionDialog, dialogOptions);
+        const choice = await firstValueFrom(dialog.afterClosed());
+        if (choice !== 'instanceOnly' && choice !== 'removeAgent') return false;
+        removeWebhook = choice === 'removeAgent';
       }
+      onStart();
+      if (removeWebhook && !(await this.removeWebhook(kind, instance.id))) return false;
+      if (kind === 'Seerr') await this.settings.deleteSeerrInstance();
+      else if (kind === 'Sonarr') await this.settings.deleteSonarrInstance(index);
+      else await this.settings.deleteRadarrInstance(index);
+      openSuccessToast(this.snackBar, this.i18n.t('settings.deleteSuccess'));
+      return true;
+    } catch (error) {
+      openErrorToast(this.snackBar, error instanceof Error ? error.message : this.i18n.t('settings.deleteError'));
+      return false;
     }
-
-    const seerrDescription: string | null = this.buildSeerrUnsavedChangeDescription();
-    if (seerrDescription !== null) {
-      descriptions.push(seerrDescription);
-    }
-
-    return descriptions;
-  }
-
-  private buildInstanceUnsavedChangeDescription(label: string, index: number, instanceGroup: ArrInstanceFormGroup): string | null {
-    if (this.isNewInstance(instanceGroup)) {
-      return `${label} ${index + 1}: ${this.i18n.t('settings.unsavedChangesNewInstance')}`;
-    }
-
-    const changedFields: string[] = this.collectChangedInstanceFields(instanceGroup);
-    if (changedFields.length === 0) {
-      return null;
-    }
-
-    return `${label} ${index + 1}: ${changedFields.join(', ')}`;
-  }
-
-  private buildSeerrUnsavedChangeDescription(): string | null {
-    const seerrForm: SeerrInstanceFormGroup = this.seerrFormState();
-    if (!seerrForm.dirty) {
-      return null;
-    }
-
-    if (seerrForm.controls.id.getRawValue().trim().length === 0) {
-      return `${this.i18n.t('settings.seerr')}: ${this.i18n.t('settings.unsavedChangesNewInstance')}`;
-    }
-
-    const changedFields: string[] = this.collectChangedConnectionFields(seerrForm);
-    if (changedFields.length === 0) {
-      return null;
-    }
-
-    return `${this.i18n.t('settings.seerr')}: ${changedFields.join(', ')}`;
-  }
-
-  private collectChangedInstanceFields(instanceGroup: ArrInstanceFormGroup): string[] {
-    const changedFields: string[] = [];
-    if (instanceGroup.controls.name.dirty) {
-      changedFields.push(this.i18n.t('settings.instanceName'));
-    }
-
-    changedFields.push(...this.collectChangedConnectionFields(instanceGroup));
-
-    return changedFields;
-  }
-
-  private collectChangedConnectionFields(instanceGroup: ArrInstanceFormGroup | SeerrInstanceFormGroup): string[] {
-    const changedFields: string[] = [];
-    if (instanceGroup.controls.baseUrl.dirty) {
-      changedFields.push(this.i18n.t('settings.instanceUrl'));
-    }
-    if (instanceGroup.controls.apiKey.dirty) {
-      changedFields.push(this.i18n.t('settings.instanceApiKey'));
-    }
-
-    return changedFields;
-  }
-
-  private isNewInstance(instanceGroup: ArrInstanceFormGroup): boolean {
-    return instanceGroup.controls.id.getRawValue().trim().length === 0;
   }
 }

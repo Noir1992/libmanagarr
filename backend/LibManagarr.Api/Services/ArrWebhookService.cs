@@ -104,11 +104,10 @@ public sealed class ArrWebhookService(ISettingsService settings, ArrNotification
         try
         {
             ArrInstanceSettings instance = await InstanceAsync(kind, id, token);
-            JsonObject[] all = await AgentsAsync(instance, token);
-            EnsureNoConflict(instance, all, instance.WebhookCallbackUrl);
-            foreach (JsonObject agent in Owned(instance, all))
+            JsonObject[] owned = Owned(instance, await AgentsAsync(instance, token));
+            foreach (JsonObject agent in owned)
                 await client.SendAsync(instance, HttpMethod.Delete, agent["id"]!.GetValue<int>().ToString(CultureInfo.InvariantCulture), null, token);
-            if (Owned(instance, await AgentsAsync(instance, token)).Length != 0)
+            if (owned.Length > 0 && Owned(instance, await AgentsAsync(instance, token)).Length != 0)
                 throw new ApiProblemException(502, "Webhook still present", "ARR did not remove the webhook agent.");
             await SaveAsync(kind, instance, current =>
             {

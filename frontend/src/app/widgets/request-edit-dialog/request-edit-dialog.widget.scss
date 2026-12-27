@@ -1,11 +1,3 @@
-.dialog-title {
-  margin: 0;
-  font-size: 1.15rem;
-  line-height: 1.35;
-  font-weight: 700;
-  color: var(--theme-text);
-}
-
 .dialog-content {
   display: grid;
   gap: var(--theme-default-gap);
@@ -67,18 +59,6 @@
 
 .request-season-toggle-column {
   width: 3.25rem;
-}
-
-.request-season-toggle {
-  --mat-slide-toggle-track-width: 34px;
-  --mat-slide-toggle-track-height: 20px;
-  --mat-slide-toggle-with-icon-handle-size: 16px;
-  --mat-slide-toggle-selected-with-icon-handle-horizontal-margin: 0 16px;
-  --mat-slide-toggle-selected-icon-size: 14px;
-  --mat-slide-toggle-unselected-icon-size: 14px;
-  --mat-slide-toggle-pressed-handle-size: 18px;
-  --mat-slide-toggle-selected-pressed-handle-horizontal-margin: 0 15px;
-  --mat-slide-toggle-unselected-pressed-handle-horizontal-margin: 0 1px;
 }
 
 .request-season-count-column {

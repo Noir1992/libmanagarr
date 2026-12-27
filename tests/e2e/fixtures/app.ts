@@ -60,21 +60,50 @@ export function instanceSection(page: Page, kind: 'Sonarr' | 'Radarr') {
 export async function addInstance(page: Page, kind: 'Sonarr' | 'Radarr') {
   const section = instanceSection(page, kind);
   await section.getByRole('button', { name: 'Add instance' }).click();
-  await section.getByLabel('Name*', { exact: true }).fill(`E2E ${kind}`);
-  await section.getByLabel('Base URL*', { exact: true }).fill(`http://${kind.toLowerCase()}:${kind === 'Sonarr' ? 8989 : 7878}`);
-  await section.getByLabel('API key*', { exact: true }).fill(apiKey);
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Name*', { exact: true }).fill(`E2E ${kind}`);
+  await dialog.getByLabel('Base URL*', { exact: true }).fill(`http://${kind.toLowerCase()}:${kind === 'Sonarr' ? 8989 : 7878}`);
+  await dialog.getByLabel('API key*', { exact: true }).fill(apiKey);
   const saved = page.waitForResponse(
     (response) => response.url().toLowerCase().includes(`/api/settings/${kind.toLowerCase()}/0`) && response.request().method() === 'PUT',
   );
-  await section.getByRole('button', { name: 'Test connection', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Test', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Create', exact: true }).click();
   expect((await saved).ok()).toBeTruthy();
-  await expect(section.getByRole('button', { name: 'Synchronize data' })).toBeEnabled();
+  await expect(dialog).toBeHidden();
+  await expect(section.getByRole('article').getByRole('button')).toBeEnabled();
 }
 
 export async function syncInstance(page: Page, kind: 'Sonarr' | 'Radarr') {
   const response = page.waitForResponse(
     (response) => response.url().endsWith('/api/settings/sync') && response.request().method() === 'POST',
   );
-  await instanceSection(page, kind).getByRole('button', { name: 'Synchronize data' }).click();
+  const dialog = await editConnection(page, kind);
+  await dialog.getByRole('button', { name: 'Sync', exact: true }).click();
   expect((await response).ok()).toBeTruthy();
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(dialog).toBeHidden();
+}
+
+export async function editConnection(page: Page, kind: 'Sonarr' | 'Radarr' | 'Seerr') {
+  const tile =
+    kind === 'Seerr' ? page.getByRole('article', { name: 'Seerr', exact: true }) : instanceSection(page, kind).getByRole('article');
+  await tile.getByRole('button').click();
+  return page.getByRole('dialog');
+}
+
+export async function saveConnection(page: Page) {
+  const dialog = page.getByRole('dialog');
+  const save = dialog.getByRole('button', { name: 'Save', exact: true });
+  await expect(save).toBeEnabled();
+  await save.click();
+  await expect(dialog).toBeHidden();
+}
+
+export async function removeConnection(page: Page, kind: 'Radarr' | 'Sonarr', choice?: 'Remove only here' | 'Remove webhook') {
+  const tile = instanceSection(page, kind).getByRole('article').last();
+  await tile.getByRole('button').click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Remove', exact: true }).click();
+  if (choice) await page.getByRole('dialog', { name: 'Remove webhook' }).getByRole('button', { name: choice, exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
 }

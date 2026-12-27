@@ -1,21 +1,93 @@
+.card {
+  grid-template-columns: minmax(0, 1fr);
+}
+.card-title {
+  white-space: normal;
+}
+button.add {
+  background: #16834a;
+  color: white;
+  border-radius: var(--theme-border-radius);
+}
 .instance-list {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, min(100%, 15rem));
   gap: var(--theme-default-gap);
 
-  .instance-empty-state {
-    margin: 0;
-    text-align: center;
-    color: var(--theme-muted);
+  @media (max-width: 720px) {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
   }
 }
+.instance-empty-state {
+  grid-column: 1/-1;
+  text-align: center;
+  color: var(--theme-muted);
+  margin: 0;
+}
+article {
+  min-width: 0;
+  display: grid;
+}
+.instance-card {
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+  text-align: start;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--theme-default-gap-small);
+  background: var(--theme-body-bg);
+  padding: var(--theme-default-gap);
+  border: 1px solid var(--theme-border-color);
+  border-radius: var(--theme-border-radius);
+  transition:
+    box-shadow 180ms ease,
+    border-color 180ms ease;
 
-@media (max-width: 390px) {
-  .card-header {
-    flex-direction: column;
-
-    button {
-      width: 100%;
-    }
+  &:disabled {
+    cursor: wait;
   }
+  &:hover:not(:disabled),
+  &:focus-visible {
+    box-shadow: 0 0 15px 0 var(--theme-accent);
+    border-color: color-mix(in srgb, var(--theme-accent) 75%, transparent);
+  }
+}
+.instance-name {
+  font-weight: 700;
+  font-size: 1.04rem;
+}
+.instance-url {
+  color: var(--theme-muted);
+  font-size: 0.82rem;
+}
+.instance-name,
+.instance-url {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.webhook-status {
+  display: flex;
+  align-items: center;
+  gap: var(--theme-default-gap-small);
+  color: var(--theme-muted);
+  font-size: 0.87rem;
+  flex-wrap: wrap;
+  .material-symbols-outlined {
+    font-size: 1.2rem;
+  }
+}
+.badge {
+  margin-left: auto;
+  font-weight: 600;
+  padding: 2px 9px;
+  border-radius: 20px;
+  background: var(--theme-table-head);
+}
+.enabled .badge {
+  color: var(--theme-success-color);
+  background: color-mix(in srgb, var(--theme-success-color) 13%, transparent);
 }

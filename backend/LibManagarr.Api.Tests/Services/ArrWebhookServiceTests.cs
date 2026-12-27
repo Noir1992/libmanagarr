@@ -148,8 +148,25 @@ public sealed class ArrWebhookServiceTests
         Assert.True(status.OwnershipConflict);
         Assert.False(status.Configured);
         await Assert.ThrowsAsync<ApiProblemException>(() => h.Service.ConfigureAsync(ArrApplicationKind.Sonarr, "instance", new("http://app"), default));
-        await Assert.ThrowsAsync<ApiProblemException>(() => h.Service.DeleteAsync(ArrApplicationKind.Sonarr, "instance", default));
+        await h.Service.DeleteAsync(ArrApplicationKind.Sonarr, "instance", default);
         Assert.Single(h.Remote.Agents);
+        Assert.Equal(0, h.Remote.Deletes);
+    }
+
+    [Fact]
+    public async Task AlreadyMissingWebhookOnlyRequiresOneLookupAndClearsLocalState()
+    {
+        Harness h = new(ArrApplicationKind.Radarr);
+        await h.Service.ConfigureAsync(ArrApplicationKind.Radarr, "instance", new("http://app"), default);
+        h.Remote.Agents.Clear();
+        int reads = h.Remote.Reads;
+
+        await h.Service.DeleteAsync(ArrApplicationKind.Radarr, "instance", default);
+
+        Assert.Equal(reads + 1, h.Remote.Reads);
+        Assert.Equal(0, h.Remote.Deletes);
+        Assert.Null(h.Settings.Value.RadarrInstances[0].WebhookVerifiedAt);
+        Assert.Null(h.Settings.Value.RadarrInstances[0].WebhookToken);
     }
 
     [Theory]
@@ -188,6 +205,8 @@ public sealed class ArrWebhookServiceTests
     private sealed class RemoteStub(ArrApplicationKind kind, SettingsStub settings, ArrWebhookOperations operations) : HttpMessageHandler
     {
         public List<JsonObject> Agents { get; } = [];
+        public int Reads { get; private set; }
+        public int Deletes { get; private set; }
         public int Creates { get; private set; }
         public int Updates { get; private set; }
         public int VerifiedTests { get; private set; }
@@ -216,9 +235,14 @@ public sealed class ArrWebhookServiceTests
                 VerifiedTests++;
                 return Json(new JsonObject());
             }
-            if (request.Method == HttpMethod.Get) return Json(new JsonArray(Agents.Select(agent => agent.DeepClone()).ToArray()));
+            if (request.Method == HttpMethod.Get)
+            {
+                Reads++;
+                return Json(new JsonArray(Agents.Select(agent => agent.DeepClone()).ToArray()));
+            }
             if (request.Method == HttpMethod.Delete)
             {
+                Deletes++;
                 Agents.RemoveAll(agent => agent["id"]!.GetValue<int>().ToString() == path.TrimStart('/'));
                 return new(HttpStatusCode.NoContent);
             }
