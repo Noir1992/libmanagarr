@@ -38,7 +38,7 @@ public sealed class ArrWebhookService(ISettingsService settings, ArrNotification
         }
     }
 
-    public async Task<ArrWebhookStatus> ConfigureAsync(ArrApplicationKind kind, string id, ConfigureArrWebhookRequest request, CancellationToken token)
+    public async Task<ArrWebhookStatus> ConfigureAsync(ArrApplicationKind kind, string id, ConfigureArrWebhookRequest request, CancellationToken token, Guid? expectedRevision = null)
     {
         string desired = CallbackUrl(request.CallbackBaseUrl, id);
         string? origin = request.ApplicationOrigin is null ? null : Origin(request.ApplicationOrigin);
@@ -46,6 +46,7 @@ public sealed class ArrWebhookService(ISettingsService settings, ArrNotification
         try
         {
             ArrInstanceSettings instance = await InstanceAsync(kind, id, token);
+            WebhookTarget.CheckRevision(expectedRevision, instance.SnapshotSourceId);
             JsonObject[] all = await AgentsAsync(instance, token);
             JsonObject[] owned = Owned(instance, all);
             EnsureNoConflict(instance, all, desired);
@@ -60,6 +61,7 @@ public sealed class ArrWebhookService(ISettingsService settings, ArrNotification
                 string secret = ArrWebhookCredentials.CreateToken();
                 await SaveAsync(kind, instance, current => current.WebhookToken = secret, token);
                 instance = await InstanceAsync(kind, id, token);
+                WebhookTarget.CheckRevision(expectedRevision, instance.SnapshotSourceId);
             }
             // Persist the intended address even if ARR validation fails; retry can identify this pending setup.
             await SaveAsync(kind, instance, current => { current.WebhookCallbackUrl = desired; current.WebhookVerifiedAt = null; }, token);
@@ -98,12 +100,13 @@ public sealed class ArrWebhookService(ISettingsService settings, ArrNotification
         finally { operations.Gate.Release(); }
     }
 
-    public async Task DeleteAsync(ArrApplicationKind kind, string id, CancellationToken token)
+    public async Task DeleteAsync(ArrApplicationKind kind, string id, CancellationToken token, Guid? expectedRevision = null)
     {
         await operations.Gate.WaitAsync(token);
         try
         {
             ArrInstanceSettings instance = await InstanceAsync(kind, id, token);
+            WebhookTarget.CheckRevision(expectedRevision, instance.SnapshotSourceId);
             JsonObject[] owned = Owned(instance, await AgentsAsync(instance, token));
             foreach (JsonObject agent in owned)
                 await client.SendAsync(instance, HttpMethod.Delete, agent["id"]!.GetValue<int>().ToString(CultureInfo.InvariantCulture), null, token);
@@ -134,7 +137,7 @@ public sealed class ArrWebhookService(ISettingsService settings, ArrNotification
         await settings.UpdateAsync(current =>
         {
             ArrInstanceSettings? instance = Instances(current, kind).FirstOrDefault(value => value.Id == original.Id);
-            if (instance is null || instance.BaseUrl != original.BaseUrl || instance.ApiKey != original.ApiKey)
+            if (instance is null || instance.SnapshotSourceId != original.SnapshotSourceId || instance.BaseUrl != original.BaseUrl || instance.ApiKey != original.ApiKey)
                 throw new ApiProblemException(409, "ARR instance changed", "The ARR instance changed during webhook setup. Reload its settings.");
             update(instance);
         }, token);

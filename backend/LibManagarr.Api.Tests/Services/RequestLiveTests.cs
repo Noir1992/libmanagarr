@@ -13,6 +13,22 @@ namespace LibManagarr.Api.Tests.Services;
 public sealed class RequestLiveTests
 {
     [Fact]
+    public async Task ReplacedSeerrRejectsWebhookChangesBeforeContactingTheNewServer()
+    {
+        Settings settings = new();
+        Guid oldRevision = Guid.NewGuid();
+        settings.Value.Seerr!.ConnectionRevision = Guid.NewGuid();
+        using Handler handler = new((_, _) => throw new InvalidOperationException("Unexpected remote request"));
+        SeerrWebhookService webhook = new(settings, new(new HttpClient(handler)), new());
+
+        var setup = await Assert.ThrowsAsync<ApiProblemException>(() => webhook.ConfigureAsync("http://app/api/seerr/events", default, oldRevision));
+        var cleanup = await Assert.ThrowsAsync<ApiProblemException>(() => webhook.DeleteAsync(default, oldRevision));
+
+        Assert.Equal(409, setup.StatusCode);
+        Assert.Equal(409, cleanup.StatusCode);
+    }
+
+    [Fact]
     public async Task CentralPollingStopsAfterConfigureResumesAfterDisableAndNeverRunsWithoutSeerr()
     {
         Settings settings = new();

@@ -302,6 +302,36 @@ public sealed class ArrDownloadEndpointTests
         Assert.Empty(provider.Paths);
     }
 
+    [Theory]
+    [InlineData("sonarr")]
+    [InlineData("radarr")]
+    [InlineData("seerr")]
+    public async Task WebhookWritesRejectTheRevisionOfAReplacedConnection(string kind)
+    {
+        using AuthTestAppFactory factory = new();
+        using var client = factory.CreateClient();
+        await AuthenticateAsync(client);
+        var id = UuidV7.Create();
+        string path = $"/api/settings/{kind}";
+        string endpoint = kind == "seerr" ? path : $"{path}/0";
+        string webhook = kind == "seerr" ? $"{path}/webhook" : $"{path}/{id}/webhook";
+        var first = new { id, name = "Original", baseUrl = "http://first.invalid", apiKey = "test-key" };
+        using var created = await client.PutAsJsonAsync(endpoint, first);
+        Assert.Equal(HttpStatusCode.NoContent, created.StatusCode);
+        string revision = Assert.Single(created.Headers.GetValues(WebhookTarget.RevisionHeader));
+        using var replaced = await client.PutAsJsonAsync(endpoint, first with { baseUrl = "http://second.invalid" });
+        Assert.Equal(HttpStatusCode.NoContent, replaced.StatusCode);
+        Assert.NotEqual(revision, Assert.Single(replaced.Headers.GetValues(WebhookTarget.RevisionHeader)));
+
+        client.DefaultRequestHeaders.Add(WebhookTarget.RevisionHeader, revision);
+        using var retry = kind == "seerr"
+            ? await client.PutAsJsonAsync(webhook, new { callbackUrl = "http://app/api/seerr/events" })
+            : await client.PostAsJsonAsync(webhook, new { callbackBaseUrl = "http://app" });
+        Assert.Equal(HttpStatusCode.Conflict, retry.StatusCode);
+        using var removal = await client.DeleteAsync(webhook);
+        Assert.Equal(HttpStatusCode.Conflict, removal.StatusCode);
+    }
+
     [Fact]
     public async Task ChangingSonarrKeyInvalidatesThePreviousSnapshot()
     {

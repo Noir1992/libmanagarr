@@ -244,6 +244,7 @@ public static class SettingsEndpoints
         int index,
         ArrInstanceSettings instance,
         ISettingsService settingsService,
+        HttpResponse response,
         CancellationToken cancellationToken)
     {
         using IDisposable updateLease = await settingsService.BeginUpdateAsync(cancellationToken);
@@ -279,7 +280,8 @@ public static class SettingsEndpoints
                 (savedInstance) => string.Equals(savedInstance.Id?.Trim(), snapshot.InstanceId, StringComparison.OrdinalIgnoreCase)))
             .ToList();
 
-        await settingsService.SaveAsync(currentSettings, cancellationToken);
+        AppSettings saved = await settingsService.SaveAsync(currentSettings, cancellationToken);
+        response.Headers[WebhookTarget.RevisionHeader] = saved.SonarrInstances[index].SnapshotSourceId.ToString();
         return TypedResults.NoContent();
     }
 
@@ -315,6 +317,7 @@ public static class SettingsEndpoints
         int index,
         ArrInstanceSettings instance,
         ISettingsService settingsService,
+        HttpResponse response,
         CancellationToken cancellationToken)
     {
         using IDisposable updateLease = await settingsService.BeginUpdateAsync(cancellationToken);
@@ -350,7 +353,8 @@ public static class SettingsEndpoints
                 (savedInstance) => string.Equals(savedInstance.Id?.Trim(), snapshot.InstanceId, StringComparison.OrdinalIgnoreCase)))
             .ToList();
 
-        await settingsService.SaveAsync(currentSettings, cancellationToken);
+        AppSettings saved = await settingsService.SaveAsync(currentSettings, cancellationToken);
+        response.Headers[WebhookTarget.RevisionHeader] = saved.RadarrInstances[index].SnapshotSourceId.ToString();
         return TypedResults.NoContent();
     }
 
@@ -398,6 +402,7 @@ public static class SettingsEndpoints
     private static async Task<Results<NoContent, ValidationProblem>> SaveSeerrInstanceAsync(
         SeerrInstanceSettings instance,
         ISettingsService settingsService,
+        HttpResponse response,
         CancellationToken cancellationToken)
     {
         using IDisposable updateLease = await settingsService.BeginUpdateAsync(cancellationToken);
@@ -416,7 +421,8 @@ public static class SettingsEndpoints
             return TypedResults.ValidationProblem(validationErrors);
         }
 
-        await settingsService.SaveAsync(currentSettings, cancellationToken);
+        AppSettings saved = await settingsService.SaveAsync(currentSettings, cancellationToken);
+        response.Headers[WebhookTarget.RevisionHeader] = saved.Seerr!.ConnectionRevision.ToString();
         return TypedResults.NoContent();
     }
 

@@ -12,6 +12,27 @@ public sealed class JsonSettingsServiceTests : IDisposable
     private readonly BackupOperationCoordinator writes = new(TimeProvider.System);
 
     [Fact]
+    public async Task SeerrRevisionIsStableAcrossWebhookUpdatesButRotatesOnConnectionChanges()
+    {
+        JsonSettingsService service = CreateService();
+        var settings = await service.SaveAsync(new() { Seerr = new() { BaseUrl = "http://seerr", ApiKey = "key" } }, default);
+        Guid revision = settings.Seerr!.ConnectionRevision;
+        Assert.NotEqual(Guid.Empty, revision);
+        settings.Seerr.WebhookConfigured = true;
+        settings.Seerr.ConnectionRevision = Guid.NewGuid();
+        settings = await service.SaveAsync(settings, default);
+        Assert.Equal(revision, settings.Seerr!.ConnectionRevision);
+
+        settings.Seerr.BaseUrl = "http://replacement";
+        settings = await service.SaveAsync(settings, default);
+        Assert.NotEqual(revision, settings.Seerr!.ConnectionRevision);
+        revision = settings.Seerr.ConnectionRevision;
+        settings.Seerr.ApiKey = "replacement";
+        settings = await service.SaveAsync(settings, default);
+        Assert.NotEqual(revision, settings.Seerr!.ConnectionRevision);
+    }
+
+    [Fact]
     public async Task GetAsync_ShouldCreateAndPersistDefaultSettingsWhenNoFileExists()
     {
         JsonSettingsService service = CreateService();

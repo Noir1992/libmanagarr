@@ -1,6 +1,7 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
+import { webhookOptions } from './connection-revision';
 
 export interface SeerrWebhookStatus {
   configured: boolean;
@@ -17,16 +18,16 @@ export class SeerrWebhookApiService {
   get(): Promise<SeerrWebhookStatus> {
     return firstValueFrom(this.http.get<SeerrWebhookStatus>(this.url));
   }
-  async configure(callbackUrl: string): Promise<SeerrWebhookStatus> {
+  async configure(callbackUrl: string, revision?: string): Promise<SeerrWebhookStatus> {
     try {
-      return await firstValueFrom(this.http.put<SeerrWebhookStatus>(this.url, { callbackUrl }));
+      return await firstValueFrom(this.http.put<SeerrWebhookStatus>(this.url, { callbackUrl }, webhookOptions(revision)));
     } catch (error) {
       throw this.error(error);
     }
   }
-  async remove(): Promise<void> {
+  async remove(revision?: string): Promise<void> {
     try {
-      await firstValueFrom(this.http.delete<void>(this.url));
+      await firstValueFrom(this.http.delete<void>(this.url, webhookOptions(revision)));
     } catch (error) {
       throw this.error(error);
     }

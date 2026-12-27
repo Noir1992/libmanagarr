@@ -35,7 +35,7 @@ public sealed class SeerrWebhookService(ISettingsService settings, SeerrClient c
         }
     }
 
-    public async Task<SeerrWebhookStatus> ConfigureAsync(string callbackUrl, CancellationToken token)
+    public async Task<SeerrWebhookStatus> ConfigureAsync(string callbackUrl, CancellationToken token, Guid? expectedRevision = null)
     {
         if (!Uri.TryCreate(callbackUrl, UriKind.Absolute, out Uri? callback) || callback.Scheme is not ("http" or "https")
             || !string.IsNullOrEmpty(callback.UserInfo) || !string.IsNullOrEmpty(callback.Fragment))
@@ -44,6 +44,7 @@ public sealed class SeerrWebhookService(ISettingsService settings, SeerrClient c
         using IDisposable lease = await settings.BeginUpdateAsync(token);
         AppSettings current = await settings.GetAsync(token);
         SeerrInstanceSettings instance = RequireInstance(current);
+        WebhookTarget.CheckRevision(expectedRevision, instance.ConnectionRevision);
         JsonObject remote = await client.GetWebhookAsync(instance, token);
         instance.WebhookSecret ??= ArrWebhookCredentials.CreateToken();
         instance.WebhookCallbackUrl = callback.AbsoluteUri;
@@ -66,11 +67,12 @@ public sealed class SeerrWebhookService(ISettingsService settings, SeerrClient c
         return Status(confirmed, instance);
     }
 
-    public async Task DeleteAsync(CancellationToken token)
+    public async Task DeleteAsync(CancellationToken token, Guid? expectedRevision = null)
     {
         using IDisposable lease = await settings.BeginUpdateAsync(token);
         AppSettings current = await settings.GetAsync(token);
         SeerrInstanceSettings instance = RequireInstance(current);
+        WebhookTarget.CheckRevision(expectedRevision, instance.ConnectionRevision);
         JsonObject remote = await client.GetWebhookAsync(instance, token);
         if (IsOwned(remote, instance))
         {

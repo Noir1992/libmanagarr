@@ -261,8 +261,8 @@ describe('AppSettingsService', () => {
     await loadInstances();
     const updated = { ...instance(), name: 'Updated' };
     const saving = service.saveSonarrInstance(0, updated);
-    http.expectOne('/api/settings/Sonarr/0').flush(null);
-    await saving;
+    http.expectOne('/api/settings/Sonarr/0').flush(null, { headers: { 'X-Connection-Revision': 'source' } });
+    expect(await saving).toBe('source');
     expect(service.sonarrInstances()).toEqual([updated]);
     expect(service.radarrInstances()).toEqual([]);
 
@@ -297,8 +297,8 @@ describe('AppSettingsService', () => {
     const saveRequest = http.expectOne('/api/settings/seerr');
     expect(saveRequest.request.method).toBe('PUT');
     expect(saveRequest.request.body).toEqual(saved);
-    saveRequest.flush(null);
-    await saving;
+    saveRequest.flush(null, { headers: { 'X-Connection-Revision': 'seerr-revision' } });
+    expect(await saving).toBe('seerr-revision');
     expect(service.seerrInstance()).toEqual(saved);
 
     const deleting = service.deleteSeerrInstance();

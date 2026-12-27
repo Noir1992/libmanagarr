@@ -42,6 +42,23 @@ public sealed class ArrWebhookServiceTests
     }
 
     [Fact]
+    public async Task ReplacedConnectionRejectsSetupAndCleanupBeforeContactingArr()
+    {
+        Harness h = new(ArrApplicationKind.Sonarr);
+        Guid oldRevision = Guid.NewGuid();
+        h.Settings.Value.SonarrInstances[0].SnapshotSourceId = Guid.NewGuid();
+
+        var setup = await Assert.ThrowsAsync<ApiProblemException>(() => h.Service.ConfigureAsync(
+            ArrApplicationKind.Sonarr, "instance", new("http://app"), default, oldRevision));
+        var cleanup = await Assert.ThrowsAsync<ApiProblemException>(() => h.Service.DeleteAsync(
+            ArrApplicationKind.Sonarr, "instance", default, oldRevision));
+
+        Assert.Equal(409, setup.StatusCode);
+        Assert.Equal(409, cleanup.StatusCode);
+        Assert.Equal(0, h.Remote.Reads);
+    }
+
+    [Fact]
     public async Task DuplicateConsolidationRequiresExplicitConsentAndLeavesForeignAgentsAlone()
     {
         Harness h = new(ArrApplicationKind.Sonarr);

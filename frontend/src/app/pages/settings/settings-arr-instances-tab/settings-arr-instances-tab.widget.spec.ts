@@ -16,7 +16,9 @@ describe('SettingsArrInstancesTabWidget', () => {
     loadInstances: vi.fn(),
     loadSeerrInstance: vi.fn(),
     radarrInstances: () => [instance, { ...instance, name: 'Family', id: 'b' }],
-    sonarrInstances: () => [{ ...instance, name: 'Series', id: 'c', webhookVerifiedAt: '2026-01-01T00:00:00Z' }],
+    sonarrInstances: () => [
+      { ...instance, name: 'Series', id: 'c', snapshotSourceId: 'original', webhookVerifiedAt: '2026-01-01T00:00:00Z' },
+    ],
     seerrInstance: vi.fn(),
     isSyncing: vi.fn(),
     syncInstance: vi.fn(),
@@ -69,6 +71,12 @@ describe('SettingsArrInstancesTabWidget', () => {
     expect(root.querySelectorAll('input')).toHaveLength(0);
     expect([...root.querySelectorAll('.badge')].map((e) => e.textContent?.trim())).toEqual(['Unknown', 'Off', 'Off', 'On']);
     expect(root.querySelectorAll('article button')).toHaveLength(4);
+  });
+
+  it('distinguishes incomplete ARR agents from disabled webhooks', async () => {
+    arr.get.mockResolvedValueOnce({ reachable: true, configured: false, agentId: 7 });
+    await render();
+    expect(root.querySelector('.badge')?.textContent?.trim()).toBe('Incomplete');
   });
 
   it('opens the editor from the entire tile and keeps it open on backdrop clicks', async () => {
@@ -155,6 +163,17 @@ describe('SettingsArrInstancesTabWidget', () => {
     expect(seerr.remove).not.toHaveBeenCalled();
   });
 
+  it('offers cleanup when an owned agent exists despite an incomplete setup', async () => {
+    arr.get.mockResolvedValue({ configured: false, reachable: true, agentId: 7, ownershipConflict: false });
+    seerr.get.mockResolvedValue({ configured: false, reachable: true, hasWebhook: true, foreignConfiguration: false });
+    await render();
+    const groups = tab['groups']();
+    expect(await tab['remove'](groups[0], 0, onStart)).toBe(false);
+    expect(await tab['remove'](groups[2], 0, onStart)).toBe(false);
+    expect(open).toHaveBeenCalledTimes(2);
+    expect(onStart).not.toHaveBeenCalled();
+  });
+
   it('uses the locally verified webhook when offline and honours cancel and local-only deletion', async () => {
     arr.get.mockRejectedValue(new Error('Offline'));
     await render();
@@ -187,9 +206,26 @@ describe('SettingsArrInstancesTabWidget', () => {
     });
     expect(await tab['remove'](group, 0, onStart)).toBe(true);
     expect(arr.get).not.toHaveBeenCalled();
-    expect(arr.remove).toHaveBeenCalledWith('Sonarr', 'c');
+    expect(arr.remove).toHaveBeenCalledWith('Sonarr', 'c', 'original');
     expect(settings.deleteSonarrInstance).toHaveBeenCalledExactlyOnceWith(0);
   });
+
+  it.each([
+    { stored: null, reachable: true, configured: true, prompt: true },
+    { stored: true, reachable: true, configured: false, prompt: false },
+    { stored: true, reachable: false, configured: false, prompt: true },
+  ])(
+    'uses the latest persisted Seerr status when deleting ($stored, $reachable, $configured)',
+    async ({ stored, reachable, configured, prompt }) => {
+      settings.seerrInstance.mockReturnValue({ ...instance, id: 's', webhookConfigured: stored });
+      seerr.get.mockResolvedValue({ reachable, configured });
+      await render();
+      expect(await tab['remove'](tab['groups']()[2], 0, onStart)).toBe(!prompt);
+      expect(open).toHaveBeenCalledTimes(prompt ? 1 : 0);
+      expect(seerr.get).toHaveBeenCalledOnce();
+      expect(seerr.remove).not.toHaveBeenCalled();
+    },
+  );
 
   it.each(['instanceOnly', 'removeAgent'])('only disables the Seerr webhook on explicit request (%s)', async (choice) => {
     settings.seerrInstance.mockReturnValue({ ...instance, id: 's', webhookConfigured: true });

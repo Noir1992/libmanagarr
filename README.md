@@ -452,6 +452,16 @@ same UID/GID as your Sonarr/Radarr containers (required for the symlink feature 
 make sure the mounted `/config` and `/app/data` directories are writable for that user, e.g. 
 `chown -R 568:568 ./libmanagarr-config ./libmanagarr-data`.
 
+### Webhook callback address
+
+By default, LibManagarr reuses the saved callback address or uses the address you opened in your browser.
+If Radarr, Sonarr or Seerr runs in another container, `localhost` points to that container. Set
+`Webhooks__CallbackBaseUrl=http://libmanagarr:8080` on LibManagarr when the services share a Docker
+network, or use another HTTP(S) base URL reachable from each service. Omit the event path.
+This setting takes precedence when a webhook is configured. To update an existing webhook, disable it,
+save, then enable it again. Radarr and Sonarr verify delivery with a test event. Seerr confirms its
+saved settings only.
+
 ---
 
 ## Removing managed symlinks

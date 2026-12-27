@@ -18,7 +18,8 @@ test('connection failure is visible and succeeds after service restart', async (
   await login(page);
   await instanceSettings(page);
   const section = await editConnection(page, 'Sonarr');
-  await section.getByRole('button', { name: 'Test', exact: true }).click();
+  const testButton = section.getByRole('button', { name: 'Test', exact: true });
+  await testButton.click();
   await expect(section.getByText(/Connection could not be established/)).toBeVisible({ timeout: 60_000 });
   await writeFile(artifactPath('restart-sonarr'), 'ready');
   await expect
@@ -36,7 +37,8 @@ test('connection failure is visible and succeeds after service restart', async (
   const response = page.waitForResponse(
     (response) => response.url().toLowerCase().includes('/api/settings/sonarr/0') && response.request().method() === 'PUT',
   );
-  await section.getByRole('button', { name: 'Test', exact: true }).click();
+  await testButton.click();
+  await expect(testButton).toHaveAttribute('aria-description', 'Connection successful');
   await section.getByRole('button', { name: 'Save', exact: true }).click();
   expect((await response).ok()).toBeTruthy();
   await expect(section.getByText(/Connection could not be established/)).toBeHidden();

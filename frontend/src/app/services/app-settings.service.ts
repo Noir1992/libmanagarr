@@ -1,3 +1,4 @@
+import { connectionRevisionHeader } from './connection-revision';
 import { DateDisplayFormat, TimeDisplayFormat } from '../interfaces/general/date-time-format';
 import { formatAppDate } from '../utils/format-app-date';
 import { SizeUnitSystem } from '../interfaces/general/size-unit-system';
@@ -254,12 +255,12 @@ export class AppSettingsService {
     }
   }
 
-  async saveSonarrInstance(index: number, instance: ArrInstanceSettings): Promise<void> {
-    await this.saveInstanceScopedAsync(ARR_APPLICATION_KINDS.SONARR, index, instance);
+  async saveSonarrInstance(index: number, instance: ArrInstanceSettings): Promise<string | null> {
+    return this.saveInstanceScopedAsync(ARR_APPLICATION_KINDS.SONARR, index, instance);
   }
 
-  async saveRadarrInstance(index: number, instance: ArrInstanceSettings): Promise<void> {
-    await this.saveInstanceScopedAsync(ARR_APPLICATION_KINDS.RADARR, index, instance);
+  async saveRadarrInstance(index: number, instance: ArrInstanceSettings): Promise<string | null> {
+    return this.saveInstanceScopedAsync(ARR_APPLICATION_KINDS.RADARR, index, instance);
   }
 
   async deleteSonarrInstance(index: number): Promise<void> {
@@ -270,11 +271,12 @@ export class AppSettingsService {
     await this.deleteInstanceScopedAsync(ARR_APPLICATION_KINDS.RADARR, index);
   }
 
-  async saveSeerrInstance(instance: SeerrInstanceSettings): Promise<void> {
+  async saveSeerrInstance(instance: SeerrInstanceSettings): Promise<string | null> {
     try {
-      await firstValueFrom(this.http.put<void>(`${this.apiUrl}seerr`, instance));
+      const response = await firstValueFrom(this.http.put<void>(`${this.apiUrl}seerr`, instance, { observe: 'response' }));
       this.seerrInstanceState.set(instance);
       this.loadErrorState.set(null);
+      return response.headers.get(connectionRevisionHeader);
     } catch (error) {
       throw this.mapHttpError(error, this.i18n.t('settings.saveError'));
     }
@@ -505,11 +507,11 @@ export class AppSettingsService {
     }
   }
 
-  private async saveInstanceScopedAsync(scope: ArrApplicationKind, index: number, instance: ArrInstanceSettings): Promise<void> {
+  private async saveInstanceScopedAsync(scope: ArrApplicationKind, index: number, instance: ArrInstanceSettings): Promise<string | null> {
     const endpointPath: string = `${this.apiUrl}${scope}/${index}`;
 
     try {
-      await firstValueFrom(this.http.put<void>(endpointPath, instance));
+      const response = await firstValueFrom(this.http.put<void>(endpointPath, instance, { observe: 'response' }));
       const nextInstances: ArrInstanceSettings[] = [
         ...(scope === ARR_APPLICATION_KINDS.SONARR ? this.sonarrInstancesState() : this.radarrInstancesState()),
       ];
@@ -525,6 +527,7 @@ export class AppSettingsService {
         this.radarrInstancesState.set(nextInstances);
       }
       this.loadErrorState.set(null);
+      return response.headers.get(connectionRevisionHeader);
     } catch (error) {
       throw this.mapHttpError(error, this.i18n.t('settings.saveError'));
     }

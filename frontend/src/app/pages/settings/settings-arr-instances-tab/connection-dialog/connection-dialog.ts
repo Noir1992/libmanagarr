@@ -16,7 +16,7 @@ import { AppSettingsService, ValidationProblemError } from '../../../../services
 import { createUuidV7 } from '../../../../utils/uuid-v7-utils';
 import { FeedbackIconWidget } from '../../../../widgets/feedback-icon/feedback-icon.widget';
 import { InfoIconWidget } from '../../../../widgets/info-icon/info-icon.widget';
-import { ConnectionWebhooksService, WebhookStatus } from '../connection-webhooks.service';
+import { ConnectionWebhooksService, hasIncompleteWebhook, WebhookStatus } from '../connection-webhooks.service';
 
 export interface ConnectionDialogData {
   kind: ArrApplicationKind;
@@ -59,6 +59,7 @@ export class ConnectionDialog {
   protected readonly conflict = this.status && 'ownershipConflict' in this.status && this.status.ownershipConflict;
   protected readonly duplicates = this.status && 'duplicates' in this.status && this.status.duplicates > 0;
   protected readonly unknown = !!this.data.instance && !this.status?.reachable;
+  protected readonly incomplete = hasIncompleteWebhook(this.status);
   protected readonly initiallyEnabled = this.status?.configured ?? false;
   protected readonly enabled = signal(this.initiallyEnabled);
   protected readonly consolidate = signal(false);
@@ -68,6 +69,7 @@ export class ConnectionDialog {
   protected readonly error = signal('');
   protected readonly testFeedback = signal<FeedbackState>(null);
   protected readonly saved = signal(false);
+  private savedRevision: string | null = null;
   private readonly validators = [Validators.required, Validators.pattern(/\S/), Validators.maxLength(255)];
   protected readonly form = inject(NonNullableFormBuilder).group({
     name: [this.data.instance?.name ?? (this.seerr ? 'Seerr' : ''), this.validators],
@@ -129,15 +131,15 @@ export class ConnectionDialog {
     this.error.set(error instanceof Error && error.message ? error.message : fallback);
   }
 
-  private async persist(instance: ArrInstanceSettings): Promise<void> {
+  private async persist(instance: ArrInstanceSettings): Promise<string | null> {
     const { kind, index } = this.data;
     if (kind === 'Seerr') {
       const { id, baseUrl, apiKey } = instance;
-      await this.settings.saveSeerrInstance({ id, baseUrl, apiKey });
+      return this.settings.saveSeerrInstance({ id, baseUrl, apiKey });
     } else if (kind === 'Radarr') {
-      await this.settings.saveRadarrInstance(index, instance);
+      return this.settings.saveRadarrInstance(index, instance);
     } else {
-      await this.settings.saveSonarrInstance(index, instance);
+      return this.settings.saveSonarrInstance(index, instance);
     }
   }
 
@@ -181,8 +183,19 @@ export class ConnectionDialog {
     return baseUrl.value.trim() !== this.data.instance?.baseUrl || apiKey.value.trim() !== this.data.instance?.apiKey;
   }
 
+  protected needsSeparateRemoval(): boolean {
+    const original = this.data.instance?.baseUrl;
+    return this.initiallyEnabled && !this.enabled() && this.form.controls.baseUrl.value.trim() !== original;
+  }
+
   protected canSave(): boolean {
-    return !this.busy() && this.form.valid && (this.tested() || !this.credentialsChanged()) && !this.needsConsolidation();
+    return (
+      !this.busy() &&
+      this.form.valid &&
+      (this.tested() || !this.credentialsChanged()) &&
+      !this.needsConsolidation() &&
+      !this.needsSeparateRemoval()
+    );
   }
 
   private needsConsolidation(): boolean {
@@ -196,7 +209,7 @@ export class ConnectionDialog {
     const instance = this.payload();
     try {
       if (!this.saved()) {
-        await this.persist(instance);
+        this.savedRevision = await this.persist(instance);
         this.saved.set(true);
       }
       await this.updateWebhook();
@@ -210,11 +223,15 @@ export class ConnectionDialog {
 
   private async updateWebhook(): Promise<void> {
     const { kind } = this.data;
-    if (this.enabled() && (!this.initiallyEnabled || this.credentialsChanged() || this.consolidate())) {
-      const result = await this.webhooks.configure(kind, this.id, this.status, this.consolidate());
-      if (!result.configured) throw new Error(this.i18n.t('settings.push.notConfirmed'));
-    } else if (!this.enabled() && this.initiallyEnabled) {
-      await this.webhooks.remove(kind, this.id);
+    const configure = this.enabled() && (!this.initiallyEnabled || this.credentialsChanged() || this.consolidate());
+    const disable = !this.enabled() && this.initiallyEnabled;
+    if (!configure && !disable) return;
+    if (!this.savedRevision) throw new Error(this.i18n.t('settings.push.reload'));
+    if (disable) {
+      await this.webhooks.remove(kind, this.id, this.savedRevision);
+      return;
     }
+    const result = await this.webhooks.configure(kind, this.id, this.status, this.consolidate(), this.savedRevision);
+    if (!result.configured) throw new Error(this.i18n.t('settings.push.notConfirmed'));
   }
 }

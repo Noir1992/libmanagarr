@@ -12,13 +12,15 @@ import { AppI18nService } from '../../../services/app-i18n.service';
 import { RequestsService } from '../../../services/requests.service';
 import { openErrorToast, openSuccessToast } from '../../../utils/feedback-toast-utils';
 import { ConnectionDialog, ConnectionDialogData } from './connection-dialog/connection-dialog';
-import { ConnectionWebhooksService, WebhookStatus } from './connection-webhooks.service';
+import { ConnectionWebhooksService, hasIncompleteWebhook, WebhookStatus } from './connection-webhooks.service';
 import { RemoveConnectionDialog } from './remove-connection-dialog';
+
+type ConnectionInstance = ArrInstanceSettings & { webhookConfigured?: boolean | null; connectionRevision?: string };
 
 interface ConnectionGroup {
   kind: ArrApplicationKind;
   title: string;
-  instances: readonly (ArrInstanceSettings & { webhookConfigured?: boolean | null })[];
+  instances: readonly ConnectionInstance[];
   single?: boolean;
 }
 
@@ -75,6 +77,7 @@ export class SettingsArrInstancesTabWidget implements OnInit {
   protected statusLabel(status: WebhookStatus | null | undefined): string {
     if (status === undefined) return this.i18n.t('instances.loading');
     if (!status?.reachable) return this.i18n.t('settings.push.unknown');
+    if (hasIncompleteWebhook(status)) return this.i18n.t('settings.push.incomplete');
     return this.i18n.t(status.configured ? 'settings.push.on' : 'settings.push.off');
   }
 
@@ -148,9 +151,10 @@ export class SettingsArrInstancesTabWidget implements OnInit {
     }
   }
 
-  private async removeWebhook(kind: ArrApplicationKind, id: string): Promise<boolean> {
+  private async removeWebhook(kind: ArrApplicationKind, instance: ConnectionInstance): Promise<boolean> {
     try {
-      await this.webhooks.remove(kind, id);
+      const revision = kind === 'Seerr' ? instance.connectionRevision : instance.snapshotSourceId;
+      await this.webhooks.remove(kind, instance.id, revision);
       return true;
     } catch {
       openErrorToast(this.snackBar, this.i18n.t('settings.push.cleanupFailed'));
@@ -158,20 +162,28 @@ export class SettingsArrInstancesTabWidget implements OnInit {
     }
   }
 
+  private hasConfiguredWebhook(kind: ArrApplicationKind, instance: ConnectionInstance): boolean {
+    const status = this.statusFor(kind, instance.id);
+    if (hasIncompleteWebhook(status ?? null)) return true;
+    if (kind !== 'Seerr') return !!instance.webhookVerifiedAt;
+
+    // Seerr persists the result of a successful status check after the instance settings were loaded.
+    return status?.reachable ? status.configured : !!instance.webhookConfigured;
+  }
+
   protected async remove(group: ConnectionGroup, index: number, onStart: () => void): Promise<boolean> {
     const { kind, instances } = group;
     const instance = instances[index];
     try {
-      const configured = kind === 'Seerr' ? instance.webhookConfigured : instance.webhookVerifiedAt;
       let removeWebhook = false;
-      if (configured) {
+      if (this.hasConfiguredWebhook(kind, instance)) {
         const dialog = this.dialogs.open(RemoveConnectionDialog, dialogOptions);
         const choice = await firstValueFrom(dialog.afterClosed());
         if (choice !== 'instanceOnly' && choice !== 'removeAgent') return false;
         removeWebhook = choice === 'removeAgent';
       }
       onStart();
-      if (removeWebhook && !(await this.removeWebhook(kind, instance.id))) return false;
+      if (removeWebhook && !(await this.removeWebhook(kind, instance))) return false;
       if (kind === 'Seerr') await this.settings.deleteSeerrInstance();
       else if (kind === 'Sonarr') await this.settings.deleteSonarrInstance(index);
       else await this.settings.deleteRadarrInstance(index);

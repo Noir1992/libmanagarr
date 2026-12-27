@@ -6,6 +6,11 @@ import { SeerrWebhookApiService, SeerrWebhookStatus } from '../../../services/se
 
 export type WebhookStatus = ArrWebhookStatus | SeerrWebhookStatus;
 
+export function hasIncompleteWebhook(status: WebhookStatus | null): boolean {
+  if (!status?.reachable || status.configured) return false;
+  return 'agentId' in status ? status.agentId != null && !status.ownershipConflict : !!status.hasWebhook && !status.foreignConfiguration;
+}
+
 @Injectable({ providedIn: 'root' })
 export class ConnectionWebhooksService {
   private readonly arr = inject(ArrWebhookApiService);
@@ -15,17 +20,23 @@ export class ConnectionWebhooksService {
     return kind === 'Seerr' ? this.seerr.get() : this.arr.get(kind, id);
   }
 
-  configure(kind: ArrApplicationKind, id: string, status: WebhookStatus | null, consolidate: boolean): Promise<WebhookStatus> {
+  configure(
+    kind: ArrApplicationKind,
+    id: string,
+    status: WebhookStatus | null,
+    consolidate: boolean,
+    revision: string,
+  ): Promise<WebhookStatus> {
     const callback = status?.callbackUrl;
     if (kind === 'Seerr') {
       const base = callback?.replace(/\/api\/seerr\/events\/?$/, '') ?? window.location.origin;
-      return this.seerr.configure(base + '/api/seerr/events');
+      return this.seerr.configure(base + '/api/seerr/events', revision);
     }
     const base = callback?.replace(/\/api\/integrations\/arr-events\/[^/]+$/, '') ?? window.location.origin;
-    return this.arr.configure(kind, id, base, consolidate);
+    return this.arr.configure(kind, id, base, consolidate, revision);
   }
 
-  remove(kind: ArrApplicationKind, id: string): Promise<void> {
-    return kind === 'Seerr' ? this.seerr.remove() : this.arr.remove(kind, id);
+  remove(kind: ArrApplicationKind, id: string, revision?: string): Promise<void> {
+    return kind === 'Seerr' ? this.seerr.remove(revision) : this.arr.remove(kind, id, revision);
   }
 }

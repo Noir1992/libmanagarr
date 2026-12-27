@@ -81,6 +81,11 @@
   </div>
   @if (conflict || unknown) {
     <output>{{ i18n.t(conflict ? 'settings.push.conflict' : 'settings.push.unreachable') }}</output>
+  } @else if (incomplete && !enabled()) {
+    <output>{{ i18n.t('settings.push.incompleteHint') }}</output>
+  }
+  @if (needsSeparateRemoval()) {
+    <p role="alert">{{ i18n.t('settings.push.disableFirst') }}</p>
   }
   @if (seerr && enabled() && (!initiallyEnabled || credentialsChanged())) {
     <p role="alert">{{ i18n.t('seerr.webhook.warning') }}</p>

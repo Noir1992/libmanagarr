@@ -1,5 +1,6 @@
 using System.Text.Json;
 using LibManagarr.Api.Services;
+using Microsoft.AspNetCore.Mvc;
 using LibManagarr.Api.Models;
 
 namespace LibManagarr.Api.Endpoints;
@@ -22,11 +23,15 @@ public static class SeerrEventEndpoints
             catch (HttpRequestException) { return Results.Problem(statusCode: 502, title: "Seerr webhook settings could not be updated."); }
         });
         group.MapGet("", (SeerrWebhookService service, CancellationToken token) => service.GetAsync(token));
-        group.MapPut("", (ConfigureSeerrWebhookRequest request, SeerrWebhookService service, CancellationToken token) =>
-            service.ConfigureAsync(request.CallbackUrl, token));
-        group.MapDelete("", async (SeerrWebhookService service, CancellationToken token) =>
+        group.MapPut("", (ConfigureSeerrWebhookRequest request,
+            [FromHeader(Name = WebhookTarget.RevisionHeader)] Guid? revision, IConfiguration configuration, SeerrWebhookService service, CancellationToken token) =>
         {
-            await service.DeleteAsync(token);
+            string? callback = WebhookTarget.DeploymentBaseUrl(configuration);
+            return service.ConfigureAsync(callback is null ? request.CallbackUrl : callback + "/api/seerr/events", token, revision);
+        });
+        group.MapDelete("", async ([FromHeader(Name = WebhookTarget.RevisionHeader)] Guid? revision, SeerrWebhookService service, CancellationToken token) =>
+        {
+            await service.DeleteAsync(token, revision);
             return Results.NoContent();
         });
         return endpoints;
