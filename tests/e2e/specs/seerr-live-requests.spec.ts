@@ -1,6 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { createServer, request as upstreamRequest } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import { serviceProxy } from '../fixtures/service-proxy.js';
 import { editConnection, saveConnection, instanceSettings, login, mutation, prepareAccount, readSeerrKey } from '../fixtures/app.js';
 
 const parsePayload = (payload: string | Record<string, unknown>): unknown => (typeof payload === 'string' ? JSON.parse(payload) : payload);
@@ -11,29 +10,12 @@ test('E21: central polling, webhook setup, live pending list and fallback after 
   let countReads = 0;
   let lastCountAt = 0;
   // Observe the real backend-to-Seerr boundary, including the absence of polling in webhook mode.
-  const proxy = createServer((incoming, outgoing) => {
-    if (incoming.url === '/api/v1/request/count') {
+  const proxy = await serviceProxy('http://seerr:5055', (path) => {
+    if (path === '/api/v1/request/count') {
       countReads++;
       lastCountAt = Date.now();
     }
-    const upstream = upstreamRequest(
-      `http://seerr:5055${incoming.url}`,
-      { method: incoming.method, headers: incoming.headers },
-      (response) => {
-        outgoing.writeHead(response.statusCode ?? 502, response.headers);
-        response.pipe(outgoing);
-      },
-    );
-    upstream.on('error', () => {
-      outgoing.writeHead(502);
-      outgoing.end();
-    });
-    incoming.pipe(upstream);
   });
-  await new Promise<void>((resolve) => proxy.listen(0, '0.0.0.0', resolve));
-  const address = proxy.address();
-  expect(typeof address).toBe('object');
-  const port = (address as AddressInfo).port;
   let createdId: number | undefined;
   const createdIds = new Set<number>();
   try {
@@ -45,7 +27,7 @@ test('E21: central polling, webhook setup, live pending list and fallback after 
       expect((await request.delete(`http://seerr:5055/api/v1/request/${row.id}`, { headers })).ok()).toBeTruthy();
     }
     await prepareAccount(request);
-    await mutation(request, 'put', '/api/settings/seerr', { baseUrl: `http://runner:${port}`, apiKey: readSeerrKey() });
+    await mutation(request, 'put', '/api/settings/seerr', { baseUrl: proxy.baseUrl, apiKey: readSeerrKey() });
     await login(page);
     await page.goto('/requests');
     await expect(page.locator('.logo-info')).toHaveCount(0);
@@ -128,7 +110,6 @@ test('E21: central polling, webhook setup, live pending list and fallback after 
     await expect(page.getByText('Inception', { exact: true })).toBeHidden();
   } finally {
     for (const id of createdIds) await request.delete(`http://seerr:5055/api/v1/request/${id}`, { headers });
-    proxy.closeAllConnections();
-    await new Promise<void>((resolve, reject) => proxy.close((error) => (error ? reject(error) : resolve())));
+    await proxy.close();
   }
 });
