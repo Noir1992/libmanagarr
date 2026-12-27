@@ -11,7 +11,7 @@ import { AppSettingsService } from '../../../services/app-settings.service';
 import { AppI18nService } from '../../../services/app-i18n.service';
 import { RequestsService } from '../../../services/requests.service';
 import { openErrorToast, openSuccessToast } from '../../../utils/feedback-toast-utils';
-import { ConnectionDialog, ConnectionDialogData } from './connection-dialog/connection-dialog';
+import { ConnectionDialog, ConnectionDialogData, PartialConnectionSave } from './connection-dialog/connection-dialog';
 import { ConnectionWebhooksService, hasIncompleteWebhook, WebhookStatus } from './connection-webhooks.service';
 import { RemoveConnectionDialog } from './remove-connection-dialog';
 
@@ -111,7 +111,7 @@ export class SettingsArrInstancesTabWidget implements OnInit {
       actions: instance
         ? {
             sync: () => this.sync(group.kind, instance.id),
-            remove: (onStart) => this.remove(group, index, onStart),
+            remove: (onStart, partial) => this.remove(group, index, onStart, partial),
           }
         : undefined,
       status: instance ? (this.statusFor(group.kind, instance.id) ?? null) : null,
@@ -151,10 +151,9 @@ export class SettingsArrInstancesTabWidget implements OnInit {
     }
   }
 
-  private async removeWebhook(kind: ArrApplicationKind, instance: ConnectionInstance): Promise<boolean> {
+  private async removeWebhook(kind: ArrApplicationKind, id: string, revision?: string): Promise<boolean> {
     try {
-      const revision = kind === 'Seerr' ? instance.connectionRevision : instance.snapshotSourceId;
-      await this.webhooks.remove(kind, instance.id, revision);
+      await this.webhooks.remove(kind, id, revision);
       return true;
     } catch {
       openErrorToast(this.snackBar, this.i18n.t('settings.push.cleanupFailed'));
@@ -171,22 +170,23 @@ export class SettingsArrInstancesTabWidget implements OnInit {
     return status?.reachable ? status.configured : !!instance.webhookConfigured;
   }
 
-  protected async remove(group: ConnectionGroup, index: number, onStart: () => void): Promise<boolean> {
+  protected async remove(group: ConnectionGroup, index: number, onStart: () => void, partial?: PartialConnectionSave): Promise<boolean> {
     const { kind, instances } = group;
     const instance = instances[index];
+    const revision = partial?.revision ?? instance.connectionRevision ?? instance.snapshotSourceId;
     try {
       let removeWebhook = false;
-      if (this.hasConfiguredWebhook(kind, instance)) {
+      if (partial?.offerCleanup ?? this.hasConfiguredWebhook(kind, instance)) {
         const dialog = this.dialogs.open(RemoveConnectionDialog, dialogOptions);
         const choice = await firstValueFrom(dialog.afterClosed());
         if (choice !== 'instanceOnly' && choice !== 'removeAgent') return false;
         removeWebhook = choice === 'removeAgent';
       }
       onStart();
-      if (removeWebhook && !(await this.removeWebhook(kind, instance))) return false;
-      if (kind === 'Seerr') await this.settings.deleteSeerrInstance();
-      else if (kind === 'Sonarr') await this.settings.deleteSonarrInstance(index);
-      else await this.settings.deleteRadarrInstance(index);
+      if (removeWebhook && !(await this.removeWebhook(kind, instance.id, revision))) return false;
+      if (kind === 'Seerr') await this.settings.deleteSeerrInstance(revision);
+      else if (kind === 'Sonarr') await this.settings.deleteSonarrInstance(index, revision);
+      else await this.settings.deleteRadarrInstance(index, revision);
       openSuccessToast(this.snackBar, this.i18n.t('settings.deleteSuccess'));
       return true;
     } catch (error) {

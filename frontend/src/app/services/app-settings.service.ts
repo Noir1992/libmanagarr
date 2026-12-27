@@ -1,4 +1,4 @@
-import { connectionRevisionHeader } from './connection-revision';
+import { connectionRevisionHeader, connectionOptions } from './connection-revision';
 import { DateDisplayFormat, TimeDisplayFormat } from '../interfaces/general/date-time-format';
 import { formatAppDate } from '../utils/format-app-date';
 import { SizeUnitSystem } from '../interfaces/general/size-unit-system';
@@ -263,12 +263,12 @@ export class AppSettingsService {
     return this.saveInstanceScopedAsync(ARR_APPLICATION_KINDS.RADARR, index, instance);
   }
 
-  async deleteSonarrInstance(index: number): Promise<void> {
-    await this.deleteInstanceScopedAsync(ARR_APPLICATION_KINDS.SONARR, index);
+  async deleteSonarrInstance(index: number, revision?: string): Promise<void> {
+    await this.deleteInstanceScopedAsync(ARR_APPLICATION_KINDS.SONARR, index, revision);
   }
 
-  async deleteRadarrInstance(index: number): Promise<void> {
-    await this.deleteInstanceScopedAsync(ARR_APPLICATION_KINDS.RADARR, index);
+  async deleteRadarrInstance(index: number, revision?: string): Promise<void> {
+    await this.deleteInstanceScopedAsync(ARR_APPLICATION_KINDS.RADARR, index, revision);
   }
 
   async saveSeerrInstance(instance: SeerrInstanceSettings): Promise<string | null> {
@@ -282,9 +282,9 @@ export class AppSettingsService {
     }
   }
 
-  async deleteSeerrInstance(): Promise<void> {
+  async deleteSeerrInstance(revision?: string): Promise<void> {
     try {
-      await firstValueFrom(this.http.delete<void>(`${this.apiUrl}seerr`));
+      await firstValueFrom(this.http.delete<void>(`${this.apiUrl}seerr`, connectionOptions(revision)));
       this.seerrInstanceState.set(null);
       this.loadErrorState.set(null);
     } catch (error) {
@@ -533,11 +533,11 @@ export class AppSettingsService {
     }
   }
 
-  private async deleteInstanceScopedAsync(scope: ArrApplicationKind, index: number): Promise<void> {
+  private async deleteInstanceScopedAsync(scope: ArrApplicationKind, index: number, revision?: string): Promise<void> {
     const endpointPath: string = `${this.apiUrl}${scope}/${index}`;
 
     try {
-      await firstValueFrom(this.http.delete<void>(endpointPath));
+      await firstValueFrom(this.http.delete<void>(endpointPath, connectionOptions(revision)));
       if (scope === ARR_APPLICATION_KINDS.SONARR) {
         this.sonarrInstancesState.update((current) => current.filter((_, currentIndex) => currentIndex !== index));
       } else {

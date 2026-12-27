@@ -92,7 +92,19 @@ describe('SettingsArrInstancesTabWidget', () => {
       ConnectionDialog,
       expect.objectContaining({ disableClose: true, data: expect.objectContaining({ instance }) }),
     );
-    expect(settings.deleteRadarrInstance).toHaveBeenCalledExactlyOnceWith(0);
+    expect(settings.deleteRadarrInstance).toHaveBeenCalledExactlyOnceWith(0, undefined);
+  });
+
+  it('uses the partial save for cleanup and local deletion without a removal preflight', async () => {
+    await render();
+    root.querySelector<HTMLButtonElement>('button.instance-card')!.click();
+    const actions = open.mock.lastCall?.[1].data.actions;
+    arr.get.mockClear();
+    open.mockReturnValue({ afterClosed: () => of('removeAgent') });
+    expect(await actions.remove(onStart, { revision: 'latest', offerCleanup: true })).toBe(true);
+    expect(arr.get).not.toHaveBeenCalled();
+    expect(arr.remove).toHaveBeenCalledExactlyOnceWith('Radarr', instance.id, 'latest');
+    expect(settings.deleteRadarrInstance).toHaveBeenCalledExactlyOnceWith(0, 'latest');
   });
 
   it('uses the editor for existing and new instances, including the empty Seerr slot', async () => {
@@ -155,7 +167,7 @@ describe('SettingsArrInstancesTabWidget', () => {
     expect(await tab['remove'](groups[2], 0, onStart)).toBe(true);
     expect(onStart).toHaveBeenCalledTimes(2);
     expect(open).not.toHaveBeenCalled();
-    expect(settings.deleteRadarrInstance).toHaveBeenCalledExactlyOnceWith(1);
+    expect(settings.deleteRadarrInstance).toHaveBeenCalledExactlyOnceWith(1, undefined);
     expect(settings.deleteSeerrInstance).toHaveBeenCalledOnce();
     expect(arr.get).not.toHaveBeenCalled();
     expect(seerr.get).not.toHaveBeenCalled();
@@ -186,7 +198,7 @@ describe('SettingsArrInstancesTabWidget', () => {
     open.mockReturnValue({ afterClosed: () => of('instanceOnly') });
     expect(await tab['remove'](group, 0, onStart)).toBe(true);
     expect(onStart).toHaveBeenCalledBefore(settings.deleteSonarrInstance);
-    expect(settings.deleteSonarrInstance).toHaveBeenCalledExactlyOnceWith(0);
+    expect(settings.deleteSonarrInstance).toHaveBeenCalledExactlyOnceWith(0, 'original');
     expect(arr.get).not.toHaveBeenCalled();
     expect(arr.remove).not.toHaveBeenCalled();
   });
@@ -207,7 +219,7 @@ describe('SettingsArrInstancesTabWidget', () => {
     expect(await tab['remove'](group, 0, onStart)).toBe(true);
     expect(arr.get).not.toHaveBeenCalled();
     expect(arr.remove).toHaveBeenCalledWith('Sonarr', 'c', 'original');
-    expect(settings.deleteSonarrInstance).toHaveBeenCalledExactlyOnceWith(0);
+    expect(settings.deleteSonarrInstance).toHaveBeenCalledExactlyOnceWith(0, 'original');
   });
 
   it.each([
@@ -228,15 +240,15 @@ describe('SettingsArrInstancesTabWidget', () => {
   );
 
   it.each(['instanceOnly', 'removeAgent'])('only disables the Seerr webhook on explicit request (%s)', async (choice) => {
-    settings.seerrInstance.mockReturnValue({ ...instance, id: 's', webhookConfigured: true });
+    settings.seerrInstance.mockReturnValue({ ...instance, id: 's', webhookConfigured: true, connectionRevision: 'seerr-rev' });
     await render();
     seerr.get.mockClear();
     open.mockReturnValue({ afterClosed: () => of(choice) });
     expect(await tab['remove'](tab['groups']()[2], 0, onStart)).toBe(true);
     expect(open).toHaveBeenCalledOnce();
     expect(seerr.get).not.toHaveBeenCalled();
-    expect(seerr.remove).toHaveBeenCalledTimes(choice === 'removeAgent' ? 1 : 0);
-    expect(settings.deleteSeerrInstance).toHaveBeenCalledOnce();
+    expect(seerr.remove.mock.calls).toEqual(choice === 'removeAgent' ? [['seerr-rev']] : []);
+    expect(settings.deleteSeerrInstance).toHaveBeenCalledExactlyOnceWith('seerr-rev');
   });
 
   it('reloads server-owned webhook settings after saving and handles a failed reload', async () => {

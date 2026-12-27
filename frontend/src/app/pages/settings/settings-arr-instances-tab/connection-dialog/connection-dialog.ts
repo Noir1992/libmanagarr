@@ -18,13 +18,18 @@ import { FeedbackIconWidget } from '../../../../widgets/feedback-icon/feedback-i
 import { InfoIconWidget } from '../../../../widgets/info-icon/info-icon.widget';
 import { ConnectionWebhooksService, hasIncompleteWebhook, WebhookStatus } from '../connection-webhooks.service';
 
+export interface PartialConnectionSave {
+  revision: string;
+  offerCleanup: boolean;
+}
+
 export interface ConnectionDialogData {
   kind: ArrApplicationKind;
   index: number;
   instance?: ArrInstanceSettings;
   actions?: {
     sync: () => Promise<void>;
-    remove: (onStart: () => void) => Promise<boolean>;
+    remove: (onStart: () => void, partial?: PartialConnectionSave) => Promise<boolean>;
   };
   status: WebhookStatus | null;
 }
@@ -70,6 +75,7 @@ export class ConnectionDialog {
   protected readonly testFeedback = signal<FeedbackState>(null);
   protected readonly saved = signal(false);
   private savedRevision: string | null = null;
+  private partialSave?: PartialConnectionSave;
   private readonly validators = [Validators.required, Validators.pattern(/\S/), Validators.maxLength(255)];
   protected readonly form = inject(NonNullableFormBuilder).group({
     name: [this.data.instance?.name ?? (this.seerr ? 'Seerr' : ''), this.validators],
@@ -158,7 +164,8 @@ export class ConnectionDialog {
     this.busy.set(action === 'remove' ? 'confirmRemoval' : action);
     try {
       if (action === 'sync') await actions.sync();
-      else if (await actions.remove(() => this.busy.set('remove'))) this.ref.close(false);
+      else if (this.saved() && !this.partialSave) this.error.set(this.i18n.t('settings.push.reload'));
+      else if (await actions.remove(() => this.busy.set('remove'), this.partialSave)) this.ref.close(false);
     } finally {
       this.busy.set(null);
     }
@@ -185,7 +192,7 @@ export class ConnectionDialog {
 
   protected needsSeparateRemoval(): boolean {
     const original = this.data.instance?.baseUrl;
-    return this.initiallyEnabled && !this.enabled() && this.form.controls.baseUrl.value.trim() !== original;
+    return this.initiallyEnabled && this.form.controls.baseUrl.value.trim() !== original;
   }
 
   protected canSave(): boolean {
@@ -215,10 +222,21 @@ export class ConnectionDialog {
       await this.updateWebhook();
       this.ref.close(true);
     } catch (error) {
+      if (this.savedRevision && this.data.actions) await this.refreshAfterFailure(this.savedRevision);
       this.showError(error, this.i18n.t('settings.saveError'));
     } finally {
       this.busy.set(null);
     }
+  }
+
+  private async refreshAfterFailure(revision: string): Promise<void> {
+    // The remote write may have succeeded before verification failed. Refresh now so
+    // choosing local-only removal later never triggers a request to the integration.
+    const status = await this.webhooks.get(this.data.kind, this.id).catch(() => null);
+    this.partialSave = {
+      revision,
+      offerCleanup: !status?.reachable || status.configured || hasIncompleteWebhook(status),
+    };
   }
 
   private async updateWebhook(): Promise<void> {

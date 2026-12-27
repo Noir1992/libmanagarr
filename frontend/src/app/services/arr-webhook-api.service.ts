@@ -1,7 +1,7 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { webhookOptions } from './connection-revision';
+import { connectionOptions } from './connection-revision';
 import { ArrApplicationKind } from '../interfaces/general/arr-application-kind';
 import { ArrWebhookStatus } from '../interfaces/settings/arr-webhook-status';
 
@@ -29,7 +29,7 @@ export class ArrWebhookApiService {
             consolidateDuplicates,
             applicationOrigin: window.location.origin,
           },
-          webhookOptions(revision),
+          connectionOptions(revision),
         ),
       );
     } catch (error) {
@@ -39,7 +39,7 @@ export class ArrWebhookApiService {
 
   async remove(kind: ArrApplicationKind, id: string, revision?: string): Promise<void> {
     try {
-      await firstValueFrom(this.http.delete<void>(this.url(kind, id), webhookOptions(revision)));
+      await firstValueFrom(this.http.delete<void>(this.url(kind, id), connectionOptions(revision)));
     } catch (error) {
       throw this.error(error);
     }

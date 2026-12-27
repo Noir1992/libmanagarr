@@ -15,7 +15,7 @@ describe('ConnectionDialog', () => {
     callbackUrl: 'https://example.org/base/api/seerr/events',
   };
   const settings = { testConnection: vi.fn(), saveRadarrInstance: vi.fn(), saveSonarrInstance: vi.fn(), saveSeerrInstance: vi.fn() };
-  const arr = { configure: vi.fn(), remove: vi.fn() };
+  const arr = { get: vi.fn(), configure: vi.fn(), remove: vi.fn() };
   const seerr = { configure: vi.fn(), remove: vi.fn() };
   const ref = { close: vi.fn() };
   let fixture: ComponentFixture<ConnectionDialog>;
@@ -334,9 +334,9 @@ describe('ConnectionDialog', () => {
     expect(expected).toHaveBeenCalledExactlyOnceWith(...(kind === 'Seerr' ? [] : ['Sonarr', 'abc']), 'saved-revision');
   });
 
-  it('keeps webhook removal separate from a server replacement', async () => {
+  it.each([true, false])('requires disabling the original webhook before replacing the server (switch %s)', async (keepEnabled) => {
     open({ status: enabled });
-    dialog['enabled'].set(false);
+    dialog['enabled'].set(keepEnabled);
     dialog['form'].controls.baseUrl.setValue('https://replacement');
     await dialog['test']();
     fixture.detectChanges();
@@ -347,6 +347,41 @@ describe('ConnectionDialog', () => {
     expect(arr.remove).not.toHaveBeenCalled();
     dialog['form'].controls.baseUrl.setValue(existing.baseUrl);
     expect(dialog['canSave']()).toBe(true);
+  });
+
+  it.each([
+    { latest: { reachable: true, configured: false, agentId: 7 }, offerCleanup: true },
+    { latest: { reachable: true, configured: true }, offerCleanup: true },
+    { latest: { reachable: true, configured: false, agentId: null }, offerCleanup: false },
+    { latest: { reachable: false }, offerCleanup: true },
+    { latest: null, offerCleanup: true },
+  ])('refreshes after a partial save and passes the saved revision to removal ($latest)', async ({ latest, offerCleanup }) => {
+    const remove = vi.fn().mockResolvedValue(true);
+    open({ actions: { sync: vi.fn(), remove } });
+    dialog['form'].controls.apiKey.setValue('replacement-key');
+    await dialog['test']();
+    dialog['enabled'].set(true);
+    arr.configure.mockRejectedValueOnce(new Error('Verification failed'));
+    if (latest) arr.get.mockResolvedValueOnce(latest);
+    else arr.get.mockRejectedValueOnce(new Error('Offline'));
+    await dialog['save']();
+    expect(arr.get).toHaveBeenCalledExactlyOnceWith('Radarr', existing.id);
+    expect(dialog['error']()).toBe('Verification failed');
+    await dialog['runAction']('remove');
+    expect(arr.get).toHaveBeenCalledOnce();
+    expect(remove).toHaveBeenCalledExactlyOnceWith(expect.any(Function), { revision: 'saved-revision', offerCleanup });
+    expect(ref.close).toHaveBeenCalledWith(false);
+  });
+
+  it('does not remove an instance after a partial save without a revision', async () => {
+    const remove = vi.fn();
+    settings.saveRadarrInstance.mockResolvedValueOnce(null);
+    open({ actions: { sync: vi.fn(), remove } });
+    dialog['enabled'].set(true);
+    await dialog['save']();
+    await dialog['runAction']('remove');
+    expect(remove).not.toHaveBeenCalled();
+    expect(dialog['error']()).toContain('reload');
   });
 
   it('does not send unguarded webhook updates if the save response lacks a revision', async () => {

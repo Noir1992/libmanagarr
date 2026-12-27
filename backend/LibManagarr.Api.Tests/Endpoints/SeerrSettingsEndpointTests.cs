@@ -97,7 +97,7 @@ public sealed class SeerrSettingsEndpointTests
         StubSettingsService service = new();
         await SaveSeerr(service, CreateInstance());
 
-        await Invoke<NoContent>("DeleteSeerrInstanceAsync", service, CancellationToken.None);
+        await Invoke<NoContent>("DeleteSeerrInstanceAsync", null, service, CancellationToken.None);
 
         Assert.Null(service.Settings.Seerr);
         Assert.Equal(AppLanguage.De, service.Settings.Language);

@@ -1,5 +1,5 @@
 export const connectionRevisionHeader = 'X-Connection-Revision';
 
-export function webhookOptions(revision?: string) {
+export function connectionOptions(revision?: string) {
   return revision ? { headers: { [connectionRevisionHeader]: revision } } : {};
 }

@@ -13,6 +13,9 @@ public static class WebhookTarget
             throw new ApiProblemException(409, "Connection changed", "The connection has changed. Close the editor and reload the instance.");
     }
 
+    public static bool SameServer(string? previous, string? next) =>
+        previous is not null && previous.TrimEnd('/') == next?.Trim().TrimEnd('/');
+
     public static string? DeploymentBaseUrl(IConfiguration configuration)
     {
         string? value = configuration["Webhooks:CallbackBaseUrl"]?.Trim();

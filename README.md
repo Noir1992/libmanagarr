@@ -458,9 +458,10 @@ By default, LibManagarr reuses the saved callback address or uses the address yo
 If Radarr, Sonarr or Seerr runs in another container, `localhost` points to that container. Set
 `Webhooks__CallbackBaseUrl=http://libmanagarr:8080` on LibManagarr when the services share a Docker
 network, or use another HTTP(S) base URL reachable from each service. Omit the event path.
-This setting takes precedence when a webhook is configured. To update an existing webhook, disable it,
-save, then enable it again. Radarr and Sonarr verify delivery with a test event. Seerr confirms its
-saved settings only.
+This setting takes precedence when a webhook is configured. For an active webhook, disable it and save,
+then enable it and save again. If the webhook is marked **Incomplete**, its switch is already off.
+Enable it and save to retry setup with the new address. Radarr and Sonarr verify delivery with a test
+event. Seerr confirms its saved settings only.
 
 ---
 

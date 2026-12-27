@@ -319,6 +319,21 @@ public sealed class ArrDownloadEndpointTests
         using var created = await client.PutAsJsonAsync(endpoint, first);
         Assert.Equal(HttpStatusCode.NoContent, created.StatusCode);
         string revision = Assert.Single(created.Headers.GetValues(WebhookTarget.RevisionHeader));
+        var settings = factory.Services.GetRequiredService<ISettingsService>();
+        await settings.UpdateAsync(current =>
+        {
+            if (kind == "seerr")
+            {
+                current.Seerr!.WebhookSecret = ArrWebhookCredentials.CreateToken();
+                current.Seerr.WebhookConfigured = true;
+            }
+            else
+            {
+                var instance = (kind == "radarr" ? current.RadarrInstances : current.SonarrInstances).Single();
+                instance.WebhookToken = ArrWebhookCredentials.CreateToken();
+                instance.WebhookVerifiedAt = DateTimeOffset.UtcNow;
+            }
+        }, default);
         using var replaced = await client.PutAsJsonAsync(endpoint, first with { baseUrl = "http://second.invalid" });
         Assert.Equal(HttpStatusCode.NoContent, replaced.StatusCode);
         Assert.NotEqual(revision, Assert.Single(replaced.Headers.GetValues(WebhookTarget.RevisionHeader)));
@@ -330,6 +345,27 @@ public sealed class ArrDownloadEndpointTests
         Assert.Equal(HttpStatusCode.Conflict, retry.StatusCode);
         using var removal = await client.DeleteAsync(webhook);
         Assert.Equal(HttpStatusCode.Conflict, removal.StatusCode);
+        using var staleDelete = await client.DeleteAsync(endpoint);
+        Assert.Equal(HttpStatusCode.Conflict, staleDelete.StatusCode);
+
+        var current = await settings.GetAsync(default);
+        if (kind == "seerr")
+        {
+            Assert.NotNull(current.Seerr);
+            Assert.Null(current.Seerr.WebhookSecret);
+            Assert.Null(current.Seerr.WebhookConfigured);
+        }
+        else
+        {
+            var instance = Assert.Single(kind == "radarr" ? current.RadarrInstances : current.SonarrInstances);
+            Assert.Null(instance.WebhookToken);
+            Assert.Null(instance.WebhookVerifiedAt);
+        }
+
+        client.DefaultRequestHeaders.Remove(WebhookTarget.RevisionHeader);
+        client.DefaultRequestHeaders.Add(WebhookTarget.RevisionHeader, replaced.Headers.GetValues(WebhookTarget.RevisionHeader));
+        using var validDelete = await client.DeleteAsync(endpoint);
+        Assert.Equal(HttpStatusCode.NoContent, validDelete.StatusCode);
     }
 
     [Fact]

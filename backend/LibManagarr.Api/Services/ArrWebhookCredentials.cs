@@ -29,6 +29,8 @@ public static class ArrWebhookCredentials
     {
         ArrInstanceSettings? stored = previous.FirstOrDefault(value =>
             string.Equals(value.Id.Trim(), instance.Id.Trim(), StringComparison.OrdinalIgnoreCase));
+        // A retired server must not be able to authenticate events for its replacement.
+        if (!WebhookTarget.SameServer(stored?.BaseUrl, instance.BaseUrl)) stored = null;
         instance.WebhookToken = stored?.WebhookToken;
         instance.WebhookCallbackUrl = stored?.WebhookCallbackUrl;
         instance.WebhookAgentId = stored?.WebhookAgentId;
