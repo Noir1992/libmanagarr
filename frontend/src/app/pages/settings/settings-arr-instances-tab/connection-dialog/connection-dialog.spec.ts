@@ -384,12 +384,12 @@ describe('ConnectionDialog', () => {
     expect(ref.close).toHaveBeenCalledWith(true);
   });
 
-  it('updates the stored Seerr base and adds the event path exactly once', async () => {
+  it.each(['', '/', '///'])('adds the Seerr event path exactly once after a base ending in "%s"', async (suffix) => {
     open({ kind: 'Seerr', webhookEnabled: true, instance: { ...existing, webhookCallbackUrl: enabled.callbackUrl } });
     expect(dialog['callback'].value).toBe('https://example.org/base');
-    dialog['callback'].setValue('https://example.org/other/');
+    dialog['callback'].setValue('https://example.org/proxy/other' + suffix);
     await dialog['save']();
-    expect(seerr.configure).toHaveBeenCalledWith('https://example.org/other/api/seerr/events');
+    expect(seerr.configure).toHaveBeenCalledWith('https://example.org/proxy/other/api/seerr/events');
   });
 
   it('offers duplicate consolidation on save only after the backend reports duplicate agents', async () => {

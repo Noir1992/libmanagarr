@@ -14,6 +14,7 @@ import { ArrInstanceSettings } from '../../../../interfaces/settings/arr-instanc
 import { AppI18nService } from '../../../../services/app-i18n.service';
 import { AppSettingsService, ValidationProblemError } from '../../../../services/app-settings.service';
 import { DuplicateWebhookError } from '../../../../services/arr-webhook-api.service';
+import { normalizeBaseUrl } from '../../../../utils/base-utils';
 import { createUuidV7 } from '../../../../utils/uuid-v7-utils';
 import { FeedbackIconWidget } from '../../../../widgets/feedback-icon/feedback-icon.widget';
 import { InfoIconWidget } from '../../../../widgets/info-icon/info-icon.widget';
@@ -221,7 +222,7 @@ export class ConnectionDialog {
       if (this.initiallyEnabled) await this.webhooks.remove(kind, this.id);
       return;
     }
-    const base = this.callback.value.trim().replace(/\/+$/, '');
+    const base = normalizeBaseUrl(this.callback.value.trim());
     const result = await this.webhooks.configure(kind, this.id, base, this.consolidate());
     if (!result.configured) throw new Error(this.i18n.t('settings.push.notConfirmed'));
   }
