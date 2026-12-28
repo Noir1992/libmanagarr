@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
-import { serviceProxy } from '../fixtures/service-proxy.js';
+import { createServer, request as upstreamRequest } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { editConnection, saveConnection, instanceSettings, login, mutation, prepareAccount, readSeerrKey } from '../fixtures/app.js';
 
 const parsePayload = (payload: string | Record<string, unknown>): unknown => (typeof payload === 'string' ? JSON.parse(payload) : payload);
@@ -8,14 +9,35 @@ test('E21: central polling, webhook setup, live pending list and fallback after 
   test.setTimeout(300_000);
   const headers = { 'X-Api-Key': readSeerrKey() };
   let countReads = 0;
+  let webhookTests = 0;
+  let webhookWrites = 0;
   let lastCountAt = 0;
   // Observe the real backend-to-Seerr boundary, including the absence of polling in webhook mode.
-  const proxy = await serviceProxy('http://seerr:5055', (path) => {
-    if (path === '/api/v1/request/count') {
+  const proxy = createServer((incoming, outgoing) => {
+    if (incoming.url === '/api/v1/settings/notifications/webhook/test' && incoming.method === 'POST') webhookTests++;
+    if (incoming.url === '/api/v1/settings/notifications/webhook' && incoming.method === 'POST') webhookWrites++;
+    if (incoming.url === '/api/v1/request/count') {
       countReads++;
       lastCountAt = Date.now();
     }
+    const upstream = upstreamRequest(
+      `http://seerr:5055${incoming.url}`,
+      { method: incoming.method, headers: incoming.headers },
+      (response) => {
+        outgoing.writeHead(response.statusCode ?? 502, response.headers);
+        response.pipe(outgoing);
+      },
+    );
+    upstream.on('error', () => {
+      outgoing.writeHead(502);
+      outgoing.end();
+    });
+    incoming.pipe(upstream);
   });
+  await new Promise<void>((resolve) => proxy.listen(0, '0.0.0.0', resolve));
+  const address = proxy.address();
+  expect(typeof address).toBe('object');
+  const port = (address as AddressInfo).port;
   let createdId: number | undefined;
   const createdIds = new Set<number>();
   try {
@@ -27,7 +49,7 @@ test('E21: central polling, webhook setup, live pending list and fallback after 
       expect((await request.delete(`http://seerr:5055/api/v1/request/${row.id}`, { headers })).ok()).toBeTruthy();
     }
     await prepareAccount(request);
-    await mutation(request, 'put', '/api/settings/seerr', { baseUrl: proxy.baseUrl, apiKey: readSeerrKey() });
+    await mutation(request, 'put', '/api/settings/seerr', { baseUrl: `http://runner:${port}`, apiKey: readSeerrKey() });
     await login(page);
     await page.goto('/requests');
     await expect(page.locator('.logo-info')).toHaveCount(0);
@@ -55,9 +77,19 @@ test('E21: central polling, webhook setup, live pending list and fallback after 
     await expect(page.getByText('Inception', { exact: true })).toBeVisible();
     await instanceSettings(page);
     const dialog = await editConnection(page, 'Seerr');
-    await expect(dialog.getByLabel('Callback base address')).toHaveCount(0);
+    const callback = dialog.getByLabel('Webhook Base URL');
+    await expect(callback).toHaveCount(0);
     await dialog.getByRole('switch', { name: 'Webhooks' }).click();
+    await expect(callback).toHaveValue(new URL(page.url()).origin);
     await saveConnection(page);
+    expect(webhookTests).toBe(1);
+    expect(webhookWrites).toBe(1);
+    await expect(page.getByRole('article', { name: 'Seerr' }).getByText('On', { exact: true })).toBeVisible();
+    await editConnection(page, 'Seerr');
+    await expect(callback).toHaveValue(new URL(page.url()).origin);
+    await saveConnection(page);
+    expect(webhookTests).toBe(2);
+    expect(webhookWrites).toBe(1);
     await page.goto('/requests');
     await expect(page.getByText('Inception', { exact: true })).toBeVisible();
     await expect.poll(() => Date.now() - lastCountAt).toBeGreaterThan(500);
@@ -91,6 +123,7 @@ test('E21: central polling, webhook setup, live pending list and fallback after 
     await editConnection(page, 'Seerr');
     await dialog.getByRole('switch', { name: 'Webhooks' }).click();
     await saveConnection(page);
+    expect(webhookTests).toBe(2);
     await expect(page.getByRole('article', { name: 'Seerr' }).getByText('Off', { exact: true })).toBeVisible();
     const removedWebhook = await request.get('http://seerr:5055/api/v1/settings/notifications/webhook', { headers });
     expect(removedWebhook.ok()).toBeTruthy();
@@ -110,6 +143,7 @@ test('E21: central polling, webhook setup, live pending list and fallback after 
     await expect(page.getByText('Inception', { exact: true })).toBeHidden();
   } finally {
     for (const id of createdIds) await request.delete(`http://seerr:5055/api/v1/request/${id}`, { headers });
-    await proxy.close();
+    proxy.closeAllConnections();
+    await new Promise<void>((resolve, reject) => proxy.close((error) => (error ? reject(error) : resolve())));
   }
 });

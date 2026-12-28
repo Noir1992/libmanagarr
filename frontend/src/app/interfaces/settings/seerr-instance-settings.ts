@@ -1,6 +1,6 @@
 export interface SeerrInstanceSettings {
   id: string;
-  connectionRevision?: string;
+  webhookCallbackUrl?: string | null;
   baseUrl: string;
   apiKey: string;
   webhookConfigured?: boolean | null;

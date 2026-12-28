@@ -7,12 +7,18 @@ describe('SeerrWebhookApiService', () => {
   beforeEach(() => TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] }));
   afterEach(() => TestBed.inject(HttpTestingController).verify());
 
-  it('sends the revision of the saved instance on retry', async () => {
-    const result = TestBed.inject(SeerrWebhookApiService).configure('http://app/api/seerr/events', 'original');
-    const request = TestBed.inject(HttpTestingController).expectOne('/api/settings/seerr/webhook');
-    expect(request.request.headers.get('X-Connection-Revision')).toBe('original');
-    request.flush({ configured: true });
-    expect((await result).configured).toBe(true);
+  it('shows a title-only error with its HTTP status', async () => {
+    const result = TestBed.inject(SeerrWebhookApiService).configure('https://proxy/api/seerr/events');
+    TestBed.inject(HttpTestingController)
+      .expectOne('/api/settings/seerr/webhook')
+      .flush({ title: 'Seerr did not confirm delivery.' }, { status: 502, statusText: 'Bad Gateway' });
+    await expect(result).rejects.toThrow('HTTP 502 — Seerr did not confirm delivery.');
+  });
+
+  it('distinguishes a network failure from a response from the API', async () => {
+    const result = TestBed.inject(SeerrWebhookApiService).configure('https://proxy/api/seerr/events');
+    TestBed.inject(HttpTestingController).expectOne('/api/settings/seerr/webhook').error(new ProgressEvent('error'));
+    await expect(result).rejects.toThrow('no response from LibManagarr');
   });
 
   it.each(['configure', 'remove'] as const)('exposes backend error details for %s just like the ARR service', async (operation) => {

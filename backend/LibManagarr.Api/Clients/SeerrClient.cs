@@ -28,7 +28,13 @@ public sealed class SeerrClient(HttpClient httpClient, IMemoryCache? cache = nul
         return result;
     }
 
-    public async Task SaveWebhookAsync(SeerrInstanceSettings instance, System.Text.Json.Nodes.JsonObject configuration, CancellationToken token)
+    public Task SaveWebhookAsync(SeerrInstanceSettings instance, System.Text.Json.Nodes.JsonObject configuration, CancellationToken token) =>
+        PostWebhookAsync(instance, configuration, "/api/v1/settings/notifications/webhook", token);
+
+    public Task TestWebhookAsync(SeerrInstanceSettings instance, System.Text.Json.Nodes.JsonObject configuration, CancellationToken token) =>
+        PostWebhookAsync(instance, configuration, "/api/v1/settings/notifications/webhook/test", token);
+
+    private async Task PostWebhookAsync(SeerrInstanceSettings instance, System.Text.Json.Nodes.JsonObject configuration, string path, CancellationToken token)
     {
         JsonElement status = await GetAsync<JsonElement>(instance, "/api/v1/status", token);
         var body = (System.Text.Json.Nodes.JsonObject)configuration.DeepClone();
@@ -36,7 +42,7 @@ public sealed class SeerrClient(HttpClient httpClient, IMemoryCache? cache = nul
         // Both contracts receive a JSON string; base64 remains entirely Seerr's responsibility.
         if (status.TryGetProperty("version", out JsonElement version) && version.GetString()?.TrimStart('v') == "3.0.1")
             body["options"]!["jsonPayload"] = JsonSerializer.Serialize(body["options"]!["jsonPayload"]!.GetValue<string>());
-        await SendAsync(HttpMethod.Post, instance, "/api/v1/settings/notifications/webhook", body, token);
+        await SendAsync(HttpMethod.Post, instance, path, body, token);
     }
 
     // Seerr returns the head of the result set. Bound both deep paging and local sorting.

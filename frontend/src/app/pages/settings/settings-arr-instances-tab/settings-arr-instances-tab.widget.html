@@ -26,23 +26,23 @@
         </div>
         <div class="card-content instance-list">
           @for (instance of group.instances; track instance.id) {
-            @let status = statusFor(group.kind, instance.id);
+            @let enabled = hasConfiguredWebhook(group.kind, instance);
             <article [attr.aria-label]="instance.name">
               <button
                 type="button"
                 class="instance-card"
                 aria-haspopup="dialog"
-                [disabled]="isSyncing(group.kind, instance.id) || status === undefined"
+                [disabled]="isSyncing(group.kind, instance.id)"
                 (click)="edit(group, $index)"
               >
                 <span class="instance-heading">
                   <span class="instance-name" [title]="instance.name">{{ instance.name }}</span>
                   <span class="instance-url" [title]="instance.baseUrl">{{ instance.baseUrl }}</span>
                 </span>
-                <span class="webhook-status" [class.enabled]="status?.reachable && status?.configured">
+                <span class="webhook-status" [class.enabled]="enabled">
                   <span class="material-symbols-outlined" aria-hidden="true">webhook</span>
                   {{ i18n.t('settings.push.label') }}
-                  <span class="badge">{{ statusLabel(status) }}</span>
+                  <span class="badge">{{ i18n.t(enabled ? 'settings.push.on' : 'settings.push.off') }}</span>
                 </span>
               </button>
             </article>

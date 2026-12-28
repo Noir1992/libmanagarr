@@ -1,6 +1,5 @@
 using System.Text.Json;
 using LibManagarr.Api.Services;
-using Microsoft.AspNetCore.Mvc;
 using LibManagarr.Api.Models;
 
 namespace LibManagarr.Api.Endpoints;
@@ -23,22 +22,26 @@ public static class SeerrEventEndpoints
             catch (HttpRequestException) { return Results.Problem(statusCode: 502, title: "Seerr webhook settings could not be updated."); }
         });
         group.MapGet("", (SeerrWebhookService service, CancellationToken token) => service.GetAsync(token));
-        group.MapPut("", (ConfigureSeerrWebhookRequest request,
-            [FromHeader(Name = WebhookTarget.RevisionHeader)] Guid? revision, IConfiguration configuration, SeerrWebhookService service, CancellationToken token) =>
+        group.MapPut("", (ConfigureSeerrWebhookRequest request, SeerrWebhookService service, CancellationToken token) =>
+            service.ConfigureAsync(request.CallbackUrl, token));
+        group.MapDelete("", async (SeerrWebhookService service, CancellationToken token) =>
         {
-            string? callback = WebhookTarget.DeploymentBaseUrl(configuration);
-            return service.ConfigureAsync(callback is null ? request.CallbackUrl : callback + "/api/seerr/events", token, revision);
-        });
-        group.MapDelete("", async ([FromHeader(Name = WebhookTarget.RevisionHeader)] Guid? revision, SeerrWebhookService service, CancellationToken token) =>
-        {
-            await service.DeleteAsync(token, revision);
+            await service.DeleteAsync(token);
             return Results.NoContent();
         });
         return endpoints;
     }
 
+    private static void HandleEvent(JsonElement payload, string type, string id, RequestUpdateSignals signals, ArrWebhookOperations operations)
+    {
+        if (type == "TEST_NOTIFICATION" && payload.TryGetProperty("verification", out var challenge)
+            && challenge.ValueKind == JsonValueKind.String)
+            operations.Confirm(ArrApplicationKind.Seerr, id, challenge.GetString());
+        else if (Events.Contains(type)) signals.Request();
+    }
+
     private static async Task<IResult> ReceiveAsync(HttpRequest request, ISettingsService settings,
-        RequestUpdateSignals signals, CancellationToken token)
+        RequestUpdateSignals signals, ArrWebhookOperations operations, CancellationToken token)
     {
         var instance = (await settings.GetSnapshotAsync(token)).Seerr;
         string? supplied = request.Headers.Authorization.Count == 1 ? request.Headers.Authorization[0] : null;
@@ -58,7 +61,8 @@ public static class SeerrEventEndpoints
             using JsonDocument payload = JsonDocument.Parse(body.AsMemory(0, length), new() { MaxDepth = 8 });
             if (payload.RootElement.ValueKind == JsonValueKind.Object
                 && payload.RootElement.TryGetProperty("notification_type", out JsonElement type)
-                && type.ValueKind == JsonValueKind.String && Events.Contains(type.GetString()!)) signals.Request();
+                && type.ValueKind == JsonValueKind.String)
+                HandleEvent(payload.RootElement, type.GetString()!, instance!.Id, signals, operations);
         }
         catch (JsonException) { /* Small invalid and test messages are acknowledged without a refresh. */ }
         return Results.Accepted();

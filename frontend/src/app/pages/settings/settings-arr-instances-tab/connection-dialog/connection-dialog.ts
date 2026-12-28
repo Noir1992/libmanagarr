@@ -13,15 +13,11 @@ import { FeedbackState } from '../../../../interfaces/general/feedback-state';
 import { ArrInstanceSettings } from '../../../../interfaces/settings/arr-instance-settings';
 import { AppI18nService } from '../../../../services/app-i18n.service';
 import { AppSettingsService, ValidationProblemError } from '../../../../services/app-settings.service';
+import { DuplicateWebhookError } from '../../../../services/arr-webhook-api.service';
 import { createUuidV7 } from '../../../../utils/uuid-v7-utils';
 import { FeedbackIconWidget } from '../../../../widgets/feedback-icon/feedback-icon.widget';
 import { InfoIconWidget } from '../../../../widgets/info-icon/info-icon.widget';
-import { ConnectionWebhooksService, hasIncompleteWebhook, WebhookStatus } from '../connection-webhooks.service';
-
-export interface PartialConnectionSave {
-  revision: string;
-  offerCleanup: boolean;
-}
+import { ConnectionWebhooksService, callbackBaseUrl, validCallbackBase } from '../connection-webhooks.service';
 
 export interface ConnectionDialogData {
   kind: ArrApplicationKind;
@@ -29,9 +25,9 @@ export interface ConnectionDialogData {
   instance?: ArrInstanceSettings;
   actions?: {
     sync: () => Promise<void>;
-    remove: (onStart: () => void, partial?: PartialConnectionSave) => Promise<boolean>;
+    remove: (onStart: () => void) => Promise<boolean>;
   };
-  status: WebhookStatus | null;
+  webhookEnabled: boolean;
 }
 
 @Component({
@@ -60,12 +56,10 @@ export class ConnectionDialog {
   protected readonly data = inject<ConnectionDialogData>(MAT_DIALOG_DATA);
   protected readonly seerr = this.data.kind === 'Seerr';
   private readonly id = this.data.instance?.id ?? createUuidV7();
-  private readonly status = this.data.status;
-  protected readonly conflict = this.status && 'ownershipConflict' in this.status && this.status.ownershipConflict;
-  protected readonly duplicates = this.status && 'duplicates' in this.status && this.status.duplicates > 0;
-  protected readonly unknown = !!this.data.instance && !this.status?.reachable;
-  protected readonly incomplete = hasIncompleteWebhook(this.status);
-  protected readonly initiallyEnabled = this.status?.configured ?? false;
+  protected readonly duplicates = signal(false);
+  protected readonly initiallyEnabled = this.data.webhookEnabled;
+  private readonly originalCallback = callbackBaseUrl(this.data.instance?.webhookCallbackUrl);
+  protected readonly callback = inject(NonNullableFormBuilder).control(this.originalCallback);
   protected readonly enabled = signal(this.initiallyEnabled);
   protected readonly consolidate = signal(false);
   protected readonly visible = signal(false);
@@ -74,8 +68,6 @@ export class ConnectionDialog {
   protected readonly error = signal('');
   protected readonly testFeedback = signal<FeedbackState>(null);
   protected readonly saved = signal(false);
-  private savedRevision: string | null = null;
-  private partialSave?: PartialConnectionSave;
   private readonly validators = [Validators.required, Validators.pattern(/\S/), Validators.maxLength(255)];
   protected readonly form = inject(NonNullableFormBuilder).group({
     name: [this.data.instance?.name ?? (this.seerr ? 'Seerr' : ''), this.validators],
@@ -137,7 +129,7 @@ export class ConnectionDialog {
     this.error.set(error instanceof Error && error.message ? error.message : fallback);
   }
 
-  private async persist(instance: ArrInstanceSettings): Promise<string | null> {
+  private async persist(instance: ArrInstanceSettings): Promise<void> {
     const { kind, index } = this.data;
     if (kind === 'Seerr') {
       const { id, baseUrl, apiKey } = instance;
@@ -164,8 +156,7 @@ export class ConnectionDialog {
     this.busy.set(action === 'remove' ? 'confirmRemoval' : action);
     try {
       if (action === 'sync') await actions.sync();
-      else if (this.saved() && !this.partialSave) this.error.set(this.i18n.t('settings.push.reload'));
-      else if (await actions.remove(() => this.busy.set('remove'), this.partialSave)) this.ref.close(false);
+      else if (await actions.remove(() => this.busy.set('remove'))) this.ref.close(false);
     } finally {
       this.busy.set(null);
     }
@@ -181,7 +172,7 @@ export class ConnectionDialog {
       baseUrl === this.initialValues.baseUrl &&
       apiKey === this.initialValues.apiKey &&
       this.enabled() === this.initiallyEnabled &&
-      !(this.enabled() && this.consolidate())
+      (!this.enabled() || (!this.consolidate() && this.callback.value === this.originalCallback))
     );
   }
 
@@ -190,9 +181,8 @@ export class ConnectionDialog {
     return baseUrl.value.trim() !== this.data.instance?.baseUrl || apiKey.value.trim() !== this.data.instance?.apiKey;
   }
 
-  protected needsSeparateRemoval(): boolean {
-    const original = this.data.instance?.baseUrl;
-    return this.initiallyEnabled && this.form.controls.baseUrl.value.trim() !== original;
+  protected callbackInvalid(): boolean {
+    return this.enabled() && !validCallbackBase(this.callback.value.trim());
   }
 
   protected canSave(): boolean {
@@ -200,13 +190,9 @@ export class ConnectionDialog {
       !this.busy() &&
       this.form.valid &&
       (this.tested() || !this.credentialsChanged()) &&
-      !this.needsConsolidation() &&
-      !this.needsSeparateRemoval()
+      !this.callbackInvalid() &&
+      (!this.duplicates() || this.consolidate())
     );
-  }
-
-  private needsConsolidation(): boolean {
-    return !!this.duplicates && this.enabled() && !this.consolidate();
   }
 
   protected async save(): Promise<void> {
@@ -216,40 +202,27 @@ export class ConnectionDialog {
     const instance = this.payload();
     try {
       if (!this.saved()) {
-        this.savedRevision = await this.persist(instance);
+        await this.persist(instance);
         this.saved.set(true);
       }
       await this.updateWebhook();
       this.ref.close(true);
     } catch (error) {
-      if (this.savedRevision && this.data.actions) await this.refreshAfterFailure(this.savedRevision);
+      if (error instanceof DuplicateWebhookError) this.duplicates.set(true);
       this.showError(error, this.i18n.t('settings.saveError'));
     } finally {
       this.busy.set(null);
     }
   }
 
-  private async refreshAfterFailure(revision: string): Promise<void> {
-    // The remote write may have succeeded before verification failed. Refresh now so
-    // choosing local-only removal later never triggers a request to the integration.
-    const status = await this.webhooks.get(this.data.kind, this.id).catch(() => null);
-    this.partialSave = {
-      revision,
-      offerCleanup: !status?.reachable || status.configured || hasIncompleteWebhook(status),
-    };
-  }
-
   private async updateWebhook(): Promise<void> {
     const { kind } = this.data;
-    const configure = this.enabled() && (!this.initiallyEnabled || this.credentialsChanged() || this.consolidate());
-    const disable = !this.enabled() && this.initiallyEnabled;
-    if (!configure && !disable) return;
-    if (!this.savedRevision) throw new Error(this.i18n.t('settings.push.reload'));
-    if (disable) {
-      await this.webhooks.remove(kind, this.id, this.savedRevision);
+    if (!this.enabled()) {
+      if (this.initiallyEnabled) await this.webhooks.remove(kind, this.id);
       return;
     }
-    const result = await this.webhooks.configure(kind, this.id, this.status, this.consolidate(), this.savedRevision);
+    const base = this.callback.value.trim().replace(/\/+$/, '');
+    const result = await this.webhooks.configure(kind, this.id, base, this.consolidate());
     if (!result.configured) throw new Error(this.i18n.t('settings.push.notConfirmed'));
   }
 }

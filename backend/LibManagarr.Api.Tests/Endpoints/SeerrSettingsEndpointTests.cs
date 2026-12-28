@@ -1,5 +1,4 @@
 using System.Reflection;
-using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using LibManagarr.Api.Endpoints;
 using LibManagarr.Api.Models;
@@ -97,7 +96,7 @@ public sealed class SeerrSettingsEndpointTests
         StubSettingsService service = new();
         await SaveSeerr(service, CreateInstance());
 
-        await Invoke<NoContent>("DeleteSeerrInstanceAsync", null, service, CancellationToken.None);
+        await Invoke<NoContent>("DeleteSeerrInstanceAsync", service, CancellationToken.None);
 
         Assert.Null(service.Settings.Seerr);
         Assert.Equal(AppLanguage.De, service.Settings.Language);
@@ -105,7 +104,7 @@ public sealed class SeerrSettingsEndpointTests
     }
 
     private static Task<Results<NoContent, ValidationProblem>> SaveSeerr(StubSettingsService service, SeerrInstanceSettings instance) =>
-        Invoke<Results<NoContent, ValidationProblem>>("SaveSeerrInstanceAsync", instance, service, new DefaultHttpContext().Response, CancellationToken.None);
+        Invoke<Results<NoContent, ValidationProblem>>("SaveSeerrInstanceAsync", instance, service, CancellationToken.None);
 
     private static SeerrInstanceSettings CreateInstance()
     {

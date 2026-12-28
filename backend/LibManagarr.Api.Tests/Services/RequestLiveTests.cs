@@ -12,21 +12,6 @@ namespace LibManagarr.Api.Tests.Services;
 
 public sealed class RequestLiveTests
 {
-    [Fact]
-    public async Task ReplacedSeerrRejectsWebhookChangesBeforeContactingTheNewServer()
-    {
-        Settings settings = new();
-        Guid oldRevision = Guid.NewGuid();
-        settings.Value.Seerr!.ConnectionRevision = Guid.NewGuid();
-        using Handler handler = new((_, _) => throw new InvalidOperationException("Unexpected remote request"));
-        SeerrWebhookService webhook = new(settings, new(new HttpClient(handler)), new());
-
-        var setup = await Assert.ThrowsAsync<ApiProblemException>(() => webhook.ConfigureAsync("http://app/api/seerr/events", default, oldRevision));
-        var cleanup = await Assert.ThrowsAsync<ApiProblemException>(() => webhook.DeleteAsync(default, oldRevision));
-
-        Assert.Equal(409, setup.StatusCode);
-        Assert.Equal(409, cleanup.StatusCode);
-    }
 
     [Fact]
     public async Task CentralPollingStopsAfterConfigureResumesAfterDisableAndNeverRunsWithoutSeerr()
@@ -47,7 +32,7 @@ public sealed class RequestLiveTests
         });
         using HttpClient http = new(handler);
         SeerrClient client = new(http);
-        SeerrWebhookService webhook = new(settings, client, signals);
+        SeerrWebhookService webhook = new(settings, client, signals, handler.Operations);
         RequestCountService counts = new(settings, client, TimeProvider.System, signals, new Lifetime());
         IntervalClock clock = new();
         using RequestUpdatesBackgroundService background = new(signals, counts, webhook, settings, clock,
@@ -108,7 +93,7 @@ public sealed class RequestLiveTests
             }
             return Json(remote);
         });
-        SeerrWebhookService webhook = new(settings, new(new HttpClient(handler)), new());
+        SeerrWebhookService webhook = new(settings, new(new HttpClient(handler)), new(), handler.Operations);
         Assert.True((await webhook.ConfigureAsync("http://app/api/seerr/events", default)).Configured);
     }
 
@@ -244,13 +229,48 @@ public sealed class RequestLiveTests
             }
             return Json(remote);
         });
-        SeerrWebhookService webhook = new(settings, new(new HttpClient(handler)), new());
+        SeerrWebhookService webhook = new(settings, new(new HttpClient(handler)), new(), handler.Operations);
         Assert.True((await webhook.GetAsync(default)).ForeignConfiguration);
         var result = await webhook.ConfigureAsync("http://app:8080/api/seerr/events", default);
         Assert.True(result.Configured);
         Assert.False(result.ForeignConfiguration);
         Assert.Equal([HttpMethod.Get, HttpMethod.Get, HttpMethod.Post, HttpMethod.Get], methods);
         Assert.Equal(43, settings.Value.Seerr!.WebhookSecret!.Length);
+        Assert.Equal(1, handler.Tests);
+        Assert.Equal(result.CallbackUrl, handler.TestedUrl);
+        methods.Clear();
+        await webhook.ConfigureAsync("http://app:8080/api/seerr/events", default);
+        Assert.Equal([HttpMethod.Get], methods);
+        Assert.Equal(2, handler.Tests);
+        handler.RejectTest = true;
+        const string changed = "https://proxy/app/api/seerr/events";
+        var failure = await Assert.ThrowsAsync<ApiProblemException>(() => webhook.ConfigureAsync(changed, default));
+        Assert.Equal(502, failure.StatusCode);
+        Assert.Contains("HTTP 400", failure.Detail);
+        Assert.Contains("POST /api/seerr/events", failure.Detail);
+        Assert.DoesNotContain(settings.Value.Seerr.WebhookSecret!, failure.Detail);
+        Assert.Equal(changed, handler.TestedUrl);
+        Assert.Equal(result.CallbackUrl, settings.Value.Seerr.WebhookCallbackUrl);
+        handler.RejectTest = false;
+        Assert.True((await webhook.ConfigureAsync(changed, default)).Configured);
+        Assert.Equal(changed, remote["options"]!["webhookUrl"]!.GetValue<string>());
+        Assert.Equal(4, handler.Tests);
+    }
+
+    [Theory]
+    [InlineData(true, 504)]
+    [InlineData(false, 502)]
+    public async Task WebhookTestDistinguishesTimeoutFromUnreachableSeerr(bool timeout, int expected)
+    {
+        Settings settings = new();
+        using Handler handler = new((request, _) => Task.FromResult(Json(
+            request.RequestUri!.AbsolutePath == "/api/v1/status" ? new { version = "3.5.2" } : (object)new { enabled = false })));
+        handler.TestException = timeout ? new TaskCanceledException() : new HttpRequestException("private upstream error");
+        SeerrWebhookService webhook = new(settings, new(new HttpClient(handler)), new(), handler.Operations);
+        var failure = await Assert.ThrowsAsync<ApiProblemException>(() => webhook.ConfigureAsync("https://proxy/api/seerr/events", default));
+        Assert.Equal(expected, failure.StatusCode);
+        Assert.DoesNotContain("private upstream error", failure.Detail);
+        Assert.Null(settings.Value.Seerr!.WebhookCallbackUrl);
     }
 
     [Fact]
@@ -267,7 +287,7 @@ public sealed class RequestLiveTests
             return fail ? Task.FromException<HttpResponseMessage>(new HttpRequestException())
                 : Task.FromResult(Json(new { enabled = true, types = 4318, options = new { webhookUrl = "http://foreign", authHeader = "foreign" } }));
         });
-        SeerrWebhookService webhook = new(settings, new(new HttpClient(handler)), new());
+        SeerrWebhookService webhook = new(settings, new(new HttpClient(handler)), new(), handler.Operations);
         var unreachable = await webhook.GetAsync(default);
         Assert.True(unreachable.Configured);
         Assert.False(unreachable.Reachable);
@@ -317,7 +337,7 @@ public sealed class RequestLiveTests
             return Json(remote);
         });
         RequestUpdateSignals signals = new();
-        SeerrWebhookService webhook = new(settings, new(new HttpClient(handler)), signals);
+        SeerrWebhookService webhook = new(settings, new(new HttpClient(handler)), signals, handler.Operations);
         await webhook.DeleteAsync(default);
         Assert.Equal(1, writes);
         Assert.False(remote["enabled"]!.GetValue<bool>());
@@ -379,7 +399,7 @@ public sealed class RequestLiveTests
             }
             return Json(remote);
         });
-        SeerrWebhookService webhook = new(settings, new(new HttpClient(handler)), new());
+        SeerrWebhookService webhook = new(settings, new(new HttpClient(handler)), new(), handler.Operations);
         ApiProblemException error = await Assert.ThrowsAsync<ApiProblemException>(() => webhook.DeleteAsync(default));
         Assert.Equal(502, error.StatusCode);
         Assert.Equal(secret, settings.Value.Seerr.WebhookSecret);
@@ -421,7 +441,7 @@ public sealed class RequestLiveTests
             }
         };
         using Handler handler = new((_, _) => Task.FromResult(Json(remote)));
-        SeerrWebhookService webhook = new(settings, new(new HttpClient(handler)), new());
+        SeerrWebhookService webhook = new(settings, new(new HttpClient(handler)), new(), handler.Operations);
         var status = await webhook.GetAsync(default);
         Assert.False(status.Configured);
         Assert.Equal(exists, status.HasWebhook);
@@ -434,7 +454,29 @@ public sealed class RequestLiveTests
     private static HttpResponseMessage Json<T>(T value) => new(HttpStatusCode.OK) { Content = JsonContent.Create(value) };
     private sealed class Handler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> send) : HttpMessageHandler
     {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => send(request, cancellationToken);
+        public ArrWebhookOperations Operations { get; } = new();
+        public int Tests { get; private set; }
+        public string? TestedUrl { get; private set; }
+        public bool RejectTest { get; set; }
+        public Exception? TestException { get; set; }
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            if (request.RequestUri!.AbsolutePath != "/api/v1/settings/notifications/webhook/test")
+                return await send(request, cancellationToken);
+            Assert.Equal(HttpMethod.Post, request.Method);
+            var body = await request.Content!.ReadFromJsonAsync<JsonObject>(cancellationToken);
+            var options = body!["options"]!;
+            TestedUrl = options["webhookUrl"]!.GetValue<string>();
+            Assert.Equal(43, options["authHeader"]!.GetValue<string>().Length);
+            var payload = JsonNode.Parse(options["jsonPayload"]!.GetValue<string>())!;
+            if (payload is JsonValue) payload = JsonNode.Parse(payload.GetValue<string>())!;
+            Assert.Equal("{{notification_type}}", payload["notification_type"]!.GetValue<string>());
+            Tests++;
+            if (TestException is not null) throw TestException;
+            if (RejectTest) return new(HttpStatusCode.BadRequest);
+            Operations.Confirm(ArrApplicationKind.Seerr, "one", payload["verification"]!.GetValue<string>());
+            return new(HttpStatusCode.NoContent);
+        }
     }
     private sealed class Lifetime : IHostApplicationLifetime
     {

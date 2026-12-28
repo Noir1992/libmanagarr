@@ -47,7 +47,6 @@ public static class AppSettingsNormalizer
         return new SeerrInstanceSettings
         {
             Id = UuidV7.IsUuidV7(instance.Id) ? instance.Id.Trim() : UuidV7.Create(),
-            ConnectionRevision = instance.ConnectionRevision == Guid.Empty ? Guid.NewGuid() : instance.ConnectionRevision,
             BaseUrl = instance.BaseUrl.Trim().TrimEnd('/'),
             ApiKey = instance.ApiKey.Trim(),
             WebhookCallbackUrl = instance.WebhookCallbackUrl,

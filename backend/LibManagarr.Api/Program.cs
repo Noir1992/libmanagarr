@@ -282,7 +282,6 @@ static async Task<int> RunHostAsync(string[] args, ApplicationRestart restart)
     {
         policy.WithOrigins(frontendOptions.AllowedOrigins)
             .AllowAnyHeader()
-            .WithExposedHeaders(WebhookTarget.RevisionHeader)
             .AllowAnyMethod()
             .AllowCredentials();
     });

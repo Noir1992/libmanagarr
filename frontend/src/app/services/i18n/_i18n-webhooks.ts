@@ -16,22 +16,16 @@ const push = {
   label: { en: 'Webhooks', de: 'Webhooks', fr: 'Webhooks' },
   on: { en: 'On', de: 'An', fr: 'Activés' },
   off: { en: 'Off', de: 'Aus', fr: 'Désactivés' },
-  unknown: { en: 'Unknown', de: 'Unbekannt', fr: 'Inconnu' },
-  incomplete: { en: 'Incomplete', de: 'Unvollständig', fr: 'Incomplet' },
-  incompleteHint: {
-    en: 'An existing LibManagarr webhook may still send events. Turn on Webhooks and save to update it.',
-    de: 'Ein vorhandener LibManagarr-Webhook kann noch Ereignisse senden. Aktiviere Webhooks und speichere, um ihn zu aktualisieren.',
-    fr: 'Un webhook LibManagarr existant peut encore envoyer des événements. Activez les webhooks et enregistrez pour le mettre à jour.',
+  baseUrl: { en: 'Webhook Base URL', de: 'Webhook-Basis-URL', fr: 'URL de base du webhook' },
+  baseUrlInfo: {
+    en: 'Use the address this instance can reach LibManagarr at, including any reverse proxy path. The webhook endpoint is added automatically.',
+    de: 'Adresse, unter der diese Instanz LibManagarr erreicht, inklusive eines möglichen Reverse-Proxy-Pfads. Der Webhook-Endpunkt wird automatisch ergänzt.',
+    fr: 'Adresse de LibManagarr accessible depuis cette instance, y compris le chemin du proxy inverse. Le chemin du webhook est ajouté automatiquement.',
   },
-  disableFirst: {
-    en: 'Disable and save the webhook at the original base URL before changing servers.',
-    de: 'Deaktiviere und speichere den Webhook zuerst mit der ursprünglichen Basis-URL, bevor du den Server wechselst.',
-    fr: 'Désactivez et enregistrez le webhook avec l’URL d’origine avant de changer de serveur.',
-  },
-  reload: {
-    en: 'Could not verify the saved connection. Close the editor and reload the instance.',
-    de: 'Die gespeicherte Verbindung konnte nicht geprüft werden. Schließe den Dialog und lade die Instanz neu.',
-    fr: 'Impossible de vérifier la connexion enregistrée. Fermez la fenêtre et rechargez l’instance.',
+  invalidBaseUrl: {
+    en: 'Enter an HTTP or HTTPS base URL without credentials, query parameters or a fragment.',
+    de: 'Gib eine HTTP- oder HTTPS-Basis-URL ohne Zugangsdaten, Abfrageparameter oder Fragment ein.',
+    fr: 'Saisissez une URL HTTP ou HTTPS sans identifiants, paramètres de requête ni fragment.',
   },
   partial: {
     en: 'Connection saved. The webhook could not be updated.',
@@ -39,6 +33,21 @@ const push = {
     fr: 'Connexion enregistrée. Échec de la mise à jour du webhook.',
   },
   retry: { en: 'Retry webhook', de: 'Webhook erneut versuchen', fr: 'Réessayer le webhook' },
+  noResponse: {
+    en: 'The browser received no response from LibManagarr. Check the connection to the API.',
+    de: 'Der Browser hat keine Antwort von LibManagarr erhalten. Prüfe die Verbindung zur API.',
+    fr: 'Le navigateur n’a reçu aucune réponse de LibManagarr. Vérifiez la connexion à l’API.',
+  },
+  requestFailed: {
+    en: 'The webhook request failed (HTTP {status}). Check the API and reverse proxy logs.',
+    de: 'Die Webhook-Anfrage ist fehlgeschlagen (HTTP {status}). Prüfe die Protokolle von API und Reverse Proxy.',
+    fr: 'La requête du webhook a échoué (HTTP {status}). Consultez les journaux de l’API et du proxy inverse.',
+  },
+  unexpectedResponse: {
+    en: 'The webhook API returned an unexpected response (HTTP {status}). Check proxy routing and redirects.',
+    de: 'Unerwartete Antwort der Webhook-API (HTTP {status}). Prüfe die Proxy-Weiterleitung und mögliche Umleitungen.',
+    fr: 'Réponse inattendue de l’API du webhook (HTTP {status}). Vérifiez le routage du proxy et les redirections.',
+  },
   notConfirmed: {
     en: 'The instance did not confirm the webhook configuration.',
     de: 'Die Instanz hat die Webhook-Konfiguration nicht bestätigt.',
@@ -55,16 +64,6 @@ const push = {
     fr: 'Si les webhooks sont activés pour toutes les instances ARR, vous pouvez régler l’intervalle de la tâche « Mettre à jour les données Sonarr/Radarr » sur 12–24 heures.',
   },
   confirm: { en: 'Save', de: 'Speichern', fr: 'Enregistrer' },
-  unreachable: {
-    en: 'The instance could not be reached. Its push configuration is unknown. Check the connection and try again.',
-    de: 'Die Instanz ist nicht erreichbar. Der Zustand ihrer Push-Verbindung konnte nicht geprüft werden. Prüfe die Verbindung und versuche es erneut.',
-    fr: "L'instance est inaccessible. La configuration des notifications est inconnue. Vérifiez la connexion et réessayez.",
-  },
-  conflict: {
-    en: 'A matching connection has different credentials. It will not be changed. Resolve this connection in ARR first.',
-    de: 'Eine passende Verbindung hat andere Zugangsdaten. Sie wird nicht verändert. Kläre diese Verbindung zuerst direkt in ARR.',
-    fr: "Une connexion correspondante utilise d'autres identifiants. Elle ne sera pas modifiée. Résolvez cette connexion dans ARR.",
-  },
   duplicates: {
     en: 'Consolidate duplicate LibManagarr connections into one',
     de: 'Doppelte LibManagarr-Verbindungen zu einer zusammenfassen',

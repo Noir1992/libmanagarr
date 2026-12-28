@@ -2,7 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { AppI18nService } from '../../../../services/app-i18n.service';
 import { AppSettingsService, ValidationProblemError } from '../../../../services/app-settings.service';
-import { ArrWebhookApiService } from '../../../../services/arr-webhook-api.service';
+import { ArrWebhookApiService, DuplicateWebhookError } from '../../../../services/arr-webhook-api.service';
 import { SeerrWebhookApiService } from '../../../../services/seerr-webhook-api.service';
 import { ConnectionDialog, ConnectionDialogData } from './connection-dialog';
 
@@ -24,7 +24,7 @@ describe('ConnectionDialog', () => {
   function open(data: Partial<ConnectionDialogData> = {}) {
     TestBed.configureTestingModule({
       providers: [
-        { provide: MAT_DIALOG_DATA, useValue: { kind: 'Radarr', index: 0, instance: existing, status: null, ...data } },
+        { provide: MAT_DIALOG_DATA, useValue: { kind: 'Radarr', index: 0, instance: existing, webhookEnabled: false, ...data } },
         { provide: MatDialogRef, useValue: ref },
         { provide: AppSettingsService, useValue: settings },
         { provide: ArrWebhookApiService, useValue: arr },
@@ -39,9 +39,6 @@ describe('ConnectionDialog', () => {
 
   beforeEach(() => {
     vi.resetAllMocks();
-    settings.saveSeerrInstance.mockResolvedValue('saved-revision');
-    settings.saveSonarrInstance.mockResolvedValue('saved-revision');
-    settings.saveRadarrInstance.mockResolvedValue('saved-revision');
     arr.configure.mockResolvedValue(enabled);
     seerr.configure.mockResolvedValue(enabled);
   });
@@ -126,7 +123,9 @@ describe('ConnectionDialog', () => {
     expect(settings.testConnection).not.toHaveBeenCalled();
     dialog['form'].patchValue(existing);
     root.querySelector<HTMLButtonElement>('[role=switch]')!.click();
-    expect(root.querySelectorAll('input[type=url]')).toHaveLength(1);
+    fixture.detectChanges();
+    expect(root.querySelectorAll('input[type=url]')).toHaveLength(2);
+    expect(root.querySelector<HTMLInputElement>('#webhook-base-url')!.value).toBe(window.location.origin);
     await dialog['test']();
     fixture.detectChanges();
     expect(create.disabled).toBe(false);
@@ -135,7 +134,7 @@ describe('ConnectionDialog', () => {
     await dialog['save']();
     const payload = settings.testConnection.mock.calls[0][1];
     expect(settings.saveRadarrInstance).toHaveBeenCalledExactlyOnceWith(2, payload);
-    expect(arr.configure).toHaveBeenCalledExactlyOnceWith('Radarr', payload.id, window.location.origin, false, 'saved-revision');
+    expect(arr.configure).toHaveBeenCalledExactlyOnceWith('Radarr', payload.id, window.location.origin, false);
     expect(ref.close).toHaveBeenCalledWith(true);
   });
 
@@ -149,7 +148,7 @@ describe('ConnectionDialog', () => {
   });
 
   it('protects only changed settings and active saves when editing an existing instance', async () => {
-    open({ status: enabled });
+    open({ webhookEnabled: true });
     dialog['visible'].set(true);
     await dialog['test']();
     expect(dialog.canDeactivate()).toBe(true);
@@ -180,7 +179,7 @@ describe('ConnectionDialog', () => {
     await dialog['save']();
     expect(settings.testConnection).not.toHaveBeenCalled();
     expect(settings.saveRadarrInstance).toHaveBeenCalledExactlyOnceWith(0, { ...existing, name: 'Renamed' });
-    expect(arr.configure).toHaveBeenCalledExactlyOnceWith('Radarr', existing.id, window.location.origin, false, 'saved-revision');
+    expect(arr.configure).toHaveBeenCalledExactlyOnceWith('Radarr', existing.id, window.location.origin, false);
   });
 
   it('re-enables saving when both original credentials are restored', () => {
@@ -310,113 +309,98 @@ describe('ConnectionDialog', () => {
       apiKey: 'test',
     });
     expect(seerr.configure).toHaveBeenCalledTimes(2);
-    expect(seerr.configure).toHaveBeenNthCalledWith(1, window.location.origin + '/api/seerr/events', 'saved-revision');
-    expect(seerr.configure).toHaveBeenNthCalledWith(2, window.location.origin + '/api/seerr/events', 'saved-revision');
+    expect(seerr.configure).toHaveBeenNthCalledWith(1, window.location.origin + '/api/seerr/events');
+    expect(seerr.configure).toHaveBeenNthCalledWith(2, window.location.origin + '/api/seerr/events');
     expect(ref.close).toHaveBeenCalledWith(true);
   });
 
   it('preserves the stored callback base when updating Seerr credentials', async () => {
-    open({ kind: 'Seerr', status: enabled });
+    open({ kind: 'Seerr', webhookEnabled: true, instance: { ...existing, webhookCallbackUrl: enabled.callbackUrl } });
     dialog['form'].controls.apiKey.setValue('new');
     await dialog['test']();
     await dialog['save']();
-    expect(seerr.configure).toHaveBeenCalledWith(enabled.callbackUrl, 'saved-revision');
+    expect(seerr.configure).toHaveBeenCalledWith(enabled.callbackUrl);
   });
 
   it.each(['Seerr', 'Sonarr'] as const)('disables the %s webhook only after saving', async (kind) => {
-    open({ kind, status: enabled });
+    open({ kind, webhookEnabled: true });
     dialog['enabled'].set(false);
     await dialog['test']();
     expect(arr.remove).not.toHaveBeenCalled();
     expect(seerr.remove).not.toHaveBeenCalled();
     await dialog['save']();
     const expected = kind === 'Seerr' ? seerr.remove : arr.remove;
-    expect(expected).toHaveBeenCalledExactlyOnceWith(...(kind === 'Seerr' ? [] : ['Sonarr', 'abc']), 'saved-revision');
+    expect(expected).toHaveBeenCalledExactlyOnceWith(...(kind === 'Seerr' ? [] : ['Sonarr', 'abc']));
   });
 
-  it.each([true, false])('requires disabling the original webhook before replacing the server (switch %s)', async (keepEnabled) => {
-    open({ status: enabled });
-    dialog['enabled'].set(keepEnabled);
-    dialog['form'].controls.baseUrl.setValue('https://replacement');
-    await dialog['test']();
-    fixture.detectChanges();
-    expect(root.textContent).toContain('original base URL');
+  it('keeps a webhook when the server port changes and requires only the normal credential test', async () => {
+    open({ webhookEnabled: true });
+    dialog['form'].controls.baseUrl.setValue('https://movies:9443');
     expect(dialog['canSave']()).toBe(false);
+    await dialog['test']();
     await dialog['save']();
-    expect(settings.saveRadarrInstance).not.toHaveBeenCalled();
+    expect(settings.saveRadarrInstance).toHaveBeenCalledWith(0, { ...existing, baseUrl: 'https://movies:9443' });
+    expect(arr.configure).toHaveBeenCalledWith('Radarr', existing.id, window.location.origin, false);
     expect(arr.remove).not.toHaveBeenCalled();
-    dialog['form'].controls.baseUrl.setValue(existing.baseUrl);
-    expect(dialog['canSave']()).toBe(true);
   });
 
-  it.each([
-    { latest: { reachable: true, configured: false, agentId: 7 }, offerCleanup: true },
-    { latest: { reachable: true, configured: true }, offerCleanup: true },
-    { latest: { reachable: true, configured: false, agentId: null }, offerCleanup: false },
-    { latest: { reachable: false }, offerCleanup: true },
-    { latest: null, offerCleanup: true },
-  ])('refreshes after a partial save and passes the saved revision to removal ($latest)', async ({ latest, offerCleanup }) => {
-    const remove = vi.fn().mockResolvedValue(true);
-    open({ actions: { sync: vi.fn(), remove } });
-    dialog['form'].controls.apiKey.setValue('replacement-key');
-    await dialog['test']();
-    dialog['enabled'].set(true);
-    arr.configure.mockRejectedValueOnce(new Error('Verification failed'));
-    if (latest) arr.get.mockResolvedValueOnce(latest);
-    else arr.get.mockRejectedValueOnce(new Error('Offline'));
+  it('retests the stored webhook even when only the name changed', async () => {
+    open({ webhookEnabled: true, instance: { ...existing, webhookCallbackUrl: 'https://proxy/app/api/integrations/arr-events/abc' } });
+    expect(dialog['callback'].value).toBe('https://proxy/app');
+    dialog['form'].controls.name.setValue('Renamed');
     await dialog['save']();
-    expect(arr.get).toHaveBeenCalledExactlyOnceWith('Radarr', existing.id);
-    expect(dialog['error']()).toBe('Verification failed');
-    await dialog['runAction']('remove');
-    expect(arr.get).toHaveBeenCalledOnce();
-    expect(remove).toHaveBeenCalledExactlyOnceWith(expect.any(Function), { revision: 'saved-revision', offerCleanup });
-    expect(ref.close).toHaveBeenCalledWith(false);
+    expect(arr.configure).toHaveBeenCalledExactlyOnceWith('Radarr', existing.id, 'https://proxy/app', false);
+    expect(settings.testConnection).not.toHaveBeenCalled();
   });
 
-  it('does not remove an instance after a partial save without a revision', async () => {
-    const remove = vi.fn();
-    settings.saveRadarrInstance.mockResolvedValueOnce(null);
-    open({ actions: { sync: vi.fn(), remove } });
-    dialog['enabled'].set(true);
-    await dialog['save']();
-    await dialog['runAction']('remove');
-    expect(remove).not.toHaveBeenCalled();
-    expect(dialog['error']()).toContain('reload');
-  });
-
-  it('does not send unguarded webhook updates if the save response lacks a revision', async () => {
-    settings.saveRadarrInstance.mockResolvedValueOnce(null);
+  it('only validates and shows the callback while enabled', async () => {
     open();
+    expect(root.querySelector('#webhook-base-url')).toBeNull();
     dialog['enabled'].set(true);
-    await dialog['save']();
-    expect(arr.configure).not.toHaveBeenCalled();
-    expect(dialog['error']()).toContain('reload the instance');
-  });
-
-  it('requires consent before consolidating duplicate ARR agents and uses the existing callback base', async () => {
-    open({
-      status: {
-        reachable: true,
-        configured: false,
-        agentId: 8,
-        agentName: 'LibManagarr',
-        hasStoredIdentity: true,
-        ownershipConflict: false,
-        callbackMatches: true,
-        eventNames: [],
-        duplicates: 1,
-        callbackUrl: 'https://example.org/base/api/integrations/arr-events/abc',
-      },
-    });
-    expect(root.textContent).toContain('may still send events');
-    dialog['enabled'].set(true);
-    await dialog['test']();
+    for (const invalid of ['', 'not a URL', 'ftp://app', 'https://user:pass@app', 'http://app?key=1', 'https://app/#frag']) {
+      dialog['callback'].setValue(invalid);
+      expect(dialog['canSave']()).toBe(false);
+    }
     await dialog['save']();
     expect(settings.saveRadarrInstance).not.toHaveBeenCalled();
+    dialog['enabled'].set(false);
+    expect(dialog['canSave']()).toBe(true);
+    expect(dialog.canDeactivate()).toBe(true);
+  });
+
+  it('allows correcting the reverse proxy URL on retry without saving credentials or querying status again', async () => {
+    open({ webhookEnabled: true, actions: { sync: vi.fn(), remove: vi.fn() } });
+    dialog['callback'].setValue('http://offline');
+    expect(dialog.canDeactivate()).toBe(false);
+    arr.configure.mockRejectedValueOnce(new Error('Verification failed'));
+    await dialog['save']();
+    fixture.detectChanges();
+    expect(root.querySelector<HTMLInputElement>('#webhook-base-url')!.readOnly).toBe(false);
+    dialog['callback'].setValue(' https://example.org/proxy/ ');
+    await dialog['save']();
+    expect(settings.saveRadarrInstance).toHaveBeenCalledTimes(1);
+    expect(arr.get).not.toHaveBeenCalled();
+    expect(arr.configure).toHaveBeenLastCalledWith('Radarr', 'abc', 'https://example.org/proxy', false);
+    expect(ref.close).toHaveBeenCalledWith(true);
+  });
+
+  it('updates the stored Seerr base and adds the event path exactly once', async () => {
+    open({ kind: 'Seerr', webhookEnabled: true, instance: { ...existing, webhookCallbackUrl: enabled.callbackUrl } });
+    expect(dialog['callback'].value).toBe('https://example.org/base');
+    dialog['callback'].setValue('https://example.org/other/');
+    await dialog['save']();
+    expect(seerr.configure).toHaveBeenCalledWith('https://example.org/other/api/seerr/events');
+  });
+
+  it('offers duplicate consolidation on save only after the backend reports duplicate agents', async () => {
+    open({ webhookEnabled: true });
+    arr.configure.mockRejectedValueOnce(new DuplicateWebhookError('Duplicates'));
+    await dialog['save']();
+    expect(dialog['canSave']()).toBe(false);
     fixture.detectChanges();
     root.querySelector<HTMLInputElement>('input[type=checkbox]')!.click();
     await dialog['save']();
-    expect(arr.configure).toHaveBeenCalledExactlyOnceWith('Radarr', 'abc', 'https://example.org/base', true, 'saved-revision');
+    expect(arr.configure).toHaveBeenLastCalledWith('Radarr', 'abc', window.location.origin, true);
   });
 
   it('keeps API keys masked until requested', () => {

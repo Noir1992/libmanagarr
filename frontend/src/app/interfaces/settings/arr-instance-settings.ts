@@ -1,6 +1,6 @@
 export interface ArrInstanceSettings {
   id: string;
-  snapshotSourceId?: string;
+  webhookCallbackUrl?: string | null;
   name: string;
   baseUrl: string;
   apiKey: string;

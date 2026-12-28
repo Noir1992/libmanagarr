@@ -11,11 +11,11 @@ import { AppSettingsService } from '../../../services/app-settings.service';
 import { AppI18nService } from '../../../services/app-i18n.service';
 import { RequestsService } from '../../../services/requests.service';
 import { openErrorToast, openSuccessToast } from '../../../utils/feedback-toast-utils';
-import { ConnectionDialog, ConnectionDialogData, PartialConnectionSave } from './connection-dialog/connection-dialog';
-import { ConnectionWebhooksService, hasIncompleteWebhook, WebhookStatus } from './connection-webhooks.service';
+import { ConnectionDialog, ConnectionDialogData } from './connection-dialog/connection-dialog';
+import { ConnectionWebhooksService } from './connection-webhooks.service';
 import { RemoveConnectionDialog } from './remove-connection-dialog';
 
-type ConnectionInstance = ArrInstanceSettings & { webhookConfigured?: boolean | null; connectionRevision?: string };
+type ConnectionInstance = ArrInstanceSettings & { webhookConfigured?: boolean | null };
 
 interface ConnectionGroup {
   kind: ArrApplicationKind;
@@ -51,7 +51,6 @@ export class SettingsArrInstancesTabWidget implements OnInit {
   protected readonly loaded = signal(false);
   protected readonly failed = signal(false);
   private editor?: ConnectionDialog;
-  private readonly statuses = signal<Record<string, WebhookStatus | null | undefined>>({});
 
   ngOnInit(): void {
     void this.load();
@@ -65,37 +64,10 @@ export class SettingsArrInstancesTabWidget implements OnInit {
       return;
     }
     this.loaded.set(true);
-    for (const group of this.groups()) {
-      for (const instance of group.instances) void this.refresh(group.kind, instance.id);
-    }
   }
 
-  protected statusFor(kind: ArrApplicationKind, id: string): WebhookStatus | null | undefined {
-    return this.statuses()[kind + '/' + id];
-  }
-
-  protected statusLabel(status: WebhookStatus | null | undefined): string {
-    if (status === undefined) return this.i18n.t('instances.loading');
-    if (!status?.reachable) return this.i18n.t('settings.push.unknown');
-    if (hasIncompleteWebhook(status)) return this.i18n.t('settings.push.incomplete');
-    return this.i18n.t(status.configured ? 'settings.push.on' : 'settings.push.off');
-  }
-
-  private async refresh(kind: ArrApplicationKind, id: string, reloadSettings = false): Promise<void> {
-    const key = kind + '/' + id;
-    this.statuses.update((current) => ({ ...current, [key]: undefined }));
-    if (reloadSettings) {
-      // Webhook metadata belongs to the backend and is absent from the editor payload.
-      try {
-        if (kind === 'Seerr') await this.settings.loadSeerrInstance();
-        else await this.settings.loadInstances();
-      } catch {
-        this.failed.set(true);
-        return;
-      }
-    }
-    const status = await this.webhooks.get(kind, id).catch(() => null);
-    this.statuses.update((current) => ({ ...current, [key]: status }));
+  protected hasConfiguredWebhook(kind: ArrApplicationKind, instance: ConnectionInstance): boolean {
+    return kind === 'Seerr' ? !!instance.webhookConfigured : !!instance.webhookVerifiedAt;
   }
 
   canDeactivate(): boolean {
@@ -111,10 +83,10 @@ export class SettingsArrInstancesTabWidget implements OnInit {
       actions: instance
         ? {
             sync: () => this.sync(group.kind, instance.id),
-            remove: (onStart, partial) => this.remove(group, index, onStart, partial),
+            remove: (onStart) => this.remove(group, index, onStart),
           }
         : undefined,
-      status: instance ? (this.statusFor(group.kind, instance.id) ?? null) : null,
+      webhookEnabled: !!instance && this.hasConfiguredWebhook(group.kind, instance),
     };
     try {
       const dialog = this.dialogs.open<ConnectionDialog, ConnectionDialogData, boolean>(ConnectionDialog, {
@@ -127,8 +99,8 @@ export class SettingsArrInstancesTabWidget implements OnInit {
     } finally {
       this.editor = undefined;
     }
-    const saved = this.groups().find((item) => item.kind === group.kind)?.instances[index];
-    if (saved) await this.refresh(group.kind, saved.id, true);
+    // Reload only local settings, including the callback and verification state saved by the backend.
+    await this.load();
   }
 
   protected isSyncing(kind: ArrApplicationKind, id: string): boolean {
@@ -151,9 +123,9 @@ export class SettingsArrInstancesTabWidget implements OnInit {
     }
   }
 
-  private async removeWebhook(kind: ArrApplicationKind, id: string, revision?: string): Promise<boolean> {
+  private async removeWebhook(kind: ArrApplicationKind, id: string): Promise<boolean> {
     try {
-      await this.webhooks.remove(kind, id, revision);
+      await this.webhooks.remove(kind, id);
       return true;
     } catch {
       openErrorToast(this.snackBar, this.i18n.t('settings.push.cleanupFailed'));
@@ -161,32 +133,22 @@ export class SettingsArrInstancesTabWidget implements OnInit {
     }
   }
 
-  private hasConfiguredWebhook(kind: ArrApplicationKind, instance: ConnectionInstance): boolean {
-    const status = this.statusFor(kind, instance.id);
-    if (hasIncompleteWebhook(status ?? null)) return true;
-    if (kind !== 'Seerr') return !!instance.webhookVerifiedAt;
-
-    // Seerr persists the result of a successful status check after the instance settings were loaded.
-    return status?.reachable ? status.configured : !!instance.webhookConfigured;
-  }
-
-  protected async remove(group: ConnectionGroup, index: number, onStart: () => void, partial?: PartialConnectionSave): Promise<boolean> {
+  protected async remove(group: ConnectionGroup, index: number, onStart: () => void): Promise<boolean> {
     const { kind, instances } = group;
     const instance = instances[index];
-    const revision = partial?.revision ?? instance.connectionRevision ?? instance.snapshotSourceId;
     try {
       let removeWebhook = false;
-      if (partial?.offerCleanup ?? this.hasConfiguredWebhook(kind, instance)) {
+      if (this.hasConfiguredWebhook(kind, instance)) {
         const dialog = this.dialogs.open(RemoveConnectionDialog, dialogOptions);
         const choice = await firstValueFrom(dialog.afterClosed());
         if (choice !== 'instanceOnly' && choice !== 'removeAgent') return false;
         removeWebhook = choice === 'removeAgent';
       }
       onStart();
-      if (removeWebhook && !(await this.removeWebhook(kind, instance.id, revision))) return false;
-      if (kind === 'Seerr') await this.settings.deleteSeerrInstance(revision);
-      else if (kind === 'Sonarr') await this.settings.deleteSonarrInstance(index, revision);
-      else await this.settings.deleteRadarrInstance(index, revision);
+      if (removeWebhook && !(await this.removeWebhook(kind, instance.id))) return false;
+      if (kind === 'Seerr') await this.settings.deleteSeerrInstance();
+      else if (kind === 'Sonarr') await this.settings.deleteSonarrInstance(index);
+      else await this.settings.deleteRadarrInstance(index);
       openSuccessToast(this.snackBar, this.i18n.t('settings.deleteSuccess'));
       return true;
     } catch (error) {

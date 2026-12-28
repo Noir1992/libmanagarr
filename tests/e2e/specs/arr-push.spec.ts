@@ -10,7 +10,6 @@ import {
   prepareAccount,
 } from '../fixtures/app.js';
 import { arrRequest, configureLibrary, expected, libraryTitleCell } from '../fixtures/library.js';
-import { serviceProxy } from '../fixtures/service-proxy.js';
 import { agents, deliver, payload, secret, setupWebhook } from '../fixtures/arr-push.js';
 
 test('E19: browser webhook setup, live library activity, retries and explicit removal', async ({ request, page }) => {
@@ -40,20 +39,15 @@ test('E19: browser webhook setup, live library activity, retries and explicit re
   await instanceSettings(page);
   // Simulate a refused callback once, then retry with the default address.
   const editor = await editConnection(page, 'Sonarr');
-  const endpoint = '**/api/settings/sonarr/*/webhook';
-  await page.route(
-    endpoint,
-    async (route) => {
-      const body = route.request().postDataJSON();
-      expect(body.callbackBaseUrl).toBe(new URL(page.url()).origin);
-      await route.continue({ postData: JSON.stringify({ ...body, callbackBaseUrl: 'http://runner:1' }) });
-    },
-    { times: 1 },
-  );
+  const callback = editor.getByLabel('Webhook Base URL');
+  await expect(callback).toHaveCount(0);
   await editor.getByRole('switch', { name: 'Webhooks' }).click();
+  await expect(callback).toHaveValue(new URL(page.url()).origin);
+  await callback.fill('http://runner:1');
   await editor.getByRole('button', { name: 'Test', exact: true }).click();
   await editor.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(editor.getByRole('alert')).toContainText('Connection saved');
+  await callback.fill(new URL(page.url()).origin);
   await editor.getByRole('button', { name: 'Retry webhook' }).click();
   await expect(editor).toBeHidden();
   await setupWebhook(page, 'sonarr');
@@ -180,8 +174,8 @@ test('E19: browser webhook setup, live library activity, retries and explicit re
   await expect(movie.locator('app-download-activity .download-activity-label')).toHaveText('Downloading');
   await deliver(request, instances, 'radarr', { ...payload('radarr', 'download'), downloadId: 'after-reconnect' }, tokens.radarr);
   await expect(movie.locator('app-download-activity')).toHaveCount(0);
-  // Reject sync on the same server. Changing the server would invalidate its webhook token.
-  await mutation(request, 'put', '/api/settings/radarr/0', { ...instances.radarrInstances[0], apiKey: 'invalid-for-sync' });
+  // A received observation remains visible when snapshot synchronization fails.
+  await mutation(request, 'put', '/api/settings/radarr/0', { ...instances.radarrInstances[0], baseUrl: 'http://runner:1' });
   await deliver(request, instances, 'radarr', { ...payload('radarr', 'grab'), downloadId: 'sync-failure' }, tokens.radarr);
   await expect(movie.locator('app-download-activity .download-activity-label')).toHaveText('Downloading');
   await request.get('/api/auth/csrf');
@@ -217,28 +211,18 @@ test('E19: browser webhook setup, live library activity, retries and explicit re
   await removeConnection(page, 'Radarr', 'Remove webhook');
   expect(await agents(request, 'radarr')).toHaveLength(0);
   // Stored identity still produces a cleanup choice when ARR can no longer be reached.
-  const proxy = await serviceProxy('http://sonarr:8989');
-  let extraId: string;
-  try {
-    await mutation(request, 'put', '/api/settings/sonarr/1', {
-      ...instances.sonarrInstances[0],
-      id: undefined,
-      name: 'Unreachable copy',
-      baseUrl: proxy.baseUrl,
-    });
-    const added = await (await request.get('/api/settings/instances')).json();
-    extraId = added.sonarrInstances[1].id;
-    await mutation(request, 'post', `/api/settings/sonarr/${extraId}/webhook`, { callbackBaseUrl: 'http://app:8080' });
-  } finally {
-    await proxy.close();
-  }
+  await mutation(request, 'put', '/api/settings/sonarr/1', { ...instances.sonarrInstances[0], id: undefined, name: 'Unreachable copy' });
+  const added = await (await request.get('/api/settings/instances')).json();
+  const extra = added.sonarrInstances[1];
+  await mutation(request, 'post', `/api/settings/sonarr/${extra.id}/webhook`, { callbackBaseUrl: 'http://app:8080' });
   const leftover = (await agents(request, 'sonarr'))[0];
+  await mutation(request, 'put', '/api/settings/sonarr/1', { ...extra, baseUrl: 'http://runner:1' });
   await instanceSettings(page);
   const sonarrTiles = instanceSection(page, 'Sonarr').getByRole('article');
   await sonarrTiles.last().getByRole('button').click();
   const webhookCalls: string[] = [];
   page.on('request', (entry) => {
-    if (entry.url().includes('/' + extraId + '/webhook')) webhookCalls.push(entry.method());
+    if (entry.url().includes('/' + extra.id + '/webhook')) webhookCalls.push(entry.method());
   });
   const remove = page.getByRole('dialog').getByRole('button', { name: 'Remove', exact: true });
   const confirmation = page.getByRole('dialog', { name: 'Remove webhook' });

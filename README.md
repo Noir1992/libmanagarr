@@ -452,16 +452,12 @@ same UID/GID as your Sonarr/Radarr containers (required for the symlink feature 
 make sure the mounted `/config` and `/app/data` directories are writable for that user, e.g. 
 `chown -R 568:568 ./libmanagarr-config ./libmanagarr-data`.
 
-### Webhook callback address
+### Webhook setup
 
-By default, LibManagarr reuses the saved callback address or uses the address you opened in your browser.
-If Radarr, Sonarr or Seerr runs in another container, `localhost` points to that container. Set
-`Webhooks__CallbackBaseUrl=http://libmanagarr:8080` on LibManagarr when the services share a Docker
-network, or use another HTTP(S) base URL reachable from each service. Omit the event path.
-This setting takes precedence when a webhook is configured. For an active webhook, disable it and save,
-then enable it and save again. If the webhook is marked **Incomplete**, its switch is already off.
-Enable it and save to retry setup with the new address. Radarr and Sonarr verify delivery with a test
-event. Seerr confirms its saved settings only.
+Enable **Webhooks** to show the **Webhook Base URL**. It defaults to the saved address or the
+address you opened in your browser. Use an HTTP(S) address reachable from the instance, including
+any reverse proxy path, for example `https://example.org/libmanagarr`. LibManagarr adds the event
+path automatically. Saving with webhooks enabled tests delivery, even when only the name changed.
 
 ---
 

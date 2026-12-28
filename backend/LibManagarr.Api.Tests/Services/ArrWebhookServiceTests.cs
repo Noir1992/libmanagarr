@@ -41,21 +41,26 @@ public sealed class ArrWebhookServiceTests
         Assert.DoesNotContain("onApplicationUpdate", second.EventNames);
     }
 
-    [Fact]
-    public async Task ReplacedConnectionRejectsSetupAndCleanupBeforeContactingArr()
+
+    [Theory]
+    [InlineData(ArrApplicationKind.Sonarr)]
+    [InlineData(ArrApplicationKind.Radarr)]
+    public async Task ExistingWebhookIsTestedWithoutRewritingItAfterPortChange(ArrApplicationKind kind)
     {
-        Harness h = new(ArrApplicationKind.Sonarr);
-        Guid oldRevision = Guid.NewGuid();
-        h.Settings.Value.SonarrInstances[0].SnapshotSourceId = Guid.NewGuid();
-
-        var setup = await Assert.ThrowsAsync<ApiProblemException>(() => h.Service.ConfigureAsync(
-            ArrApplicationKind.Sonarr, "instance", new("http://app"), default, oldRevision));
-        var cleanup = await Assert.ThrowsAsync<ApiProblemException>(() => h.Service.DeleteAsync(
-            ArrApplicationKind.Sonarr, "instance", default, oldRevision));
-
-        Assert.Equal(409, setup.StatusCode);
-        Assert.Equal(409, cleanup.StatusCode);
-        Assert.Equal(0, h.Remote.Reads);
+        Harness h = new(kind);
+        await h.Service.ConfigureAsync(kind, "instance", new("http://app"), default);
+        var instance = h.Settings.Value.SonarrInstances.Concat(h.Settings.Value.RadarrInstances).Single();
+        var edit = new ArrInstanceSettings { Id = instance.Id, BaseUrl = "http://arr.invalid:8888/proxy" };
+        ArrWebhookCredentials.Preserve(edit, [instance]);
+        Assert.Equal(instance.WebhookToken, edit.WebhookToken);
+        instance.BaseUrl = edit.BaseUrl;
+        Assert.True((await h.Service.ConfigureAsync(kind, "instance", new("http://app"), default)).Configured);
+        Assert.Equal(2, h.Remote.VerifiedTests);
+        Assert.Equal(1, h.Remote.Creates);
+        Assert.Equal(0, h.Remote.Updates);
+        h.Remote.FailTests = true;
+        await Assert.ThrowsAsync<ApiProblemException>(() => h.Service.ConfigureAsync(kind, "instance", new("http://app"), default));
+        Assert.Equal(0, h.Remote.Updates);
     }
 
     [Fact]

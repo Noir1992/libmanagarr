@@ -12,11 +12,6 @@ public static class SettingsEndpoints
     {
         RouteGroupBuilder group = endpoints.MapGroup("/api/settings");
         group.RequireAuthorization();
-        group.AddEndpointFilter(async (context, next) =>
-        {
-            try { return await next(context); }
-            catch (ApiProblemException error) { return Results.Problem(statusCode: error.StatusCode, title: error.Title, detail: error.Detail); }
-        });
 
         group.MapGet("/", GetSettingsAsync);
         group.MapGet("/general", GetGeneralSettingsAsync);
@@ -249,7 +244,6 @@ public static class SettingsEndpoints
         int index,
         ArrInstanceSettings instance,
         ISettingsService settingsService,
-        HttpResponse response,
         CancellationToken cancellationToken)
     {
         using IDisposable updateLease = await settingsService.BeginUpdateAsync(cancellationToken);
@@ -285,13 +279,11 @@ public static class SettingsEndpoints
                 (savedInstance) => string.Equals(savedInstance.Id?.Trim(), snapshot.InstanceId, StringComparison.OrdinalIgnoreCase)))
             .ToList();
 
-        AppSettings saved = await settingsService.SaveAsync(currentSettings, cancellationToken);
-        response.Headers[WebhookTarget.RevisionHeader] = saved.SonarrInstances[index].SnapshotSourceId.ToString();
+        await settingsService.SaveAsync(currentSettings, cancellationToken);
         return TypedResults.NoContent();
     }
 
     private static async Task<Results<NoContent, ValidationProblem>> DeleteSonarrInstanceAsync(
-        [FromHeader(Name = WebhookTarget.RevisionHeader)] Guid? revision,
         int index,
         ISettingsService settingsService,
         CancellationToken cancellationToken,
@@ -307,7 +299,6 @@ public static class SettingsEndpoints
             });
         }
 
-        WebhookTarget.CheckRevision(revision, currentSettings.SonarrInstances[index].SnapshotSourceId);
         string removedId = currentSettings.SonarrInstances[index].Id;
         currentSettings.SonarrInstances.RemoveAt(index);
         currentSettings.SonarrSnapshots = currentSettings.SonarrSnapshots
@@ -324,7 +315,6 @@ public static class SettingsEndpoints
         int index,
         ArrInstanceSettings instance,
         ISettingsService settingsService,
-        HttpResponse response,
         CancellationToken cancellationToken)
     {
         using IDisposable updateLease = await settingsService.BeginUpdateAsync(cancellationToken);
@@ -360,13 +350,11 @@ public static class SettingsEndpoints
                 (savedInstance) => string.Equals(savedInstance.Id?.Trim(), snapshot.InstanceId, StringComparison.OrdinalIgnoreCase)))
             .ToList();
 
-        AppSettings saved = await settingsService.SaveAsync(currentSettings, cancellationToken);
-        response.Headers[WebhookTarget.RevisionHeader] = saved.RadarrInstances[index].SnapshotSourceId.ToString();
+        await settingsService.SaveAsync(currentSettings, cancellationToken);
         return TypedResults.NoContent();
     }
 
     private static async Task<Results<NoContent, ValidationProblem>> DeleteRadarrInstanceAsync(
-        [FromHeader(Name = WebhookTarget.RevisionHeader)] Guid? revision,
         int index,
         ISettingsService settingsService,
         CancellationToken cancellationToken,
@@ -382,7 +370,6 @@ public static class SettingsEndpoints
             });
         }
 
-        WebhookTarget.CheckRevision(revision, currentSettings.RadarrInstances[index].SnapshotSourceId);
         string removedId = currentSettings.RadarrInstances[index].Id;
         currentSettings.RadarrInstances.RemoveAt(index);
         currentSettings.RadarrSnapshots = currentSettings.RadarrSnapshots
@@ -411,16 +398,16 @@ public static class SettingsEndpoints
     private static async Task<Results<NoContent, ValidationProblem>> SaveSeerrInstanceAsync(
         SeerrInstanceSettings instance,
         ISettingsService settingsService,
-        HttpResponse response,
         CancellationToken cancellationToken)
     {
         using IDisposable updateLease = await settingsService.BeginUpdateAsync(cancellationToken);
         AppSettings currentSettings = await settingsService.GetAsync(cancellationToken);
         // These fields belong to the server and cannot be replaced by an instance form payload.
-        var previous = WebhookTarget.SameServer(currentSettings.Seerr?.BaseUrl, instance.BaseUrl) ? currentSettings.Seerr : null;
-        instance.WebhookSecret = previous?.WebhookSecret;
-        instance.WebhookCallbackUrl = previous?.WebhookCallbackUrl;
-        instance.WebhookConfigured = previous?.ApiKey == instance.ApiKey?.Trim() ? previous?.WebhookConfigured : null;
+        instance.WebhookSecret = currentSettings.Seerr?.WebhookSecret;
+        instance.WebhookCallbackUrl = currentSettings.Seerr?.WebhookCallbackUrl;
+        bool sameConnection = currentSettings.Seerr?.BaseUrl.TrimEnd('/') == instance.BaseUrl?.Trim().TrimEnd('/')
+            && currentSettings.Seerr?.ApiKey == instance.ApiKey?.Trim();
+        instance.WebhookConfigured = sameConnection ? currentSettings.Seerr?.WebhookConfigured : null;
         currentSettings.Seerr = instance;
 
         Dictionary<string, string[]> validationErrors = AppSettingsValidator.ValidateSeerr(instance);
@@ -429,19 +416,16 @@ public static class SettingsEndpoints
             return TypedResults.ValidationProblem(validationErrors);
         }
 
-        AppSettings saved = await settingsService.SaveAsync(currentSettings, cancellationToken);
-        response.Headers[WebhookTarget.RevisionHeader] = saved.Seerr!.ConnectionRevision.ToString();
+        await settingsService.SaveAsync(currentSettings, cancellationToken);
         return TypedResults.NoContent();
     }
 
     private static async Task<NoContent> DeleteSeerrInstanceAsync(
-        [FromHeader(Name = WebhookTarget.RevisionHeader)] Guid? revision,
         ISettingsService settingsService,
         CancellationToken cancellationToken)
     {
         using IDisposable updateLease = await settingsService.BeginUpdateAsync(cancellationToken);
         AppSettings currentSettings = await settingsService.GetAsync(cancellationToken);
-        WebhookTarget.CheckRevision(revision, currentSettings.Seerr?.ConnectionRevision ?? Guid.Empty);
         currentSettings.Seerr = null;
 
         await settingsService.SaveAsync(currentSettings, cancellationToken);

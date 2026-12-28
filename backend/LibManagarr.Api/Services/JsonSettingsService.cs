@@ -97,12 +97,6 @@ public sealed class JsonSettingsService : ISettingsService
             AppSettings normalized = AppSettingsNormalizer.Normalize(settings);
             BindSources(snapshot?.SonarrInstances, normalized.SonarrInstances);
             BindSources(snapshot?.RadarrInstances, normalized.RadarrInstances);
-            if (normalized.Seerr is { } seerr)
-            {
-                var old = snapshot?.Seerr;
-                seerr.ConnectionRevision = old is not null && old.Id == seerr.Id && old.BaseUrl == seerr.BaseUrl && old.ApiKey == seerr.ApiKey
-                    ? old.ConnectionRevision : Guid.NewGuid();
-            }
             byte[] bytes = SerializeForFile(normalized);
             AppSettings published = JsonSerializer.Deserialize<AppSettings>(JsonSerializer.SerializeToUtf8Bytes(normalized, SerializerOptions), SerializerOptions)!;
             await WriteAsync(bytes, cancellationToken);

@@ -75,24 +75,37 @@
       #webhookToggle
       aria-labelledby="webhook-label"
       [checked]="enabled()"
-      [disabled]="!!busy() || !!conflict || saved()"
+      [disabled]="!!busy() || saved()"
       (change)="enabled.set($event.checked)"
     />
   </div>
-  @if (conflict || unknown) {
-    <output>{{ i18n.t(conflict ? 'settings.push.conflict' : 'settings.push.unreachable') }}</output>
-  } @else if (incomplete && !enabled()) {
-    <output>{{ i18n.t('settings.push.incompleteHint') }}</output>
-  }
-  @if (needsSeparateRemoval()) {
-    <p role="alert">{{ i18n.t('settings.push.disableFirst') }}</p>
+  @if (enabled()) {
+    <div class="field">
+      <div class="field-label-row">
+        <label for="webhook-base-url">{{ i18n.t('settings.push.baseUrl') }}*</label>
+        <app-info-icon [messageText]="i18n.t('settings.push.baseUrlInfo')" />
+      </div>
+      <input
+        id="webhook-base-url"
+        type="url"
+        matInput
+        [formControl]="callback"
+        maxlength="2048"
+        spellcheck="false"
+        [readOnly]="!!busy()"
+        [attr.aria-invalid]="callbackInvalid()"
+      />
+      @if (callbackInvalid()) {
+        <p class="field-error" role="alert">{{ i18n.t('settings.push.invalidBaseUrl') }}</p>
+      }
+    </div>
   }
   @if (seerr && enabled() && (!initiallyEnabled || credentialsChanged())) {
     <p role="alert">{{ i18n.t('seerr.webhook.warning') }}</p>
   }
-  @if (duplicates && enabled()) {
+  @if (duplicates() && enabled()) {
     <label
-      ><input type="checkbox" [checked]="consolidate()" [disabled]="!!busy() || saved()" (change)="consolidate.set(!consolidate())" />{{
+      ><input type="checkbox" [checked]="consolidate()" [disabled]="!!busy()" (change)="consolidate.set(!consolidate())" />{{
         i18n.t('settings.push.duplicates')
       }}</label
     >
