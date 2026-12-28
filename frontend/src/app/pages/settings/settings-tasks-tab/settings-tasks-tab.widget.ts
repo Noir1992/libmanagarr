@@ -38,7 +38,7 @@ function taskSortValue(row: ScheduledTaskRow, column: string): SortValue {
     case 'name':
       return row.name;
     case 'lastRunAt':
-      return taskDateValue(row.lastRunAt);
+      return taskDateValue(row.lastAttempt?.startedAt ?? row.lastRunAt);
     case 'nextRunAt':
       return taskDateValue(row.nextRunAt);
     case 'enabled':
@@ -67,7 +67,7 @@ function taskSortValue(row: ScheduledTaskRow, column: string): SortValue {
 })
 export class SettingsTasksTabWidget implements OnInit, CanDeactivateWithPendingChanges {
   private readonly settings = inject(AppSettingsService);
-  private readonly i18n: AppI18nService = inject(AppI18nService);
+  protected readonly i18n: AppI18nService = inject(AppI18nService);
   protected readonly taskService: ScheduledTaskService = inject(ScheduledTaskService);
   private readonly dialog: MatDialog = inject(MatDialog);
 

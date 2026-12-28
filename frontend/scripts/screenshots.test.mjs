@@ -8,7 +8,7 @@ import { generateScreenshots } from './screenshots.mjs';
 test('capture the library, a dialog and settings in both themes and viewport sizes', async (t) => {
   const output = await mkdtemp(join(tmpdir(), 'libmanagarr-screenshots-'));
   t.after(() => rm(output, { recursive: true, force: true }));
-  const views = ['library', 'series', 'settings-tasks'];
+  const views = ['library', 'series', 'settings-tasks', 'settings-connections', 'watch-trend'];
   await generateScreenshots(output, views);
 
   for (const [device, dimensions] of Object.entries({ desktop: [1920, 1080], mobile: [390, 844] })) {

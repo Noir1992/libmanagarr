@@ -48,6 +48,7 @@ public sealed class ScheduledTaskExecutionService(
                 DateTimeOffset next = ScheduleCalculator.GetFutureRunAt(current, startedAt, clock.LocalTimeZone);
                 if (await store.UpdateRunAsync(key, current.Revision, null, next, token)) return null;
             }
+            long started = clock.GetTimestamp();
             bool completed = false;
             try
             {
@@ -63,6 +64,7 @@ public sealed class ScheduledTaskExecutionService(
                 logger.LogError(exception, "Scheduled task {TaskKey} failed; persisting its next retry.", key);
             }
 
+            TaskAttempt attempt = new(startedAt, completed, (long)clock.GetElapsedTime(started).TotalMilliseconds);
             // Only configuration changes increment revision. Retrying this narrow update retains
             // the newest schedule/deactivation even if it changes while the handler is running.
             while (true)
@@ -70,7 +72,7 @@ public sealed class ScheduledTaskExecutionService(
                 current = await tasks.GetAsync(key, token);
                 DateTimeOffset? next = current.Enabled
                     ? ScheduleCalculator.GetFutureRunAt(current, clock.GetUtcNow(), clock.LocalTimeZone) : null;
-                if (await store.UpdateRunAsync(key, current.Revision, completed ? startedAt : null, next, token)) break;
+                if (await store.UpdateRunAsync(key, current.Revision, completed ? startedAt : null, next, token, attempt)) break;
             }
             if (!completed && manual) throw new ScheduledTaskException(500, "Task execution failed. A future retry has been scheduled when enabled.");
             return await tasks.GetAsync(key, token);

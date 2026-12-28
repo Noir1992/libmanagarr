@@ -86,6 +86,7 @@ export class App implements OnInit, OnDestroy {
     { path: '/library', icon: 'movie', label: this.i18n.t('navigation.library') },
     { path: '/codec-statistics', icon: 'av1', label: this.i18n.t('navigation.codecStats') },
     { path: '/library-trend', icon: 'timeline', label: this.i18n.t('navigation.libraryTrend') },
+    { path: '/watch-trend', icon: 'monitoring', label: this.i18n.t('watch.title') },
     { path: '/calendar', icon: 'calendar_month', label: this.i18n.t('navigation.calendar') },
     {
       path: '/requests',

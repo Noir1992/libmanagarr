@@ -9,5 +9,5 @@ public interface IScheduledTaskStore
     Task<ScheduledTask?> GetAsync(string taskKey, CancellationToken cancellationToken);
     Task<bool> UpdateConfigurationAsync(ScheduledTask task, long expectedRevision, CancellationToken cancellationToken);
     Task<bool> UpdateRunAsync(string taskKey, long expectedRevision, DateTimeOffset? lastRunAt,
-        DateTimeOffset? nextRunAt, CancellationToken cancellationToken);
+        DateTimeOffset? nextRunAt, CancellationToken cancellationToken, TaskAttempt? attempt = null);
 }

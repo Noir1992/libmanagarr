@@ -126,6 +126,14 @@ static async Task<int> RunHostAsync(string[] args, ApplicationRestart restart)
     builder.Services.AddSingleton<MediaTitleRefreshService>();
     builder.Services.AddHostedService<MediaTitleRefreshBackgroundService>();
     builder.Services.AddHttpClient<SeerrClient>();
+    builder.Services.AddSingleton<PlaybackStore>();
+    builder.Services.AddScoped<PlaybackService>();
+    builder.Services.AddSingleton<PlaybackNotifications>();
+    builder.Services.AddHostedService<PlaybackEventWorker>();
+    builder.Services.AddHttpClient<JellyfinWebhookService>()
+        .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+    builder.Services.AddHttpClient<IPlaybackProvider, JellyfinPlaybackProvider>()
+        .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
     builder.Services.AddSingleton<RequestUpdateSignals>();
     builder.Services.AddSingleton<RequestCountService>();
     builder.Services.AddSingleton<SeerrWebhookService>();
@@ -196,6 +204,7 @@ static async Task<int> RunHostAsync(string[] args, ApplicationRestart restart)
         {
             HttpContext httpContext = context.HttpContext;
             if (httpContext.GetEndpoint()?.Metadata.GetMetadata<ArrWebhookAuthenticationMetadata>() is not null
+                || httpContext.GetEndpoint()?.Metadata.GetMetadata<JellyfinWebhookAuthenticationMetadata>() is not null
                 || httpContext.GetEndpoint()?.Metadata.GetMetadata<SeerrWebhookAuthenticationMetadata>() is not null)
             {
                 httpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
@@ -257,6 +266,7 @@ static async Task<int> RunHostAsync(string[] args, ApplicationRestart restart)
     // Import before hosted services start and before HTTP requests can mutate configuration.
     await app.Services.GetRequiredService<IScheduledTaskStore>().InitializeAsync(CancellationToken.None);
 
+    await app.Services.GetRequiredService<PlaybackStore>().InitializeAsync(CancellationToken.None);
     FrontendOptions frontendOptions = app.Services.GetRequiredService<IOptions<FrontendOptions>>().Value;
 
     // X-Forwarded-* is honoured only for proxies the operator listed explicitly; everything
@@ -319,6 +329,8 @@ static async Task<int> RunHostAsync(string[] args, ApplicationRestart restart)
     app.MapRadarrEndpoints();
     app.MapMediaTitleEndpoints();
     app.MapStatisticsEndpoints();
+    app.MapPlaybackEndpoints();
+    app.MapJellyfinWebhooks();
     app.MapRequestEndpoints();
     app.MapCalendarEndpoints();
     app.MapQueueEndpoints();

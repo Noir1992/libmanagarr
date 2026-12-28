@@ -2,6 +2,7 @@ import { SettingsIntervalUnit } from './settings-interval-unit';
 import { SettingsScheduleMode } from './settings-schedule-mode';
 
 export interface ScheduledTaskSettings {
+  lastAttempt?: { startedAt: string; succeeded: boolean; durationMs: number } | null;
   taskKey: string;
   revision: number;
   canRunManually: boolean;

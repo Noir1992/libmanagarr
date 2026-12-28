@@ -160,6 +160,13 @@ Each pair shows dark mode on the left and light mode on the right.
   <img src="docs/screenshots/desktop/light/library-trend.png" width="48%" alt="Library growth and change history on desktop in light mode">
 </p>
 
+**Watch history by media type and user**
+
+<p align="center">
+  <img src="docs/screenshots/desktop/dark/watch-trend.png" width="48%" alt="Watch history by media type and user on desktop in dark mode">
+  <img src="docs/screenshots/desktop/light/watch-trend.png" width="48%" alt="Watch history by media type and user on desktop in light mode">
+</p>
+
 </details>
 
 <details>
@@ -172,11 +179,11 @@ Each pair shows dark mode on the left and light mode on the right.
   <img src="docs/screenshots/desktop/light/settings.png" width="48%" alt="General settings on desktop in light mode">
 </p>
 
-**Sonarr, Radarr and Seerr connections**
+**Sonarr, Radarr, Seerr and Jellyfin connections**
 
 <p align="center">
-  <img src="docs/screenshots/desktop/dark/settings-connections.png" width="48%" alt="Sonarr, Radarr and Seerr connections on desktop in dark mode">
-  <img src="docs/screenshots/desktop/light/settings-connections.png" width="48%" alt="Sonarr, Radarr and Seerr connections on desktop in light mode">
+  <img src="docs/screenshots/desktop/dark/settings-connections.png" width="48%" alt="Sonarr, Radarr, Seerr and Jellyfin connections on desktop in dark mode">
+  <img src="docs/screenshots/desktop/light/settings-connections.png" width="48%" alt="Sonarr, Radarr, Seerr and Jellyfin connections on desktop in light mode">
 </p>
 
 **Symlink settings**
@@ -339,6 +346,13 @@ Each pair shows dark mode on the left and light mode on the right.
   <img src="docs/screenshots/mobile/light/library-trend.png" width="36%" alt="Library growth and change history on mobile in light mode">
 </p>
 
+**Watch history by media type and user**
+
+<p align="center">
+  <img src="docs/screenshots/mobile/dark/watch-trend.png" width="36%" alt="Watch history by media type and user on mobile in dark mode">
+  <img src="docs/screenshots/mobile/light/watch-trend.png" width="36%" alt="Watch history by media type and user on mobile in light mode">
+</p>
+
 </details>
 
 <details>
@@ -351,11 +365,11 @@ Each pair shows dark mode on the left and light mode on the right.
   <img src="docs/screenshots/mobile/light/settings.png" width="36%" alt="General settings on mobile in light mode">
 </p>
 
-**Sonarr, Radarr and Seerr connections**
+**Sonarr, Radarr, Seerr and Jellyfin connections**
 
 <p align="center">
-  <img src="docs/screenshots/mobile/dark/settings-connections.png" width="36%" alt="Sonarr, Radarr and Seerr connections on mobile in dark mode">
-  <img src="docs/screenshots/mobile/light/settings-connections.png" width="36%" alt="Sonarr, Radarr and Seerr connections on mobile in light mode">
+  <img src="docs/screenshots/mobile/dark/settings-connections.png" width="36%" alt="Sonarr, Radarr, Seerr and Jellyfin connections on mobile in dark mode">
+  <img src="docs/screenshots/mobile/light/settings-connections.png" width="36%" alt="Sonarr, Radarr, Seerr and Jellyfin connections on mobile in light mode">
 </p>
 
 **Symlink settings**
@@ -461,23 +475,6 @@ path automatically. Saving with webhooks enabled tests delivery, even when only 
 See [webhooks behind a reverse proxy](docs/reverse-proxy.md#webhooks) for callback paths and required headers.
 
 ---
-
-## Removing managed symlinks
-
-LibManagarr checks the episode, file ID and mapped path before asking Sonarr to delete an
-episode file. Sonarr may remove the link from disk itself. LibManagarr only removes a remaining
-link after Sonarr confirms deletion or reports that the episode has no file. A failed request
-is never replayed automatically. If the response was lost, check Sonarr before trying again.
-
-Changing the Sonarr address or API key starts a new connection. Sync the library again.
-Before switching to another database at the same address with the same credentials, remove
-the old instance and configure a new one so old snapshots cannot be reused.
-
-For unfinished deletions from older releases, check the original Sonarr server and the link
-path. On the current release, enable **Symlinks** if necessary and confirm manual cleanup.
-Before downgrading, resolve these entries and let library refreshes finish on the current
-release. Back up the configuration and database together. Older releases may replay unfinished deletions against a different server or discard
-pending refreshes.
 
 ## Documentation
 

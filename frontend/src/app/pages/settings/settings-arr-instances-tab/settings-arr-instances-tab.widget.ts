@@ -1,3 +1,4 @@
+import { RemoveJellyfinChoice, RemoveJellyfinData, RemoveJellyfinDialog } from './jellyfin/remove-jellyfin-dialog/remove-jellyfin.dialog';
 import { NgOptimizedImage } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
@@ -5,8 +6,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { firstValueFrom } from 'rxjs';
-import { ArrApplicationKind } from '../../../interfaces/general/arr-application-kind';
-import { ArrInstanceSettings } from '../../../interfaces/settings/arr-instance-settings';
+import { ConnectionInstance, ConnectionKind, JellyfinConnectionsService } from './jellyfin/jellyfin-connections.service';
 import { AppSettingsService } from '../../../services/app-settings.service';
 import { AppI18nService } from '../../../services/app-i18n.service';
 import { RequestsService } from '../../../services/requests.service';
@@ -15,10 +15,8 @@ import { ConnectionDialog, ConnectionDialogData } from './connection-dialog/conn
 import { ConnectionWebhooksService } from './connection-webhooks.service';
 import { RemoveConnectionDialog } from './remove-connection-dialog';
 
-type ConnectionInstance = ArrInstanceSettings & { webhookConfigured?: boolean | null };
-
 interface ConnectionGroup {
-  kind: ArrApplicationKind;
+  kind: ConnectionKind;
   title: string;
   instances: readonly ConnectionInstance[];
   single?: boolean;
@@ -35,6 +33,7 @@ const dialogOptions = { width: '480px', maxWidth: '95vw', panelClass: 'libmanaga
 })
 export class SettingsArrInstancesTabWidget implements OnInit {
   private readonly settings = inject(AppSettingsService);
+  private readonly jellyfin = inject(JellyfinConnectionsService);
   private readonly requests = inject(RequestsService);
   private readonly dialogs = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
@@ -46,6 +45,7 @@ export class SettingsArrInstancesTabWidget implements OnInit {
       { kind: 'Radarr', title: this.i18n.t('settings.radarr'), instances: this.settings.radarrInstances() },
       { kind: 'Sonarr', title: this.i18n.t('settings.sonarr'), instances: this.settings.sonarrInstances() },
       { kind: 'Seerr', title: this.i18n.t('settings.seerr'), instances: seerr ? [{ ...seerr, name: 'Seerr' }] : [], single: true },
+      { kind: 'Jellyfin', title: 'Jellyfin', instances: this.jellyfin.servers() },
     ];
   });
   protected readonly loaded = signal(false);
@@ -58,7 +58,7 @@ export class SettingsArrInstancesTabWidget implements OnInit {
 
   protected async load(): Promise<void> {
     this.failed.set(false);
-    const results = await Promise.allSettled([this.settings.loadInstances(), this.settings.loadSeerrInstance()]);
+    const results = await Promise.allSettled([this.settings.loadInstances(), this.settings.loadSeerrInstance(), this.jellyfin.load()]);
     if (results.some((result) => result.status === 'rejected')) {
       this.failed.set(true);
       return;
@@ -66,7 +66,8 @@ export class SettingsArrInstancesTabWidget implements OnInit {
     this.loaded.set(true);
   }
 
-  protected hasConfiguredWebhook(kind: ArrApplicationKind, instance: ConnectionInstance): boolean {
+  protected hasConfiguredWebhook(kind: ConnectionKind, instance: ConnectionInstance): boolean {
+    if ('provider' in instance) return !!instance.callbackBaseUrl;
     return kind === 'Seerr' ? !!instance.webhookConfigured : !!instance.webhookVerifiedAt;
   }
 
@@ -103,14 +104,17 @@ export class SettingsArrInstancesTabWidget implements OnInit {
     await this.load();
   }
 
-  protected isSyncing(kind: ArrApplicationKind, id: string): boolean {
+  protected isSyncing(kind: ConnectionKind, id: string): boolean {
+    if (kind === 'Jellyfin') return this.jellyfin.isSyncing();
     return kind === 'Seerr' ? this.requests.loading() : this.settings.isSyncing(kind, id);
   }
 
-  protected async sync(kind: ArrApplicationKind, id: string): Promise<void> {
+  protected async sync(kind: ConnectionKind, id: string): Promise<void> {
     if (this.isSyncing(kind, id)) return;
     try {
-      if (kind === 'Seerr') {
+      if (kind === 'Jellyfin') {
+        await this.jellyfin.sync();
+      } else if (kind === 'Seerr') {
         await this.requests.loadAsync();
         const error = this.requests.loadError();
         if (error || this.requests.notConfigured()) throw new Error(error ?? this.i18n.t('settings.syncError'));
@@ -123,7 +127,7 @@ export class SettingsArrInstancesTabWidget implements OnInit {
     }
   }
 
-  private async removeWebhook(kind: ArrApplicationKind, id: string): Promise<boolean> {
+  private async removeWebhook(kind: ConnectionKind, id: string): Promise<boolean> {
     try {
       await this.webhooks.remove(kind, id);
       return true;
@@ -133,20 +137,39 @@ export class SettingsArrInstancesTabWidget implements OnInit {
     }
   }
 
+  private async removalChoice(
+    kind: ConnectionKind,
+    instance: ConnectionInstance,
+    last: boolean,
+  ): Promise<RemoveJellyfinChoice | undefined> {
+    const webhook = this.hasConfiguredWebhook(kind, instance);
+    if (kind === 'Jellyfin') {
+      const dialog = this.dialogs.open<RemoveJellyfinDialog, RemoveJellyfinData, RemoveJellyfinChoice>(RemoveJellyfinDialog, {
+        ...dialogOptions,
+        data: { name: instance.name, last, webhook },
+      });
+      return firstValueFrom(dialog.afterClosed());
+    }
+    if (!webhook) return { removeWebhook: false, deleteHistory: false };
+    const choice = await firstValueFrom(this.dialogs.open(RemoveConnectionDialog, dialogOptions).afterClosed());
+    if (choice !== 'instanceOnly' && choice !== 'removeAgent') return undefined;
+    return { removeWebhook: choice === 'removeAgent', deleteHistory: false };
+  }
+
   protected async remove(group: ConnectionGroup, index: number, onStart: () => void): Promise<boolean> {
     const { kind, instances } = group;
     const instance = instances[index];
     try {
-      let removeWebhook = false;
-      if (this.hasConfiguredWebhook(kind, instance)) {
-        const dialog = this.dialogs.open(RemoveConnectionDialog, dialogOptions);
-        const choice = await firstValueFrom(dialog.afterClosed());
-        if (choice !== 'instanceOnly' && choice !== 'removeAgent') return false;
-        removeWebhook = choice === 'removeAgent';
-      }
+      const last = instances.length === 1;
+      const choice = await this.removalChoice(kind, instance, last);
+      if (!choice) return false;
       onStart();
-      if (removeWebhook && !(await this.removeWebhook(kind, instance.id))) return false;
-      if (kind === 'Seerr') await this.settings.deleteSeerrInstance();
+      if (choice.removeWebhook && !(await this.removeWebhook(kind, instance.id))) return false;
+      if (kind === 'Jellyfin') {
+        const localOnly = !choice.removeWebhook && this.hasConfiguredWebhook(kind, instance);
+        await this.jellyfin.remove(instance.id, localOnly, choice.deleteHistory);
+        if (!last) void this.sync(kind, instance.id);
+      } else if (kind === 'Seerr') await this.settings.deleteSeerrInstance();
       else if (kind === 'Sonarr') await this.settings.deleteSonarrInstance(index);
       else await this.settings.deleteRadarrInstance(index);
       openSuccessToast(this.snackBar, this.i18n.t('settings.deleteSuccess'));

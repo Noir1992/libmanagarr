@@ -1,0 +1,47 @@
+@let draft = selection();
+@let server = draft.server;
+@if (draft.choices(); as options) {
+  @let mapping = draft.accounts()?.length ? mappings(options.users) : null;
+  @for (selector of selectors; track selector.id) {
+    @let fieldId = 'jellyfin-' + selector.id;
+    <div class="field">
+      <div class="field-label-row">
+        <label [id]="fieldId + '-label'" [attr.for]="fieldId">{{ i18n.t(selector.label) }}*</label>
+      </div>
+      <div class="field-control-wrap">
+        <mat-select multiple [id]="fieldId" [aria-labelledby]="fieldId + '-label'" [(value)]="server[selector.key]" [disabled]="locked()">
+          @for (choice of options[selector.id]; track choice.id) {
+            <mat-option [value]="choice.id">{{ choice.name }}</mat-option>
+          }
+        </mat-select>
+        @if (selector.id === 'users' && mapping && mapping.mapped.length) {
+          <button
+            type="button"
+            mat-stroked-button
+            class="secondary-button"
+            aria-haspopup="dialog"
+            [disabled]="locked()"
+            (click)="showMapped(mapping.mapped)"
+          >
+            {{ i18n.t('watch.showMapped') }}
+          </button>
+        }
+      </div>
+    </div>
+  }
+  @if (mapping) {
+    @if (mapping.open.length) {
+      <p>{{ i18n.t('watch.unmappedHint') }}</p>
+    }
+    @for (user of mapping.open; track user.id) {
+      <app-jellyfin-account-field [selection]="draft" [user]="user" [locked]="locked()" />
+    }
+  }
+
+  @if (!draft.valid()) {
+    <p class="field-error">{{ i18n.t('watch.selectHint') }}</p>
+  }
+  @if (draft.accounts() === null) {
+    <p>{{ i18n.t('watch.seerrError') }}</p>
+  }
+}

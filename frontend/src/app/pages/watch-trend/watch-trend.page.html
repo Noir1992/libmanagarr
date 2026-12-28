@@ -1,0 +1,89 @@
+<main class="page-shell">
+  <section class="page-header">
+    <div class="page-title-row">
+      <h1 class="page-title">{{ i18n.t('watch.title') }}</h1>
+    </div>
+    <p class="page-description">{{ i18n.t('watch.description') }}</p>
+  </section>
+  <section class="page-content">
+    @if (status() && !needsConnection()) {
+      <app-page-filter [filters]="filters()" storagePrefix="watch-trend" (activeFilterCountChange)="isFiltered.set($event > 0)" />
+    }
+    @if (loading()) {
+      <app-loading-section />
+    } @else if (error()) {
+      <p role="alert">{{ i18n.t('watch.error') }}</p>
+    } @else if (needsConnection()) {
+      <app-no-arr-instances-configured-section messageKey="watch.noConnection" actionKey="watch.configureJellyfin" />
+    } @else {
+      @if (disconnected(); as notice) {
+        <div class="history-notice card">
+          <span role="status">{{ notice }}</span>
+          <button
+            type="button"
+            mat-stroked-button
+            class="secondary-button"
+            [disabled]="deleting()"
+            (click)="deleteHistory(confirmDeletion)"
+          >
+            {{ i18n.t('watch.deleteHistory') }}
+          </button>
+        </div>
+        @if (deleteError()) {
+          <p role="alert">{{ i18n.t('watch.deleteError') }}</p>
+        }
+      }
+      @if (latest()) {
+        <section class="trend-overview-grid">
+          @for (item of overview(); track item.title) {
+            <div class="card">
+              <div class="card-content">
+                <div class="trend-overview-item-label">{{ item.title }}</div>
+                <div class="watch-summary">
+                  <span class="trend-overview-item-value">{{ item.ratio }}</span>
+                  <span>{{ item.counts }}</span>
+                </div>
+                <div class="watch-progress" aria-hidden="true">
+                  <span [style.width.%]="item.progress"></span>
+                </div>
+              </div>
+            </div>
+          }
+        </section>
+        <section class="charts-grid">
+          @for (model of models(); track model.id) {
+            @if ($index === 4) {
+              <div class="request-header">
+                <div class="request-title">
+                  <h2>{{ i18n.t('watch.requests') }}</h2>
+                  <app-info-icon [messageText]="i18n.t('watch.requestsInfo')" />
+                </div>
+                @if (!model.chart.table?.lines?.length) {
+                  <p>{{ i18n.t('watch.missing') }}</p>
+                }
+              </div>
+            }
+            @if (model.chart.table?.lines?.length) {
+              <app-trend-chart-widget
+                [chartId]="model.id"
+                [chart]="model.chart"
+                [title]="model.title"
+                chartAccentColor="var(--theme-accent)"
+              />
+            }
+          }
+        </section>
+      } @else {
+        <app-no-data-section [isFiltered]="isFiltered()" />
+      }
+    }
+  </section>
+</main>
+<ng-template #confirmDeletion>
+  <h2 mat-dialog-title>{{ i18n.t('watch.deleteHistory') }}</h2>
+  <mat-dialog-content>{{ i18n.t('watch.confirmDelete') }}</mat-dialog-content>
+  <mat-dialog-actions align="end">
+    <button type="button" mat-stroked-button class="secondary-button" mat-dialog-close>{{ i18n.t('common.cancel') }}</button>
+    <button type="button" mat-flat-button class="danger-button" [mat-dialog-close]="true">{{ i18n.t('watch.deleteHistory') }}</button>
+  </mat-dialog-actions>
+</ng-template>

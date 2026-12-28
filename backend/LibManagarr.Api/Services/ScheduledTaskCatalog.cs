@@ -37,6 +37,11 @@ public sealed class ScheduledTaskCatalog(IEnumerable<ScheduledTaskDefinition> de
         {
             Enabled = true, ScheduleMode = ScheduleMode.Interval, IntervalUnit = ScheduleIntervalUnit.Hour, IntervalValue = 12
         }, RunAtStartup: true));
+        services.AddSingleton(new ScheduledTaskDefinition("watchDataSync", false, true, () => new()
+        {
+            Enabled = true, ScheduleMode = ScheduleMode.Interval, IntervalUnit = ScheduleIntervalUnit.Hour, IntervalValue = 1
+        }));
+        services.AddScoped<IScheduledTaskHandler, PlaybackService>();
         services.AddScoped<IScheduledTaskHandler, ArrDataSyncTaskHandler>();
         services.AddScoped<IScheduledTaskHandler, LogCleanupTaskHandler>();
         services.AddScoped<IScheduledTaskHandler, SymlinkHealthCheckTaskHandler>();

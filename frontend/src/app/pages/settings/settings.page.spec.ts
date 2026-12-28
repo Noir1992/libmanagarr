@@ -203,6 +203,7 @@ describe('SettingsPage', () => {
     const seerrRequest: TestRequest = await requestWhenDispatched('/api/settings/seerr');
     seerrRequest.flush(null, { status: 204, statusText: 'No Content' });
 
+    (await requestWhenDispatched('/api/playback/servers')).flush([]);
     await vi.waitFor(
       async () => {
         fixture.detectChanges();
@@ -210,10 +211,11 @@ describe('SettingsPage', () => {
         const logos: NodeListOf<HTMLImageElement> = fixture.nativeElement.querySelectorAll(
           '.mat-mdc-tab-body-active img[aria-hidden="true"]',
         );
-        expect(logos).toHaveLength(3);
+        expect(logos).toHaveLength(4);
         expect(logos[0].getAttribute('src')).toBe('/icons/logo_radarr.svg');
         expect(logos[1].getAttribute('src')).toBe('/icons/logo_sonarr.svg');
         expect(logos[2].getAttribute('src')).toBe('/icons/logo_seerr.svg');
+        expect(logos[3].getAttribute('src')).toBe('/icons/logo_jellyfin.svg');
       },
       { timeout: PUMP_TIMEOUT_MS, interval: PUMP_INTERVAL_MS },
     );
@@ -268,6 +270,7 @@ describe('SettingsPage', () => {
     const seerrRequest: TestRequest = await requestWhenDispatched('/api/settings/seerr');
     seerrRequest.flush(null, { status: 204, statusText: 'No Content' });
 
+    (await requestWhenDispatched('/api/playback/servers')).flush([]);
     expect(fixture.componentInstance['selectedTabIndex']()).toBe(1);
     expect(navigateSpy).toHaveBeenCalledWith(
       [],

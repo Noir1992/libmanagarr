@@ -8,6 +8,7 @@ import { ArrWebhookApiService } from '../../../services/arr-webhook-api.service'
 import { SeerrWebhookApiService } from '../../../services/seerr-webhook-api.service';
 import { SettingsArrInstancesTabWidget } from './settings-arr-instances-tab.widget';
 import { ConnectionDialog } from './connection-dialog/connection-dialog';
+import { JellyfinConnectionsService } from './jellyfin/jellyfin-connections.service';
 import { RemoveConnectionDialog } from './remove-connection-dialog';
 
 describe('SettingsArrInstancesTabWidget', () => {
@@ -24,6 +25,7 @@ describe('SettingsArrInstancesTabWidget', () => {
     deleteSonarrInstance: vi.fn(),
     deleteSeerrInstance: vi.fn(),
   };
+  const jellyfin = { servers: vi.fn(), load: vi.fn(), isSyncing: vi.fn(), sync: vi.fn(), remove: vi.fn(), removeWebhook: vi.fn() };
   const arr = { get: vi.fn(), remove: vi.fn() };
   const seerr = { get: vi.fn(), remove: vi.fn() };
   const requests = { loadAsync: vi.fn(), loading: vi.fn(), loadError: vi.fn(), notConfigured: vi.fn() };
@@ -35,6 +37,7 @@ describe('SettingsArrInstancesTabWidget', () => {
   async function render() {
     TestBed.configureTestingModule({
       providers: [
+        { provide: JellyfinConnectionsService, useValue: jellyfin },
         { provide: AppSettingsService, useValue: settings },
         { provide: RequestsService, useValue: requests },
         { provide: MatDialog, useValue: { open } },
@@ -53,6 +56,7 @@ describe('SettingsArrInstancesTabWidget', () => {
   }
   beforeEach(() => {
     vi.resetAllMocks();
+    jellyfin.servers.mockReturnValue([]);
     settings.seerrInstance.mockReturnValue({ ...instance, id: 's' });
     open.mockReturnValue({ afterClosed: () => of(undefined) });
   });
@@ -60,13 +64,70 @@ describe('SettingsArrInstancesTabWidget', () => {
   it('displays saved webhook states without contacting remote systems', async () => {
     settings.seerrInstance.mockReturnValue({ ...instance, id: 's', webhookConfigured: true });
     await render();
-    expect(root.querySelectorAll('.card')).toHaveLength(3);
-    expect(root.querySelectorAll('.add')).toHaveLength(2);
+    expect(root.querySelectorAll('.card')).toHaveLength(4);
+    expect(root.querySelectorAll('.add')).toHaveLength(3);
     expect(root.querySelectorAll('article')).toHaveLength(4);
     expect(root.textContent).not.toContain('secret');
     expect(root.querySelectorAll('input')).toHaveLength(0);
     expect([...root.querySelectorAll('.badge')].map((e) => e.textContent?.trim())).toEqual(['Off', 'Off', 'On', 'On']);
     expect(root.querySelectorAll('article button')).toHaveLength(4);
+  });
+
+  it.each(['removeAgent', 'instanceOnly'])('opens Jellyfin in the shared editor and removes via %s', async (choice) => {
+    const server = { ...instance, provider: 'jellyfin', name: 'Home', callbackBaseUrl: 'https://lm.test' };
+    jellyfin.servers.mockReturnValue([server]);
+    await render();
+    const card = root.querySelectorAll('.card')[3];
+    expect(card.querySelector('h2')?.textContent?.trim()).toBe('Jellyfin');
+    expect(card.querySelector('img')?.src).toContain('logo_jellyfin.svg');
+    expect(card.querySelector('.badge')?.textContent?.trim()).toBe('On');
+    card.querySelector<HTMLButtonElement>('.add')!.click();
+    expect(open.mock.lastCall?.[1].data).toMatchObject({ kind: 'Jellyfin', index: 1 });
+    card.querySelector<HTMLButtonElement>('.instance-card')!.click();
+    const data = open.mock.lastCall?.[1].data;
+    expect(data).toMatchObject({ kind: 'Jellyfin', instance: server, webhookEnabled: true });
+    await data.actions.sync();
+    expect(jellyfin.sync).toHaveBeenCalledOnce();
+    open.mockReturnValue({ afterClosed: () => of({ removeWebhook: choice === 'removeAgent', deleteHistory: false }) });
+    expect(await data.actions.remove(onStart)).toBe(true);
+    expect(jellyfin.removeWebhook.mock.calls).toEqual(choice === 'removeAgent' ? [['a']] : []);
+    expect(jellyfin.remove).toHaveBeenCalledExactlyOnceWith('a', choice === 'instanceOnly', false);
+    expect(settings.deleteRadarrInstance).not.toHaveBeenCalled();
+  });
+
+  it('requires a decision even without a webhook and supports deleting the history', async () => {
+    jellyfin.servers.mockReturnValue([{ ...instance, provider: 'jellyfin' }]);
+    await render();
+    const remove = () => tab['remove'](tab['groups']()[3], 0, onStart);
+    expect(await remove()).toBe(false);
+    expect(open.mock.lastCall?.[1].data).toEqual({ name: 'Movies', last: true, webhook: false });
+    expect(onStart).not.toHaveBeenCalled();
+    expect(jellyfin.remove).not.toHaveBeenCalled();
+    open.mockReturnValue({ afterClosed: () => of({ removeWebhook: false, deleteHistory: true }) });
+    expect(await remove()).toBe(true);
+    expect(jellyfin.removeWebhook).not.toHaveBeenCalled();
+    expect(jellyfin.remove).toHaveBeenCalledExactlyOnceWith('a', false, true);
+    expect(jellyfin.sync).not.toHaveBeenCalled();
+  });
+
+  it('syncs the remaining servers and keeps a successful removal even if sync fails', async () => {
+    jellyfin.servers.mockReturnValue([instance, { ...instance, id: 'other' }]);
+    await render();
+    open.mockReturnValue({ afterClosed: () => of({ removeWebhook: false, deleteHistory: false }) });
+    jellyfin.sync.mockRejectedValue(new Error('offline'));
+    expect(await tab['remove'](tab['groups']()[3], 0, onStart)).toBe(true);
+    expect(open.mock.lastCall?.[1].data.last).toBe(false);
+    expect(jellyfin.sync).toHaveBeenCalledOnce();
+    expect(jellyfin.remove).toHaveBeenCalledExactlyOnceWith('a', false, false);
+  });
+
+  it('keeps the Jellyfin instance if remote webhook removal fails', async () => {
+    jellyfin.servers.mockReturnValue([{ ...instance, provider: 'jellyfin', callbackBaseUrl: 'https://lm.test' }]);
+    await render();
+    open.mockReturnValue({ afterClosed: () => of({ removeWebhook: true, deleteHistory: true }) });
+    jellyfin.removeWebhook.mockRejectedValue(new Error('offline'));
+    expect(await tab['remove'](tab['groups']()[3], 0, onStart)).toBe(false);
+    expect(jellyfin.remove).not.toHaveBeenCalled();
   });
 
   it('uses the stored state in the editor even when the external system is unavailable', async () => {
@@ -96,7 +157,7 @@ describe('SettingsArrInstancesTabWidget', () => {
   it('uses the editor for existing and new instances, including the empty Seerr slot', async () => {
     settings.seerrInstance.mockReturnValue(null);
     await render();
-    expect(root.querySelectorAll('.add')).toHaveLength(3);
+    expect(root.querySelectorAll('.add')).toHaveLength(4);
     const groups = tab['groups']();
     await tab['edit'](groups[0], 0);
     expect(open).toHaveBeenCalledWith(ConnectionDialog, expect.objectContaining({ data: expect.objectContaining({ index: 0, instance }) }));

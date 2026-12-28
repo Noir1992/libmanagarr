@@ -31,7 +31,7 @@
   <div class="field">
     <div class="field-label-row">
       <label for="instance-url">{{ i18n.t('settings.instanceUrl') }}*</label
-      ><app-info-icon [messageText]="i18n.t('settings.instanceUrl.info')" />
+      ><app-info-icon [messageText]="i18n.t(jellyfin ? 'watch.serverUrl' : 'settings.instanceUrl.info')" />
     </div>
     <input id="instance-url" type="url" matInput formControlName="baseUrl" maxlength="255" [readOnly]="!!busy() || saved()" />
     @if (form.controls.baseUrl.getError('server'); as message) {
@@ -40,8 +40,8 @@
   </div>
   <div class="field">
     <div class="field-label-row">
-      <label for="instance-api-key">{{ i18n.t('settings.instanceApiKey') }}*</label
-      ><app-info-icon [messageText]="i18n.t('settings.instanceApiKey.info')" />
+      <label for="instance-api-key">{{ i18n.t('settings.instanceApiKey') }}{{ storedKey && !addressChanged() ? '' : '*' }}</label
+      ><app-info-icon [messageText]="i18n.t(storedKey && !addressChanged() ? 'watch.keyHint' : 'settings.instanceApiKey.info')" />
     </div>
     <div class="field-control-wrap">
       <input
@@ -50,7 +50,8 @@
         matInput
         formControlName="apiKey"
         maxlength="255"
-        autocomplete="off"
+        [attr.autocomplete]="jellyfin ? 'new-password' : 'off'"
+        [placeholder]="storedKey && !addressChanged() && !visible() ? '••••••••••••' : ''"
         spellcheck="false"
         [readOnly]="!!busy() || saved()"
       />
@@ -70,7 +71,11 @@
   </div>
   <div class="webhook-row">
     <label id="webhook-label" [attr.for]="webhookToggle.buttonId">{{ i18n.t('settings.push.label') }}</label>
-    <app-info-icon [messageText]="i18n.t(seerr ? 'seerr.webhook.intro' : 'settings.push.intro')" />
+    @if (jellyfin) {
+      <app-info-icon [messageText]="i18n.t('watch.hookIntro')" />
+    } @else {
+      <app-info-icon [messageText]="i18n.t(seerr ? 'seerr.webhook.intro' : 'settings.push.intro')" />
+    }
     <mat-slide-toggle
       #webhookToggle
       aria-labelledby="webhook-label"
@@ -83,7 +88,7 @@
     <div class="field">
       <div class="field-label-row">
         <label for="webhook-base-url">{{ i18n.t('settings.push.baseUrl') }}*</label>
-        <app-info-icon [messageText]="i18n.t('settings.push.baseUrlInfo')" />
+        <app-info-icon [messageText]="i18n.t(jellyfin ? 'watch.hookHint' : 'settings.push.baseUrlInfo')" />
       </div>
       <input
         id="webhook-base-url"
@@ -110,6 +115,28 @@
       }}</label
     >
   }
+  @if (jellyfin; as draft) {
+    @let locked = !!busy() || saved();
+    @if (initiallyEnabled && addressChanged()) {
+      <p class="field-error" role="alert">{{ i18n.t('watch.hookRemove') }}</p>
+    }
+    @if (draft.choices()) {
+      <app-jellyfin-selection [selection]="draft" [locked]="locked" />
+    } @else if (!busy() && !saved()) {
+      <p>{{ i18n.t('watch.testHint') }}</p>
+    }
+    @if (data.instance) {
+      <button
+        type="button"
+        class="secondary-button diagnose"
+        mat-stroked-button
+        [disabled]="!!busy() || credentialsChanged()"
+        (click)="draft.diagnose()"
+      >
+        {{ i18n.t('watch.diagnose') }}
+      </button>
+    }
+  }
   @if (error()) {
     <p class="field-error" role="alert">
       @if (saved()) {
@@ -132,7 +159,7 @@
         mat-stroked-button
         class="secondary-button"
         [disabled]="!!busy()"
-        [matTooltip]="i18n.t('settings.sync')"
+        [matTooltip]="i18n.t(jellyfin ? 'watch.syncAll' : 'settings.sync')"
         (click)="runAction('sync')"
       >
         <span class="button-content"
@@ -146,7 +173,7 @@
       type="button"
       mat-stroked-button
       class="secondary-button test-button"
-      [disabled]="form.invalid || !!busy() || saved()"
+      [disabled]="form.invalid || needsKey() || !!busy() || saved()"
       [attr.aria-description]="tested() ? i18n.t('settings.connections.tested') : null"
       (click)="test()"
     >

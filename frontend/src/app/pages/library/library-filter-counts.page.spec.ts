@@ -57,6 +57,25 @@ describe('LibraryPage filter counts', () => {
     page = TestBed.runInInjectionContext(() => new LibraryPage());
   });
 
+  it('combines the watched status and multiple selected accounts in the library query', async () => {
+    const playbackUsers = [
+      { id: 'home/a', name: 'Alex' },
+      { id: 'home/b', name: 'Bo' },
+    ];
+    radarr.fetchFilterValues.mockReturnValue(of({ ...empty, playbackUsers }));
+    sonarr.fetchFilterValues.mockReturnValue(of({ ...empty, playbackUsers }));
+    await page['loadFilterValues']();
+    const status = page['filterOptions']().find((option) => option.id === 'watched-filter');
+    const users = page['filterOptions']().find((option) => option.id === 'watched-by-filter');
+    if (status?.type !== FilterOptionType.SELECT || users?.type !== FilterOptionType.MULTISELECT)
+      throw new Error('Missing playback filters');
+    expect(status.options.map((option) => option.value)).toEqual(['all', 'watched', 'started', 'unwatched']);
+    expect(users.options).toHaveLength(2);
+    status.selectedValue = 'started';
+    users.selectedValues = ['home/a', 'home/b'];
+    expect(page['buildLibraryRequestFilters']()).toMatchObject({ watched: 'started', watchedBy: users.selectedValues });
+  });
+
   it('adds movie and episode counts without creating duplicate options for casing differences', async () => {
     radarr.fetchFilterValues.mockReturnValue(
       of({

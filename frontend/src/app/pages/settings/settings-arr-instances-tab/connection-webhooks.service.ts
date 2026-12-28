@@ -1,10 +1,11 @@
 import { inject, Injectable } from '@angular/core';
-import { ArrApplicationKind } from '../../../interfaces/general/arr-application-kind';
-import { ArrWebhookStatus } from '../../../interfaces/settings/arr-webhook-status';
+import { ConnectionKind, JellyfinConnectionsService } from './jellyfin/jellyfin-connections.service';
 import { ArrWebhookApiService } from '../../../services/arr-webhook-api.service';
-import { SeerrWebhookApiService, SeerrWebhookStatus } from '../../../services/seerr-webhook-api.service';
+import { SeerrWebhookApiService } from '../../../services/seerr-webhook-api.service';
 
-export type WebhookStatus = ArrWebhookStatus | SeerrWebhookStatus;
+export interface WebhookStatus {
+  configured: boolean;
+}
 
 export function callbackBaseUrl(callback?: string | null): string {
   return callback?.replace(/\/api\/(?:seerr\/events|integrations\/arr-events\/[^/]+)\/?$/, '') || window.location.origin;
@@ -21,14 +22,17 @@ export function validCallbackBase(value: string): boolean {
 
 @Injectable({ providedIn: 'root' })
 export class ConnectionWebhooksService {
+  private readonly jellyfin = inject(JellyfinConnectionsService);
   private readonly arr = inject(ArrWebhookApiService);
   private readonly seerr = inject(SeerrWebhookApiService);
 
-  configure(kind: ArrApplicationKind, id: string, base: string, consolidate: boolean): Promise<WebhookStatus> {
+  configure(kind: ConnectionKind, id: string, base: string, consolidate: boolean): Promise<WebhookStatus> {
+    if (kind === 'Jellyfin') return this.jellyfin.configureWebhook(id, base);
     return kind === 'Seerr' ? this.seerr.configure(base + '/api/seerr/events') : this.arr.configure(kind, id, base, consolidate);
   }
 
-  remove(kind: ArrApplicationKind, id: string): Promise<void> {
+  remove(kind: ConnectionKind, id: string): Promise<void> {
+    if (kind === 'Jellyfin') return this.jellyfin.removeWebhook(id);
     return kind === 'Seerr' ? this.seerr.remove() : this.arr.remove(kind, id);
   }
 }

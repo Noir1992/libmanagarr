@@ -296,7 +296,7 @@ const webhook = {
   duplicates: 0,
   callbackUrl: 'https://libmanagarr.example.org/api/webhooks',
 };
-const tasks = ['arrDataSync', 'cleanup', 'releaseCheck', 'symlinkHealthCheck'].map((taskKey, i) => ({
+const tasks = ['arrDataSync', 'cleanup', 'releaseCheck', 'symlinkHealthCheck', 'watchDataSync'].map((taskKey, i) => ({
   taskKey,
   revision: 1,
   canRunManually: true,
@@ -304,12 +304,12 @@ const tasks = ['arrDataSync', 'cleanup', 'releaseCheck', 'symlinkHealthCheck'].m
   readOnly: false,
   scheduleMode: 'Interval',
   intervalUnit: 'Hour',
-  intervalValue: [1, 24, 12, 6][i],
+  intervalValue: [1, 24, 12, 6, 1][i],
   timeHour: 0,
   timeMinute: 0,
   everyNDays: 1,
   lastRunAt: at(-0.1 - i),
-  nextRunAt: at([1, 24, 12, 6][i] - i - 0.1),
+  nextRunAt: at([1, 24, 12, 6, 1][i] - i - 0.1),
 }));
 const logs = [
   'Library synchronization completed',
@@ -362,6 +362,46 @@ export const responses = {
   'settings/seerr/webhook': webhook,
   'settings/logging': { path: '/config/logs', retentionDays: 14, minimumLevel: 'Information' },
   'settings/tasks': tasks,
+  'playback/servers': [
+    {
+      id: 'home',
+      name: 'Jellyfin',
+      provider: 'jellyfin',
+      baseUrl: 'https://jellyfin.example.org',
+      apiKey: '',
+      userIds: ['alex'],
+      libraryIds: ['movies'],
+      seerrUsers: {},
+    },
+  ],
+  'playback/status': { connected: true, hasHistory: true, lastObserved: at(0) },
+  'playback/timeline': {
+    initial: null,
+    through: null,
+    changes: Array.from({ length: 15 }, (_, index) => {
+      const library = { movies: { watched: 18 + index, total: 40 }, episodes: { watched: 24 + index * 2, total: 100 } };
+      return {
+        occurredAt: at((index - 14) * 24),
+        library,
+        unmatched: 0,
+        removed: [],
+        users: [
+          {
+            id: 'home/alex',
+            name: 'Alex · Jellyfin',
+            library,
+            requests: { movies: { watched: 3 + index, total: 20 }, episodes: { watched: 12 + index, total: 30 } },
+          },
+          {
+            id: 'home/sam',
+            name: 'Sam · Jellyfin',
+            library: { movies: { watched: index, total: 40 }, episodes: { watched: 6 + index, total: 100 } },
+            requests: { movies: { watched: index, total: 15 }, episodes: { watched: 2 + index, total: 20 } },
+          },
+        ],
+      };
+    }),
+  },
   'settings/symlinks': symlinkSettings,
   'settings/symlinks/capability-check': symlinkSettings,
   'settings/symlinks/count': { count: 1 },

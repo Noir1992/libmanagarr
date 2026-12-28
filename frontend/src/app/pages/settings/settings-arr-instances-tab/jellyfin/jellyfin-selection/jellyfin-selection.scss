@@ -1,0 +1,22 @@
+:host {
+  display: grid;
+  gap: var(--theme-default-gap);
+  grid-template-columns: minmax(0, 1fr);
+}
+p {
+  margin: 0;
+  font-size: 0.88rem;
+}
+.field-control-wrap {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--theme-default-gap-small);
+}
+mat-select {
+  flex: 1 1 17rem;
+  min-width: 0;
+}
+button {
+  flex: none;
+  margin-inline-start: auto;
+}

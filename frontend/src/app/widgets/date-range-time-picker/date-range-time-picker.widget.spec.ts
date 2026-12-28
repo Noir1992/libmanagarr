@@ -17,6 +17,20 @@ describe('DateRangeTimePickerWidget', () => {
     fixture.detectChanges();
   });
 
+  it('keeps date and time inputs centered in 30px outlines', () => {
+    const fields = fixture.nativeElement.querySelectorAll('.mat-mdc-text-field-wrapper') as NodeListOf<HTMLElement>;
+    expect(fields).toHaveLength(3);
+    for (const field of fields) {
+      const bounds = field.getBoundingClientRect();
+      expect(bounds.height).toBe(30);
+      for (const input of field.querySelectorAll('input')) {
+        const rect = input.getBoundingClientRect();
+        expect(rect.height).toBe(30);
+        expect(rect.top).toBeCloseTo(bounds.top);
+      }
+    }
+  });
+
   it('should emit a new start date when the start date changes', () => {
     const emitSpy: MockInstance = vi.spyOn(fixture.componentInstance.rangeChange, 'emit');
 

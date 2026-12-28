@@ -1,8 +1,8 @@
 <section class="no-arr-instances-configured-state" routerLink="/settings" [queryParams]="{ tab: 'connections' }">
   <div class="no-arr-instances-configured-state-header">
     <mat-icon class="material-symbols-outlined" aria-hidden="true">info</mat-icon>
-    <span>{{ noArrInstancesText() }}</span>
+    <span>{{ i18n.t(messageKey()) }}</span>
   </div>
 
-  <span class="no-arr-instances-configured-state-info-text">{{ goToArrInstanceSettingsText() }}</span>
+  <span class="no-arr-instances-configured-state-info-text">{{ i18n.t(actionKey()) }}</span>
 </section>

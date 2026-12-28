@@ -14,9 +14,10 @@ public static class SonarrEndpoints
 
         group.MapGet("/{instanceId}/library", GetLibraryAsync).AddEndpointFilter(new ArrDownloadStatusFilter(ArrApplicationKind.Sonarr));
         group.MapPost("/library", PostLibraryAsync)
+            .AddEndpointFilter(PlaybackEndpoints.IncludeUsers)
             .AddEndpointFilter(new QueueLibraryLookupFilter(ArrApplicationKind.Sonarr))
             .AddEndpointFilter(new ArrDownloadStatusFilter(ArrApplicationKind.Sonarr));
-        group.MapPost("/library/filter-values", PostFilterValuesAsync);
+        group.MapPost("/library/filter-values", PostFilterValuesAsync).AddEndpointFilter(PlaybackEndpoints.IncludeUsers);
         group.MapGet("/{instanceId}/poster/{seriesId:int}", GetPosterAsync);
 
         return endpoints;
@@ -101,6 +102,7 @@ public static class SonarrEndpoints
 
         return TypedResults.Ok(new SonarrLibraryFilterValuesResponse
         {
+            PlaybackUsers = request.PlaybackUsers.Select(u => new PlaybackChoice(u.Id, u.Name)).ToArray(),
             Counts = allCounts,
             Resolutions = allResolutions.Order(StringComparer.OrdinalIgnoreCase).ToList(),
             VideoCodecs = allVideoCodecs.Order(StringComparer.OrdinalIgnoreCase).ToList(),
@@ -116,7 +118,7 @@ public static class SonarrEndpoints
         });
     }
 
-    private sealed class FilterValuesRequest
+    private sealed class FilterValuesRequest : PlaybackQuery
     {
         public IReadOnlyList<string> InstanceIds { get; set; } = [];
     }
@@ -129,6 +131,7 @@ public static class SonarrEndpoints
         AppSettings settings = await settingsService.GetSnapshotAsync(cancellationToken);
 
         LibraryFilterMatcher matcher = new(filter);
+        PlaybackFilter watch = new(filter);
 
         IEnumerable<ArrInstanceSettings> instances = settings.SonarrInstances
             .Where(i => matcher.MatchesInstance(i.Id, true));
@@ -161,7 +164,7 @@ public static class SonarrEndpoints
             IReadOnlyList<SonarrLibraryEntryResponse> rows = snapshot is null
                 ? []
                 : LibrarySorter.SortSonarr(snapshot.Series
-                    .Where(series => matcher.MatchesSeries(series, now))
+                    .Where(series => matcher.MatchesSeries(series, now) && watch.Matches(series))
                     .Select(s =>
                     {
                         bool seriesHasNoFiles = !s.Seasons.SelectMany(season => season.Episodes).Any(episode => episode.HasFile);

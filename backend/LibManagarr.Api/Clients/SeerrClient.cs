@@ -7,7 +7,7 @@ using Microsoft.Extensions.Caching.Memory;
 
 namespace LibManagarr.Api.Clients;
 
-public sealed class SeerrClient(HttpClient httpClient, IMemoryCache? cache = null)
+public sealed partial class SeerrClient(HttpClient httpClient, IMemoryCache? cache = null)
 {
     public async Task<int> GetPendingCountAsync(SeerrInstanceSettings instance, CancellationToken token)
     {

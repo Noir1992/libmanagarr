@@ -2,6 +2,8 @@ namespace LibManagarr.Api.Models;
 
 public sealed class RadarrLibraryFilterValuesResponse
 {
+    public PlaybackChoice[] PlaybackUsers { get; init; } = [];
+
     public Dictionary<string, Dictionary<string, int>> Counts { get; init; } = [];
 
     public IReadOnlyList<string> Resolutions { get; init; } = [];

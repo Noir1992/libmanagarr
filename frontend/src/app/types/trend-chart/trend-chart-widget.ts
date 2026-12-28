@@ -1,4 +1,4 @@
-import { TrendChartSeries } from './trend-chart';
+import { TrendChartSeries, TrendRow } from './trend-chart';
 
 export type TrendChartWidgetTooltipState = {
   chartId: TrendChartSeries;
@@ -7,4 +7,5 @@ export type TrendChartWidgetTooltipState = {
   pointX: number;
   pointY: number;
   lines: readonly string[];
+  rows?: TrendRow[];
 } | null;

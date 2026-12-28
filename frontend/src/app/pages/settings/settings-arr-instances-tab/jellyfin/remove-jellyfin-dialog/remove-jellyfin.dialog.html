@@ -1,0 +1,30 @@
+<div class="dialog-header">
+  <h2 mat-dialog-title class="dialog-title">{{ i18n.t('watch.removeServer', { name: data.name }) }}</h2>
+  <button
+    type="button"
+    mat-icon-button
+    class="material-symbols-outlined close-button"
+    [aria-label]="i18n.t('common.close')"
+    mat-dialog-close
+  >
+    close
+  </button>
+</div>
+<mat-dialog-content>
+  <p>{{ i18n.t(data.last ? 'watch.resumeInfo' : 'watch.otherServers') }}</p>
+  @if (data.webhook) {
+    <mat-checkbox [checked]="removeWebhook" (change)="removeWebhook = $event.checked">{{
+      i18n.t('watch.removeRemoteWebhook')
+    }}</mat-checkbox>
+  }
+</mat-dialog-content>
+<mat-dialog-actions align="end">
+  <button type="button" mat-flat-button class="danger-button" [mat-dialog-close]="{ removeWebhook, deleteHistory: false }">
+    {{ i18n.t('watch.removeConnection') }}
+  </button>
+  @if (data.last) {
+    <button type="button" mat-flat-button class="danger-button" [mat-dialog-close]="{ removeWebhook, deleteHistory: true }">
+      {{ i18n.t('watch.removeBoth') }}
+    </button>
+  }
+</mat-dialog-actions>

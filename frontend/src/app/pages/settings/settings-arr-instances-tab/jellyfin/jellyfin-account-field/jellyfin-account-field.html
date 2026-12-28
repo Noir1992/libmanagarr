@@ -1,0 +1,22 @@
+@let draft = selection();
+@let server = draft.server;
+@let fieldId = 'jellyfin-account-' + user().id;
+@let match = draft.match(user().id);
+<div class="field">
+  <div class="field-label-row">
+    <label [id]="fieldId + '-label'" [attr.for]="fieldId">{{ user().name }} → Seerr</label>
+  </div>
+  <mat-select
+    [id]="fieldId"
+    [aria-labelledby]="fieldId + '-label'"
+    [value]="server.seerrUsers[user().id] || ''"
+    (valueChange)="server.seerrUsers[user().id] = $event"
+    [disabled]="locked()"
+  >
+    <mat-option value="">{{ match ? i18n.t('watch.auto') + ' (' + match.name + ')' : i18n.t('watch.unassigned') }}</mat-option>
+    <mat-option value="-">{{ i18n.t('watch.none') }}</mat-option>
+    @for (account of draft.accounts(); track account.id) {
+      <mat-option [value]="account.id">{{ account.name }} (#{{ account.id }})</mat-option>
+    }
+  </mat-select>
+</div>
