@@ -1,5 +1,14 @@
 import { test, expect } from '@playwright/test';
-import { prepareAccount, login, instanceSettings, selectConnectionsTab, instanceSection } from '../fixtures/app.js';
+import {
+  prepareAccount,
+  login,
+  editConnection,
+  saveConnection,
+  instanceSettings,
+  removeConnection,
+  selectConnectionsTab,
+  instanceSection,
+} from '../fixtures/app.js';
 import { configureLibrary, expected, arrRequest, type Instances } from '../fixtures/library.js';
 
 test('E06: invalid edits preserve saved settings and deleting an instance preserves its source', async ({ request, page }) => {
@@ -8,34 +17,27 @@ test('E06: invalid edits preserve saved settings and deleting an instance preser
   await login(page);
   await instanceSettings(page);
   const section = instanceSection(page, 'Sonarr');
-  await section.getByLabel('API key*', { exact: true }).fill('invalid-api-key');
-  await section.getByRole('button', { name: 'Test connection', exact: true }).click();
-  await expect(section.getByText(/Connection could not be established/)).toBeVisible();
+  const dialog = await editConnection(page, 'Sonarr');
+  await page.mouse.click(5, 5);
+  await expect(dialog).toBeVisible();
+  await dialog.getByLabel('API key*', { exact: true }).fill('invalid-api-key');
+  await dialog.getByRole('button', { name: 'Test', exact: true }).click();
+  await expect(dialog.getByText(/Connection could not be established/)).toBeVisible();
   const saved = (await (await request.get('/api/settings/instances')).json()) as Instances;
   expect(saved.sonarrInstances[0]).toEqual(original.sonarrInstances[0]);
-  page.once('dialog', async (dialog) => {
-    expect(dialog.message()).toContain('Unsaved changes');
-    await dialog.dismiss();
-  });
-  await page.getByRole('link', { name: 'Library', exact: true }).click();
-  await expect(page).toHaveURL(/\/settings/);
-  await expect(section.getByLabel('API key*', { exact: true })).toHaveValue('invalid-api-key');
-  page.once('dialog', async (dialog) => {
-    await dialog.accept();
-  });
-  await page.getByRole('link', { name: 'Library', exact: true }).click();
-  await expect(page).toHaveURL(/\/library$/);
-  await instanceSettings(page);
-  await expect(section.getByLabel('API key*', { exact: true })).toHaveValue(original.sonarrInstances[0].apiKey);
-  await section.getByLabel('Name*', { exact: true }).fill('Renamed E2E Sonarr');
+  await expect(dialog.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+  await editConnection(page, 'Sonarr');
+  await expect(dialog.getByLabel('API key*', { exact: true })).toHaveValue(original.sonarrInstances[0].apiKey);
+  await dialog.getByLabel('Name*', { exact: true }).fill('Renamed E2E Sonarr');
   const renamed = page.waitForResponse((response) => /\/sonarr\/0$/i.test(response.url()) && response.request().method() === 'PUT');
-  await section.getByLabel('Name*', { exact: true }).press('Tab');
+  await saveConnection(page);
   expect((await renamed).ok()).toBe(true);
   await page.reload();
   await selectConnectionsTab(page);
-  await expect(section.getByLabel('Name*', { exact: true })).toHaveValue('Renamed E2E Sonarr');
+  await expect(section.getByRole('article', { name: 'Renamed E2E Sonarr' })).toBeVisible();
   const removed = page.waitForResponse((response) => /\/sonarr\/0$/i.test(response.url()) && response.request().method() === 'DELETE');
-  await section.getByRole('button', { name: 'Remove', exact: true }).click();
+  await removeConnection(page, 'Sonarr');
   expect((await removed).ok()).toBe(true);
   await page.goto('/library');
   await expect(page.getByRole('link', { name: expected.series[0].title, exact: true })).toBeHidden();

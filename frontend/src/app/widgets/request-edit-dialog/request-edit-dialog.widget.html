@@ -24,7 +24,6 @@
               <tr class="request-season-row" [class.request-season-locked]="isSeasonLocked(season)">
                 <td class="request-season-toggle-column">
                   <mat-slide-toggle
-                    class="request-season-toggle"
                     [id]="'request-edit-season-' + season.number"
                     [formControlName]="index"
                     [aria-label]="seasonLabel(season)"

@@ -4,19 +4,12 @@
   max-height: 90dvh;
 }
 
-.dialog-title {
-  margin: 0;
-  font-size: 1.15rem;
-  font-weight: 700;
-  line-height: 1.35;
-}
-
 .filters {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--theme-default-gap-small);
-  padding: 0 24px 12px;
+  padding: 0 var(--theme-dialog-padding-inline) 12px;
 
   mat-select {
     --mat-select-trigger-text-line-height: 28px;

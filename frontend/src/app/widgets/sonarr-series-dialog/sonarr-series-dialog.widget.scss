@@ -7,12 +7,14 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    border-bottom: 1px solid var(--theme-border-color);
-    padding: var(--theme-default-gap-small) var(--theme-default-gap);
+    border-bottom: var(--theme-dialog-divider);
+    min-height: var(--theme-dialog-header-height);
+    padding-inline: var(--theme-dialog-padding-inline);
 
     .series-dialog-title {
-      font-size: 1.2rem;
-      font-weight: 600;
+      font-size: var(--mat-dialog-subhead-size);
+      line-height: var(--mat-dialog-subhead-line-height);
+      font-weight: var(--mat-dialog-subhead-weight);
       color: var(--theme-text);
       overflow: hidden;
       text-overflow: ellipsis;
@@ -28,7 +30,7 @@
   }
 
   .series-dialog-content {
-    padding: var(--theme-default-gap);
+    padding: var(--theme-default-gap) var(--theme-dialog-padding-inline);
     overflow: auto;
 
     .series-dialog-top {

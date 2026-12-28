@@ -224,7 +224,7 @@ a:active,
 button.primary-button,
 button.secondary-button,
 button.danger-button {
-  height: 30px;
+  height: var(--theme-button-height);
   padding: 5px 10px;
   border: 0;
   border-radius: var(--theme-border-radius);
@@ -472,6 +472,18 @@ mat-slide-toggle {
   --mat-slide-toggle-label-text-font: var(--app-font-family);
   --mat-slide-toggle-label-text-color: var(--theme-text);
   --mat-slide-toggle-disabled-label-text-color: var(--theme-muted);
+  // The disabled button already dims the entire switch, including its track.
+  --mat-slide-toggle-disabled-track-opacity: 1;
+  --mat-slide-toggle-disabled-selected-icon-opacity: 0.75;
+  --mat-slide-toggle-disabled-unselected-handle-opacity: 0.75;
+  --mat-slide-toggle-disabled-unselected-icon-opacity: 1;
+  --mat-slide-toggle-disabled-unselected-track-outline-color: var(--theme-muted);
+  --mat-slide-toggle-disabled-unselected-track-color: var(--theme-input-disabled);
+  --mat-slide-toggle-disabled-selected-track-color: var(--theme-muted);
+  --mat-slide-toggle-disabled-selected-handle-color: var(--theme-panel-bg);
+  --mat-slide-toggle-disabled-selected-icon-color: var(--theme-text);
+  --mat-slide-toggle-disabled-unselected-handle-color: var(--theme-text);
+  --mat-slide-toggle-disabled-unselected-icon-color: var(--theme-panel-bg);
   --mat-slide-toggle-selected-track-color: var(--theme-accent);
   --mat-slide-toggle-selected-hover-track-color: var(--theme-accent);
   --mat-slide-toggle-selected-focus-track-color: var(--theme-accent);
@@ -481,6 +493,4 @@ mat-slide-toggle {
   --mat-slide-toggle-selected-focus-handle-color: var(--theme-on-accent);
   --mat-slide-toggle-selected-pressed-handle-color: var(--theme-on-accent);
   --mat-slide-toggle-selected-icon-color: var(--theme-accent);
-  --mat-slide-toggle-with-icon-handle-size: 20px;
-  --mat-slide-toggle-touch-target-size: 40px;
 }

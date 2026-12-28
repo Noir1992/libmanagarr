@@ -1,0 +1,10 @@
+.dialog-header {
+  display: flex;
+  align-items: center;
+  padding-inline-end: var(--theme-dialog-padding-inline);
+}
+.dialog-title {
+  flex: 1;
+  min-width: 0;
+  padding-inline-end: var(--theme-default-gap-small);
+}

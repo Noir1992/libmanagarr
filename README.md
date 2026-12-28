@@ -452,6 +452,14 @@ same UID/GID as your Sonarr/Radarr containers (required for the symlink feature 
 make sure the mounted `/config` and `/app/data` directories are writable for that user, e.g. 
 `chown -R 568:568 ./libmanagarr-config ./libmanagarr-data`.
 
+### Webhook setup
+
+Enable **Webhooks** to show the **Webhook Base URL**. It defaults to the saved address or the
+address you opened in your browser. Use an HTTP(S) address reachable from the instance, including
+any reverse proxy path, for example `https://example.org/libmanagarr`. LibManagarr adds the event
+path automatically. Saving with webhooks enabled tests delivery, even when only the name changed.
+See [webhooks behind a reverse proxy](docs/reverse-proxy.md#webhooks) for callback paths and required headers.
+
 ---
 
 ## Removing managed symlinks
@@ -476,7 +484,7 @@ pending refreshes.
 | Resource                                       | Description                                              |
 | ---------------------------------------------- | -------------------------------------------------------- |
 | [CONTRIBUTING.md](CONTRIBUTING.md)             | Local development, tests, lint, CI and repository layout |
-| [docs/reverse-proxy.md](docs/reverse-proxy.md) | Live updates (Server-Sent Events) behind a reverse proxy |
+| [docs/reverse-proxy.md](docs/reverse-proxy.md) | Reverse proxy setup, live updates and webhooks           |
 
 ---
 

@@ -52,6 +52,14 @@ public sealed class ArrWebhookService(ISettingsService settings, ArrNotification
             if (owned.Length > 1 && !request.ConsolidateDuplicates)
                 throw new ApiProblemException(409, "Duplicate webhooks", "Confirm consolidation before updating duplicate webhook agents.");
 
+            var status = Status(instance, all, desired);
+            if (status.Configured)
+            {
+                await VerifyAsync(kind, instance, owned.Single(), token);
+                await MarkVerifiedAsync(kind, instance, origin, token);
+                return status;
+            }
+
             JsonObject schema = (await client.SendAsync(instance, HttpMethod.Get, "schema", null, token))?.AsArray()
                 .OfType<JsonObject>().FirstOrDefault(agent => agent["implementation"]?.GetValue<string>() == "Webhook")
                 ?? throw new ApiProblemException(502, "Webhook unavailable", "The ARR instance does not offer a Webhook notification schema.");
@@ -70,32 +78,48 @@ public sealed class ArrWebhookService(ISettingsService settings, ArrNotification
             agent["tags"] = new JsonArray();
             foreach (string name in agent.Select(property => property.Key).Where(name => name.StartsWith("on", StringComparison.Ordinal)).ToArray())
                 agent[name] = EnabledEvents.Contains(name);
-            string challenge = Guid.NewGuid().ToString("N");
             SetField(agent, "url", JsonValue.Create(desired));
             JsonObject method = Fields(schema).Single(field => field["name"]?.GetValue<string>() == "method");
             JsonNode post = method["selectOptions"]!.AsArray().OfType<JsonObject>().Single(option => option["name"]?.GetValue<string>() == "POST")["value"]!;
             SetField(agent, "method", post.DeepClone());
             SetField(agent, "headers", new JsonArray(
-                new JsonObject { ["key"] = ArrWebhookCredentials.HeaderName, ["value"] = instance.WebhookToken },
-                new JsonObject { ["key"] = ArrWebhookOperations.VerificationHeader, ["value"] = challenge }));
+                new JsonObject { ["key"] = ArrWebhookCredentials.HeaderName, ["value"] = instance.WebhookToken }));
             JsonObject saved = (await client.SendAsync(instance, previous is null ? HttpMethod.Post : HttpMethod.Put,
                 previous is null ? "" : agent["id"]!.GetValue<int>().ToString(CultureInfo.InvariantCulture), agent, token))?.AsObject()
                 ?? throw new ApiProblemException(502, "Invalid ARR response", "The ARR instance did not return the saved agent.");
             int agentId = saved["id"]!.GetValue<int>();
             await SaveAsync(kind, instance, current => current.WebhookAgentId = agentId, token);
-            await operations.VerifyAsync(kind, id, challenge,
-                async () => { await client.SendAsync(instance, HttpMethod.Post, "test", saved, token); }, clock, token);
+            await VerifyAsync(kind, instance, saved, token);
             JsonObject[] readback = await AgentsAsync(instance, token);
             ArrInstanceSettings stored = await InstanceAsync(kind, id, token);
             JsonObject? verified = Owned(stored, readback).SingleOrDefault(value => value["id"]!.GetValue<int>() == agentId);
             if (verified is null || Url(verified) != desired || !EventsMatch(verified))
                 throw new ApiProblemException(502, "Webhook not verified", "The saved ARR agent does not match the requested callback and events.");
-            await SaveAsync(kind, instance, current => { current.WebhookVerifiedAt = clock.GetUtcNow(); current.WebhookApplicationOrigin = origin; }, token);
+            await MarkVerifiedAsync(kind, instance, origin, token);
             foreach (JsonObject duplicate in owned.Where(value => value["id"]!.GetValue<int>() != agentId))
                 await client.SendAsync(instance, HttpMethod.Delete, duplicate["id"]!.GetValue<int>().ToString(CultureInfo.InvariantCulture), null, token);
             return await GetAsync(kind, id, request.CallbackBaseUrl, token, origin);
         }
         finally { operations.Gate.Release(); }
+    }
+
+    private Task MarkVerifiedAsync(ArrApplicationKind kind, ArrInstanceSettings instance, string? origin, CancellationToken token) =>
+        SaveAsync(kind, instance, current =>
+        {
+            current.WebhookVerifiedAt = clock.GetUtcNow();
+            current.WebhookApplicationOrigin = origin;
+        }, token);
+
+    private Task VerifyAsync(ArrApplicationKind kind, ArrInstanceSettings instance, JsonObject agent, CancellationToken token)
+    {
+        // Only the test request needs a challenge. Leave the stored notification untouched.
+        string challenge = Guid.NewGuid().ToString("N");
+        JsonObject test = agent.DeepClone().AsObject();
+        SetField(test, "headers", new JsonArray(
+            new JsonObject { ["key"] = ArrWebhookCredentials.HeaderName, ["value"] = instance.WebhookToken },
+            new JsonObject { ["key"] = ArrWebhookOperations.VerificationHeader, ["value"] = challenge }));
+        return operations.VerifyAsync(kind, instance.Id, challenge,
+            async () => { await client.SendAsync(instance, HttpMethod.Post, "test", test, token); }, clock, token);
     }
 
     public async Task DeleteAsync(ArrApplicationKind kind, string id, CancellationToken token)
@@ -104,11 +128,10 @@ public sealed class ArrWebhookService(ISettingsService settings, ArrNotification
         try
         {
             ArrInstanceSettings instance = await InstanceAsync(kind, id, token);
-            JsonObject[] all = await AgentsAsync(instance, token);
-            EnsureNoConflict(instance, all, instance.WebhookCallbackUrl);
-            foreach (JsonObject agent in Owned(instance, all))
+            JsonObject[] owned = Owned(instance, await AgentsAsync(instance, token));
+            foreach (JsonObject agent in owned)
                 await client.SendAsync(instance, HttpMethod.Delete, agent["id"]!.GetValue<int>().ToString(CultureInfo.InvariantCulture), null, token);
-            if (Owned(instance, await AgentsAsync(instance, token)).Length != 0)
+            if (owned.Length > 0 && Owned(instance, await AgentsAsync(instance, token)).Length != 0)
                 throw new ApiProblemException(502, "Webhook still present", "ARR did not remove the webhook agent.");
             await SaveAsync(kind, instance, current =>
             {

@@ -39,6 +39,24 @@ public sealed class SeerrEventEndpointTests
         Assert.Contains("verification token", await login.Content.ReadAsStringAsync());
     }
 
+    [Fact]
+    public async Task AuthenticatedSeerrTestConfirmsThePendingChallenge()
+    {
+        using AuthTestAppFactory factory = new();
+        using HttpClient client = factory.CreateCookielessClient();
+        string secret = await Seed(factory);
+        var operations = factory.Services.GetRequiredService<ArrWebhookOperations>();
+        var id = (await factory.Services.GetRequiredService<ISettingsService>().GetSnapshotAsync(default)).Seerr!.Id;
+        await operations.VerifyAsync(ArrApplicationKind.Seerr, id, "attempt", async () =>
+        {
+            using HttpRequestMessage request = new(HttpMethod.Post, "/api/seerr/events")
+            { Content = new StringContent("""{"notification_type":"TEST_NOTIFICATION","verification":"attempt"}""", Encoding.UTF8, "application/json") };
+            request.Headers.Add("Authorization", secret);
+            using var response = await client.SendAsync(request);
+            Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+        }, TimeProvider.System, default);
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("wrong")]

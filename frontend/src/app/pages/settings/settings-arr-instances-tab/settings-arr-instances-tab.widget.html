@@ -1,89 +1,56 @@
-<section class="tab-header">{{ instancesDescription() }}</section>
-
+<section class="tab-header">{{ i18n.t('settings.instancesTab.description') }}</section>
 <section class="tab-content">
-  @if (instancesLoadedState()) {
-    <section class="card">
-      <section>
+  @if (failed()) {
+    <p role="alert">{{ i18n.t('settings.loadError') }}</p>
+    <button type="button" mat-stroked-button class="secondary-button" (click)="load()">{{ i18n.t('settings.connections.retry') }}</button>
+  } @else if (loaded()) {
+    @for (group of groups(); track group.kind) {
+      <section class="card">
         <div class="card-header">
-          <img [ngSrc]="instanceLogoPath('Radarr')" [height]="24" [width]="24" alt="" aria-hidden="true" />
-
-          <h2 class="card-title">{{ radarrHeading() }}</h2>
-
-          <div class="card-header-actions">
-            <button type="button" mat-stroked-button class="secondary-button" (click)="addRadarrInstanceAsync()">
-              <mat-icon class="material-symbols-outlined">add</mat-icon>
-              {{ addInstanceLabel() }}
-            </button>
-          </div>
+          <img [ngSrc]="'/icons/logo_' + group.kind.toLowerCase() + '.svg'" [height]="24" [width]="24" alt="" aria-hidden="true" />
+          <h2 class="card-title">{{ group.title }}</h2>
+          @if (!group.single || !group.instances.length) {
+            <div class="card-header-actions">
+              <button
+                type="button"
+                mat-icon-button
+                class="material-symbols-outlined add"
+                [matTooltip]="i18n.t('settings.addInstance')"
+                [attr.aria-label]="i18n.t('settings.addInstance')"
+                (click)="edit(group)"
+              >
+                add
+              </button>
+            </div>
+          }
         </div>
-
         <div class="card-content instance-list">
-          @if (radarrInstancesForm.controls.length === 0) {
-            <p class="instance-empty-state">{{ noInstanceConfiguredLabel() }}</p>
-          } @else {
-            @for (instanceGroup of radarrInstancesForm.controls; track instanceGroup.controls.clientKey.getRawValue()) {
-              <app-settings-arr-instance-card
-                [instanceGroup]="instanceGroup"
-                [instanceKind]="radarrApplicationKind"
-                [instanceIndex]="$index"
-                [isDeletingState]="isDeleting(instanceGroup)"
-                (removeInstance)="removeRadarrInstanceAsync($index)"
-              />
-            }
+          @for (instance of group.instances; track instance.id) {
+            @let enabled = hasConfiguredWebhook(group.kind, instance);
+            <article [attr.aria-label]="instance.name">
+              <button
+                type="button"
+                class="instance-card"
+                aria-haspopup="dialog"
+                [disabled]="isSyncing(group.kind, instance.id)"
+                (click)="edit(group, $index)"
+              >
+                <span class="instance-heading">
+                  <span class="instance-name" [title]="instance.name">{{ instance.name }}</span>
+                  <span class="instance-url" [title]="instance.baseUrl">{{ instance.baseUrl }}</span>
+                </span>
+                <span class="webhook-status" [class.enabled]="enabled">
+                  <span class="material-symbols-outlined" aria-hidden="true">webhook</span>
+                  {{ i18n.t('settings.push.label') }}
+                  <span class="badge">{{ i18n.t(enabled ? 'settings.push.on' : 'settings.push.off') }}</span>
+                </span>
+              </button>
+            </article>
+          } @empty {
+            <p class="instance-empty-state">{{ i18n.t('common.noInstanceConfigured') }}</p>
           }
         </div>
       </section>
-    </section>
-
-    <section class="card">
-      <section>
-        <div class="card-header">
-          <img [ngSrc]="instanceLogoPath('Sonarr')" [height]="24" [width]="24" alt="" aria-hidden="true" />
-
-          <h2 class="card-title">{{ sonarrHeading() }}</h2>
-
-          <div class="card-header-actions">
-            <button type="button" mat-stroked-button class="secondary-button" (click)="addSonarrInstanceAsync()">
-              <mat-icon class="material-symbols-outlined">add</mat-icon>
-              {{ addInstanceLabel() }}
-            </button>
-          </div>
-        </div>
-
-        <div class="card-content instance-list">
-          @if (sonarrInstancesForm.controls.length === 0) {
-            <p class="instance-empty-state">{{ noInstanceConfiguredLabel() }}</p>
-          } @else {
-            @for (instanceGroup of sonarrInstancesForm.controls; track instanceGroup.controls.clientKey.getRawValue()) {
-              <app-settings-arr-instance-card
-                [instanceGroup]="instanceGroup"
-                [instanceKind]="sonarrApplicationKind"
-                [instanceIndex]="$index"
-                [isDeletingState]="isDeleting(instanceGroup)"
-                (removeInstance)="removeSonarrInstanceAsync($index)"
-              />
-            }
-          }
-        </div>
-      </section>
-    </section>
-    <section class="card">
-      <section>
-        <div class="card-header">
-          <img [ngSrc]="instanceLogoPath('Seerr')" [height]="24" [width]="24" alt="" aria-hidden="true" />
-
-          <h2 class="card-title">{{ seerrHeading() }}</h2>
-        </div>
-
-        <div class="card-content instance-list">
-          <app-settings-seerr-card
-            [instanceGroup]="seerrFormState()"
-            [isConfigured]="isSeerrConfigured()"
-            [isDeletingState]="isSeerrDeleting()"
-            (removeInstance)="removeSeerrInstanceAsync()"
-          />
-        </div>
-      </section>
-    </section>
+    }
   }
 </section>

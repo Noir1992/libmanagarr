@@ -29,7 +29,7 @@ public static class SettingsEndpoints
         group.MapDelete("/radarr/{index:int}", DeleteRadarrInstanceAsync);
         group.MapGet("/seerr", GetSeerrInstanceAsync);
         group.MapPut("/seerr", SaveSeerrInstanceAsync);
-        group.MapDelete("/seerr", DeleteSeerrWithWebhookAsync);
+        group.MapDelete("/seerr", DeleteSeerrInstanceAsync);
         group.MapPost("/test-connection", TestConnectionAsync);
         group.MapPost("/sync", SyncInstanceAsync);
 
@@ -418,22 +418,6 @@ public static class SettingsEndpoints
 
         await settingsService.SaveAsync(currentSettings, cancellationToken);
         return TypedResults.NoContent();
-    }
-
-    private static async Task<IResult> DeleteSeerrWithWebhookAsync(ISettingsService settingsService,
-        SeerrWebhookService webhook, CancellationToken cancellationToken)
-    {
-        bool cleanupFailed = false;
-        if ((await settingsService.GetSnapshotAsync(cancellationToken)).Seerr?.WebhookSecret is not null)
-        {
-            try { await webhook.DeleteAsync(cancellationToken); }
-            catch (Exception error) when (error is HttpRequestException or System.Text.Json.JsonException or ApiProblemException || error is OperationCanceledException && !cancellationToken.IsCancellationRequested)
-            { cleanupFailed = true; }
-        }
-        await DeleteSeerrInstanceAsync(settingsService, cancellationToken);
-        return cleanupFailed
-            ? Results.Problem(statusCode: 502, title: "Seerr removed. Its webhook could not be disabled; remove it in Seerr manually.")
-            : Results.NoContent();
     }
 
     private static async Task<NoContent> DeleteSeerrInstanceAsync(

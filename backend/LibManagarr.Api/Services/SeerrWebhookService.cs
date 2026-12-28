@@ -7,7 +7,7 @@ namespace LibManagarr.Api.Services;
 public sealed record SeerrWebhookStatus(bool Configured, bool ForeignConfiguration, string? CallbackUrl, bool Reachable, bool HasWebhook = false);
 public sealed record ConfigureSeerrWebhookRequest(string CallbackUrl);
 
-public sealed class SeerrWebhookService(ISettingsService settings, SeerrClient client, RequestUpdateSignals signals)
+public sealed class SeerrWebhookService(ISettingsService settings, SeerrClient client, RequestUpdateSignals signals, ArrWebhookOperations operations)
 {
     public const int EventMask = 4318;
     public const string Payload = "{\"notification_type\":\"{{notification_type}}\"}";
@@ -38,32 +38,71 @@ public sealed class SeerrWebhookService(ISettingsService settings, SeerrClient c
     public async Task<SeerrWebhookStatus> ConfigureAsync(string callbackUrl, CancellationToken token)
     {
         if (!Uri.TryCreate(callbackUrl, UriKind.Absolute, out Uri? callback) || callback.Scheme is not ("http" or "https")
-            || !string.IsNullOrEmpty(callback.UserInfo) || !string.IsNullOrEmpty(callback.Fragment))
+            || callback.UserInfo.Length != 0 || callback.Fragment.Length != 0 || callback.Query.Length != 0)
             throw new ApiProblemException(400, "Invalid callback URL", "Use an absolute HTTP(S) URL reachable from Seerr.");
 
         using IDisposable lease = await settings.BeginUpdateAsync(token);
         AppSettings current = await settings.GetAsync(token);
         SeerrInstanceSettings instance = RequireInstance(current);
         JsonObject remote = await client.GetWebhookAsync(instance, token);
-        instance.WebhookSecret ??= ArrWebhookCredentials.CreateToken();
-        instance.WebhookCallbackUrl = callback.AbsoluteUri;
+        bool unchanged = IsConfigured(remote, instance) && instance.WebhookCallbackUrl == callback.AbsoluteUri;
+        if (instance.WebhookSecret is null)
+        {
+            // The receiver authenticates the test before Seerr saves the configuration.
+            instance.WebhookSecret = ArrWebhookCredentials.CreateToken();
+            await settings.SaveAsync(current, token);
+        }
+
         JsonObject options = remote["options"] as JsonObject ?? new JsonObject();
         if (remote["options"] is not JsonObject) remote["options"] = options;
         remote["enabled"] = true;
         remote["types"] = EventMask;
-        options["webhookUrl"] = instance.WebhookCallbackUrl;
+        options["webhookUrl"] = callback.AbsoluteUri;
         options["authHeader"] = instance.WebhookSecret;
-        options["jsonPayload"] = Payload;
-        // Persist credentials before enabling delivery. Even a failed response may have applied the write.
-        instance.WebhookConfigured = null;
-        await settings.SaveAsync(current, token);
-        signals.SettingsChanged();
-        await client.SaveWebhookAsync(instance, remote, token);
-        JsonObject confirmed = await client.GetWebhookAsync(instance, token);
-        instance.WebhookConfigured = IsConfigured(confirmed, instance);
+        string challenge = Guid.NewGuid().ToString("N");
+        options["jsonPayload"] = new JsonObject
+        {
+            ["notification_type"] = "{{notification_type}}",
+            ["verification"] = challenge
+        }.ToJsonString();
+        await VerifyDeliveryAsync(instance, remote, challenge, token);
+
+        if (!unchanged)
+        {
+            options["jsonPayload"] = Payload;
+            instance.WebhookCallbackUrl = callback.AbsoluteUri;
+            instance.WebhookConfigured = null;
+            await settings.SaveAsync(current, token);
+            await client.SaveWebhookAsync(instance, remote, token);
+            remote = await client.GetWebhookAsync(instance, token);
+        }
+        instance.WebhookConfigured = IsConfigured(remote, instance);
         await settings.SaveAsync(current, token);
         signals.Request();
-        return Status(confirmed, instance);
+        return Status(remote, instance);
+    }
+
+    private async Task VerifyDeliveryAsync(SeerrInstanceSettings instance, JsonObject test, string challenge, CancellationToken token)
+    {
+        try
+        {
+            await operations.VerifyAsync(ArrApplicationKind.Seerr, instance.Id, challenge,
+                () => client.TestWebhookAsync(instance, test, token), TimeProvider.System, token);
+        }
+        catch (HttpRequestException error) when (error.StatusCode is not null)
+        {
+            throw new ApiProblemException(502, "Seerr webhook test failed",
+                $"Seerr returned HTTP {(int)error.StatusCode} during the webhook test. " +
+                "The Webhook Base URL must point to LibManagarr. Check that the proxy forwards POST /api/seerr/events and the Authorization header without a login redirect.");
+        }
+        catch (HttpRequestException)
+        {
+            throw new ApiProblemException(502, "Seerr unavailable", "LibManagarr could not reach Seerr to send the test notification.");
+        }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested)
+        {
+            throw new ApiProblemException(504, "Seerr webhook test timed out", "Seerr did not respond in time to the webhook test.");
+        }
     }
 
     public async Task DeleteAsync(CancellationToken token)

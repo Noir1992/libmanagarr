@@ -6,10 +6,13 @@ test('decline a pending real Seerr request through the UI', async ({ request, pa
   await login(page);
   await instanceSettings(page);
   const section = page.getByRole('heading', { name: 'Seerr', exact: true }).locator('..').locator('..');
-  await section.getByLabel('Base URL*', { exact: true }).fill('http://seerr:5055');
-  await section.getByLabel('API key*', { exact: true }).fill(readSeerrKey());
+  await section.getByRole('button', { name: 'Add instance' }).click();
+  const editor = page.getByRole('dialog');
+  await editor.getByLabel('Base URL*', { exact: true }).fill('http://seerr:5055');
+  await editor.getByLabel('API key*', { exact: true }).fill(readSeerrKey());
   const saved = page.waitForResponse((response) => response.url().endsWith('/api/settings/seerr') && response.request().method() === 'PUT');
-  await section.getByRole('button', { name: 'Test connection', exact: true }).click();
+  await editor.getByRole('button', { name: 'Test', exact: true }).click();
+  await editor.getByRole('button', { name: 'Create', exact: true }).click();
   expect((await saved).ok()).toBeTruthy();
   await page.goto('/requests');
   await expect(page.getByText('Inception', { exact: true })).toBeVisible();
