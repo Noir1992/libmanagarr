@@ -458,6 +458,7 @@ Enable **Webhooks** to show the **Webhook Base URL**. It defaults to the saved a
 address you opened in your browser. Use an HTTP(S) address reachable from the instance, including
 any reverse proxy path, for example `https://example.org/libmanagarr`. LibManagarr adds the event
 path automatically. Saving with webhooks enabled tests delivery, even when only the name changed.
+See [webhooks behind a reverse proxy](docs/reverse-proxy.md#webhooks) for callback paths and required headers.
 
 ---
 
@@ -483,7 +484,7 @@ pending refreshes.
 | Resource                                       | Description                                              |
 | ---------------------------------------------- | -------------------------------------------------------- |
 | [CONTRIBUTING.md](CONTRIBUTING.md)             | Local development, tests, lint, CI and repository layout |
-| [docs/reverse-proxy.md](docs/reverse-proxy.md) | Live updates (Server-Sent Events) behind a reverse proxy |
+| [docs/reverse-proxy.md](docs/reverse-proxy.md) | Reverse proxy setup, live updates and webhooks           |
 
 ---
 
