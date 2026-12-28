@@ -4,7 +4,6 @@ import { provideRouter } from '@angular/router';
 import { NoArrInstancesConfiguredSectionWidget } from './no-arr-instances-configured-section.widget';
 
 describe('NoArrInstancesConfiguredSectionWidget', () => {
-  let component: NoArrInstancesConfiguredSectionWidget;
   let fixture: ComponentFixture<NoArrInstancesConfiguredSectionWidget>;
 
   beforeEach(async () => {
@@ -14,11 +13,11 @@ describe('NoArrInstancesConfiguredSectionWidget', () => {
     }).compileComponents();
 
     fixture = TestBed.createComponent(NoArrInstancesConfiguredSectionWidget);
-    component = fixture.componentInstance;
     await fixture.whenStable();
   });
 
-  it('should create', () => {
-    expect(component).toBeTruthy();
+  it('shows the Arr setup prompt by default', () => {
+    expect(fixture.nativeElement.textContent).toContain('No Sonarr/Radarr instances configured.');
+    expect(fixture.nativeElement.textContent).toContain('Click here to configure Arr instances');
   });
 });

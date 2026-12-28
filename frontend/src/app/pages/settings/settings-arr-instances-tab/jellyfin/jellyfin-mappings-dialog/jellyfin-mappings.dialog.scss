@@ -1,0 +1,15 @@
+.detail-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-right: 1rem;
+}
+h2 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+mat-dialog-content {
+  display: grid;
+  gap: var(--theme-default-gap);
+  grid-template-columns: minmax(0, 1fr);
+}

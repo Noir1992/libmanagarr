@@ -4,8 +4,12 @@ namespace LibManagarr.Api.Models;
 
 // Wire model for Seerr's per-media TMDB metadata proxy ("GET /api/v1/movie/{tmdbId}" and
 // "GET /api/v1/tv/{tmdbId}"). Movies send the name as "title", series as "name".
+public sealed record ExternalMediaIds(int? TvdbId);
+
 public sealed class SeerrMediaMetadataResource
 {
+    public ExternalMediaIds? ExternalIds { get; set; }
+
     [JsonPropertyName("title")]
     public string? Title { get; set; }
 

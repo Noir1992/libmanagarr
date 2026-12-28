@@ -16,8 +16,10 @@
   --mat-sys-primary: var(--theme-accent);
   --mat-sys-on-primary: var(--theme-on-accent);
 
+  --theme-control-height: 30px;
+
   /* Buttons */
-  --theme-button-height: 30px;
+  --theme-button-height: var(--theme-control-height);
   --mat-button-text-container-height: var(--theme-button-height);
   --mat-button-outlined-container-height: var(--theme-button-height);
   --mat-button-filled-container-height: var(--theme-button-height);
@@ -126,7 +128,7 @@
   --mat-select-container-elevation-shadow: var(--theme-elevated-shadow);
   --mat-select-trigger-text-font: var(--app-font-family);
   --mat-select-enabled-arrow-color: var(--theme-text);
-  --mat-select-trigger-text-line-height: 33px;
+  --mat-select-trigger-text-line-height: calc(var(--theme-control-height) - 2px);
 
   /* Select-Option */
   --mat-option-label-text-color: var(--theme-text);
@@ -219,8 +221,13 @@
 /*  Select – layout overrides                                         */
 /* ------------------------------------------------------------------ */
 
-mat-select {
+mat-select,
+input.mat-mdc-input-element {
   box-sizing: border-box;
+  height: var(--theme-control-height);
+}
+
+mat-select {
   border: 1px solid var(--theme-border-color);
   border-radius: var(--theme-border-radius);
   padding: 0 10px;
@@ -300,12 +307,20 @@ mat-select {
   font-variant-numeric: tabular-nums;
 }
 
-input.mat-mdc-input-element,
 textarea.mat-mdc-input-element {
   box-sizing: border-box;
-  width: 100%;
   height: auto;
-  padding: 5px 10px;
+  padding-block: 5px;
+}
+
+input.mat-mdc-input-element {
+  padding-block: 0;
+}
+
+input.mat-mdc-input-element,
+textarea.mat-mdc-input-element {
+  width: 100%;
+  padding-inline: 10px;
   border: 1px solid var(--theme-border-color);
   border-radius: var(--theme-border-radius);
   background: var(--theme-input);
@@ -539,9 +554,12 @@ button.danger-button.mat-mdc-unelevated-button {
   outline-offset: -2px;
 }
 
+.time-picker-form-field,
 .date-range-form-field {
+  --mat-form-field-container-text-line-height: var(--theme-control-height);
+
   .mat-mdc-text-field-wrapper {
-    height: 40px;
+    height: var(--theme-control-height);
     background-color: var(--theme-input);
     border-radius: var(--theme-border-radius);
 
@@ -552,8 +570,8 @@ button.danger-button.mat-mdc-unelevated-button {
     --mat-form-field-outlined-focus-label-text-color: var(--theme-text);
     --mat-form-field-outlined-focus-outline-width: 1px;
     --mat-form-field-outlined-caret-color: var(--theme-text);
-    --mat-form-field-container-vertical-padding: var(--theme-default-gap-small);
-    --mat-form-field-container-height: 40px;
+    --mat-form-field-container-vertical-padding: 0px;
+    --mat-form-field-container-height: var(--theme-control-height);
 
     &:hover {
       background-color: var(--theme-input-hover);
@@ -575,30 +593,7 @@ button.danger-button.mat-mdc-unelevated-button {
 /* ------------------------------------------------------------------ */
 
 .time-picker-form-field {
-  .mat-mdc-text-field-wrapper {
-    height: 40px;
-    background-color: var(--theme-input);
-    border-radius: var(--theme-border-radius);
-
-    --mat-form-field-outlined-container-shape: var(--theme-default-gap-small);
-    --mat-form-field-outlined-outline-color: var(--theme-border-color);
-    --mat-form-field-outlined-hover-outline-color: var(--theme-border-color);
-    --mat-form-field-outlined-focus-outline-color: var(--theme-border-color);
-    --mat-form-field-outlined-focus-label-text-color: var(--theme-text);
-    --mat-form-field-outlined-focus-outline-width: 1px;
-    --mat-form-field-trailing-icon-color: var(--theme-text);
-    --mat-form-field-outlined-caret-color: var(--theme-text);
-    --mat-form-field-container-vertical-padding: var(--theme-default-gap-small);
-    --mat-form-field-container-height: 40px;
-
-    &:hover {
-      background-color: var(--theme-input-hover);
-    }
-
-    .mat-mdc-form-field-icon-suffix {
-      padding-right: 2px;
-    }
-  }
+  --mat-form-field-trailing-icon-color: var(--theme-text);
 
   .mat-timepicker-panel {
     border: 1px solid var(--theme-border-color);

@@ -32,16 +32,15 @@ public static class SeerrEventEndpoints
         return endpoints;
     }
 
-    private static void HandleEvent(JsonElement payload, string type, string id, RequestUpdateSignals signals, ArrWebhookOperations operations)
+    private static void HandleVerification(JsonElement payload, string type, string id, ArrWebhookOperations operations)
     {
         if (type == "TEST_NOTIFICATION" && payload.TryGetProperty("verification", out var challenge)
             && challenge.ValueKind == JsonValueKind.String)
             operations.Confirm(ArrApplicationKind.Seerr, id, challenge.GetString());
-        else if (Events.Contains(type)) signals.Request();
     }
 
     private static async Task<IResult> ReceiveAsync(HttpRequest request, ISettingsService settings,
-        RequestUpdateSignals signals, ArrWebhookOperations operations, CancellationToken token)
+        RequestUpdateSignals signals, ArrWebhookOperations operations, PlaybackStore playback, ScheduledTaskService tasks, CancellationToken token)
     {
         var instance = (await settings.GetSnapshotAsync(token)).Seerr;
         string? supplied = request.Headers.Authorization.Count == 1 ? request.Headers.Authorization[0] : null;
@@ -62,7 +61,14 @@ public static class SeerrEventEndpoints
             if (payload.RootElement.ValueKind == JsonValueKind.Object
                 && payload.RootElement.TryGetProperty("notification_type", out JsonElement type)
                 && type.ValueKind == JsonValueKind.String)
-                HandleEvent(payload.RootElement, type.GetString()!, instance!.Id, signals, operations);
+            {
+                if (Events.Contains(type.GetString()!))
+                {
+                    signals.Request();
+                    if (playback.Servers.Length > 0) await tasks.MarkDueNowAsync("watchDataSync", token);
+                }
+                else HandleVerification(payload.RootElement, type.GetString()!, instance!.Id, operations);
+            }
         }
         catch (JsonException) { /* Small invalid and test messages are acknowledged without a refresh. */ }
         return Results.Accepted();

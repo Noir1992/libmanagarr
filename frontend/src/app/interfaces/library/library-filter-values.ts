@@ -1,6 +1,7 @@
 export type LibraryFilterCounts = Record<string, Record<string, number>>;
 
 export interface LibraryFilterValues {
+  playbackUsers?: { id: string; name: string }[];
   counts?: LibraryFilterCounts;
   resolutions?: string[];
   videoCodecs?: string[];

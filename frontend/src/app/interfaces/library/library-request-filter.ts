@@ -5,6 +5,8 @@ export interface LibraryRequestFilter {
   connectionId?: string;
   mediaId?: number;
   excludedFilters?: string[];
+  watched?: string;
+  watchedBy?: string[];
   airedFilter?: string;
   monitoredFilter?: string;
   upgradeTargetFilter?: string;

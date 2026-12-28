@@ -81,6 +81,31 @@ describe('TrendChartWidget', () => {
     expect(sizes[2]).toBeCloseTo(maximum);
   });
 
+  it('sizes round, centered hover markers to the chart width', () => {
+    fixture.detectChanges();
+    const wrap = fixture.nativeElement.querySelector('.trend-chart-wrap') as HTMLElement;
+    const svg = wrap.querySelector('svg')!;
+    wrap.style.height = '300px';
+    for (const [width, diameter] of [
+      [320, 10],
+      [600, 12],
+      [960, 14],
+      [2560, 14],
+    ]) {
+      wrap.style.width = `${width}px`;
+      const bounds = svg.getBoundingClientRect();
+      const x = bounds.left + (100 / 960) * bounds.width;
+      const y = bounds.top + (120 / 360) * bounds.height;
+      svg.dispatchEvent(new MouseEvent('mousemove', { clientX: x, clientY: y }));
+      fixture.detectChanges();
+      const marker = wrap.querySelector('.trend-point')!.getBoundingClientRect();
+      expect(marker.width).toBe(diameter);
+      expect(marker.height).toBe(marker.width);
+      expect(marker.left + marker.width / 2).toBeCloseTo(x, 1);
+      expect(marker.top + marker.height / 2).toBeCloseTo(y, 1);
+    }
+  });
+
   it('zooms the time axis, updates date labels, and clips paths without scaling the value axis', () => {
     setFullChart();
     const widget = fixture.componentInstance;
@@ -205,6 +230,21 @@ describe('TrendChartWidget', () => {
     expect(emitted).toEqual([]);
     svg.dispatchEvent(new MouseEvent('click', { clientX: 620, clientY: 160 }));
     expect(emitted).toHaveLength(1);
+  });
+
+  it('keeps the original 12px point offset and dismisses on leave even after a click', () => {
+    fixture.detectChanges();
+    const svg = mockChartBounds();
+    svg.dispatchEvent(new MouseEvent('mousemove', { clientX: 240, clientY: 280 }));
+    fixture.detectChanges();
+    const tooltip = fixture.nativeElement.querySelector('.trend-tooltip') as HTMLElement;
+    expect(tooltip.style.left).toBe('262px');
+    expect(tooltip.style.top).toBe('72px');
+    expect(tooltip.closest('.trend-chart-wrap')).toBeTruthy();
+    svg.dispatchEvent(new PointerEvent('click', { pointerType: 'touch', clientX: 240, clientY: 280 }));
+    svg.dispatchEvent(new MouseEvent('mouseleave'));
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.trend-tooltip')).toBeNull();
   });
 
   it('renders the chart title and tooltip on hover', async () => {

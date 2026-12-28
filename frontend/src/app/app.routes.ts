@@ -51,6 +51,11 @@ export const appRoutes: Routes = [
     canActivate: [authGuard],
   },
   {
+    path: 'watch-trend',
+    loadComponent: () => import('./pages/watch-trend/watch-trend.page').then((m) => m.WatchTrendPage),
+    canActivate: [authGuard],
+  },
+  {
     path: 'library-trend',
     component: LibraryTrendPage,
     canActivate: [authGuard],

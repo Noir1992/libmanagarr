@@ -107,6 +107,9 @@ public sealed class SeerrSeasonResource
 
 public sealed class SeerrUserResource
 {
+    public string? JellyfinUserId { get; set; }
+    public string? Username { get; set; }
+
     [JsonPropertyName("id")]
     [JsonConverter(typeof(StringOrNumberToStringConverter))]
     public string? Id { get; set; }
@@ -117,6 +120,8 @@ public sealed class SeerrUserResource
 
 public sealed class SeerrMediaResource
 {
+    public int? TvdbId { get; set; }
+
     [JsonPropertyName("id")]
     [JsonConverter(typeof(StringOrNumberToStringConverter))]
     public string? Id { get; set; }

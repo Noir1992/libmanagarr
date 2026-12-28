@@ -53,13 +53,53 @@
         >
           <mat-icon fontSet="material-symbols-outlined">chevron_right</mat-icon>
         </button>
+        @if (model.table; as table) {
+          <button
+            mat-icon-button
+            type="button"
+            class="line-filter"
+            [class.filtered]="table.lines.length !== paths().length"
+            [matMenuTriggerFor]="lineMenu"
+            [attr.aria-label]="table.filterLabel"
+            [title]="table.filterLabel"
+          >
+            <mat-icon fontSet="material-symbols-outlined">filter_list</mat-icon>
+          </button>
+          <mat-menu #lineMenu="matMenu" xPosition="before">
+            <ng-template matMenuContent>
+              @for (line of table.lines; track line.id) {
+                @let visible = !hidden().has(line.id);
+                <button
+                  mat-menu-item
+                  type="button"
+                  role="menuitemcheckbox"
+                  [attr.aria-checked]="visible"
+                  (click)="$event.stopPropagation(); toggleLine(line.id)"
+                >
+                  <mat-icon fontSet="material-symbols-outlined" [style.color]="line.color">
+                    {{ visible ? 'check_box' : 'check_box_outline_blank' }}
+                  </mat-icon>
+                  <span class="line-name">{{ line.name }}</span>
+                </button>
+              }
+            </ng-template>
+          </mat-menu>
+        }
       </div>
     }
   </div>
 
-  <div class="card-content">
+  <div class="card-content" [class.with-table]="chart()?.table">
     @if (displayChart(); as chartModel) {
-      <p class="trend-zoom-hint">{{ zoomLabels().hint }}</p>
+      <p class="trend-zoom-hint">
+        @if (chartModel.table) {
+          @if (chartModel.resolution) {
+            <strong>{{ chartModel.resolution }}</strong> ·
+          }
+          <span class="tap-hint">{{ i18n.t('watch.tap') }}</span>
+        }
+        <span class="zoom-hint">{{ zoomLabels().hint }}</span>
+      </p>
       <div class="trend-chart-wrap">
         <svg
           class="trend-chart"
@@ -77,7 +117,9 @@
           [attr.aria-label]="title()"
           (mouseenter)="onChartHoverMove($event, chartModel)"
           (mousemove)="onChartHoverMove($event, chartModel)"
-          (mouseleave)="onChartHoverEnd()"
+          [attr.tabindex]="chartModel.table ? -1 : null"
+          (blur)="touchSelection && onChartHoverEnd()"
+          (mouseleave)="!touchSelection && onChartHoverEnd()"
           (click)="onChartPointClick($event, chartModel)"
         >
           <defs>
@@ -95,7 +137,13 @@
             @if (chartModel.areaPath) {
               <path class="trend-area" [attr.fill]="'url(#trend-area-gradient-' + chartId() + ')'" [attr.d]="chartModel.areaPath"></path>
             }
-            <path class="trend-line" [attr.d]="chartModel.linePath"></path>
+            @if (chartModel.table) {
+              @for (line of paths(); track line.id) {
+                <path class="trend-line" [style.stroke]="line.color" vector-effect="non-scaling-stroke" [attr.d]="line.path"></path>
+              }
+            } @else {
+              <path class="trend-line" [attr.d]="chartModel.linePath"></path>
+            }
 
             @if (hoverTooltip(); as tooltip) {
               @if (tooltip.chartId === chartId()) {
@@ -106,7 +154,6 @@
                   [attr.x2]="tooltip.pointX"
                   [attr.y2]="hoverLineBottom"
                 ></line>
-                <circle class="trend-point" [attr.cx]="tooltip.pointX" [attr.cy]="tooltip.pointY"></circle>
               }
             }
           </g>
@@ -130,9 +177,51 @@
 
         @if (hoverTooltip(); as tooltip) {
           @if (tooltip.chartId === chartId()) {
-            <div class="trend-tooltip" [style.left.px]="tooltip.x + 12" [style.top.px]="tooltip.y + 12">
-              @for (line of tooltip.lines; track $index) {
-                <div>{{ line }}</div>
+            <div class="trend-points" aria-hidden="true" [style.--point-left]="(tooltip.pointX / chartWidth) * 100 + '%'">
+              @if (tooltip.rows) {
+                @for (row of tooltip.rows; track row.id) {
+                  @if (row.y !== null) {
+                    <span class="trend-point" [style.background-color]="row.color" [style.top.%]="(row.y / chartHeight) * 100"></span>
+                  }
+                }
+              } @else {
+                <span class="trend-point" [style.top.%]="(tooltip.pointY / chartHeight) * 100"></span>
+              }
+            </div>
+            <div
+              class="trend-tooltip"
+              [class.trend-table]="chartModel.table"
+              [style.--point-x]="tooltip.x + 'px'"
+              [style.--point-y]="tooltip.y + 'px'"
+              [style.left.px]="tooltip.x + 12"
+              [style.top.px]="tooltip.y + 12"
+            >
+              @if (chartModel.table; as table) {
+                <div class="trend-date">{{ tooltip.lines[0] }}</div>
+                <table>
+                  <thead>
+                    <tr>
+                      <th>{{ table.firstColumn }}</th>
+                      <th>{{ i18n.t('watch.watched') }}</th>
+                      <th>{{ table.totalColumn }}</th>
+                      <th>{{ i18n.t('watch.percentage') }}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (row of tooltip.rows; track row.id) {
+                      <tr>
+                        <th scope="row"><span class="swatch" [style.background-color]="row.color"></span>{{ row.name }}</th>
+                        <td>{{ row.watched }}</td>
+                        <td>{{ row.total }}</td>
+                        <td>{{ row.percentage }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              } @else {
+                @for (line of tooltip.lines; track $index) {
+                  <div>{{ line }}</div>
+                }
               }
             </div>
           }

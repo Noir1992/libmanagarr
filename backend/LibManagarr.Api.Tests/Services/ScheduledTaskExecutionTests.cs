@@ -166,6 +166,8 @@ public sealed class ScheduledTaskExecutionTests : IDisposable
         sync.Work = _ => Task.FromException(new InvalidOperationException("test failure"));
         ScheduledTask failed = (await execution.RunAsync("arrDataSync", false, default))!;
         Assert.Equal(lastRun, failed.LastRunAt);
+        Assert.False(failed.LastAttempt!.Succeeded);
+        Assert.True(failed.LastAttempt.DurationMs >= 0);
         Assert.Equal(clock.GetUtcNow().AddHours(1), failed.NextRunAt);
         Assert.Null(await execution.RunAsync("arrDataSync", false, default));
         Assert.Equal(1, sync.Calls);

@@ -8,7 +8,9 @@ import { MatInputModule } from '@angular/material/input';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { merge } from 'rxjs';
-import { ArrApplicationKind } from '../../../../interfaces/general/arr-application-kind';
+import { JellyfinSelection } from '../jellyfin/jellyfin-selection/jellyfin-selection';
+import { JellyfinDraft } from '../jellyfin/jellyfin-draft';
+import { ConnectionInstance, ConnectionKind } from '../jellyfin/jellyfin-connections.service';
 import { FeedbackState } from '../../../../interfaces/general/feedback-state';
 import { ArrInstanceSettings } from '../../../../interfaces/settings/arr-instance-settings';
 import { AppI18nService } from '../../../../services/app-i18n.service';
@@ -21,9 +23,9 @@ import { InfoIconWidget } from '../../../../widgets/info-icon/info-icon.widget';
 import { ConnectionWebhooksService, callbackBaseUrl, validCallbackBase } from '../connection-webhooks.service';
 
 export interface ConnectionDialogData {
-  kind: ArrApplicationKind;
+  kind: ConnectionKind;
   index: number;
-  instance?: ArrInstanceSettings;
+  instance?: ConnectionInstance;
   actions?: {
     sync: () => Promise<void>;
     remove: (onStart: () => void) => Promise<boolean>;
@@ -33,7 +35,7 @@ export interface ConnectionDialogData {
 
 @Component({
   selector: 'app-connection-dialog',
-  host: { '(keydown.escape)': 'close()' },
+  host: { '(keydown.escape)': 'onEscape($event)' },
   imports: [
     NgOptimizedImage,
     ReactiveFormsModule,
@@ -41,6 +43,7 @@ export interface ConnectionDialogData {
     MatButtonModule,
     MatInputModule,
     MatSlideToggleModule,
+    JellyfinSelection,
     MatTooltipModule,
     InfoIconWidget,
     FeedbackIconWidget,
@@ -56,10 +59,15 @@ export class ConnectionDialog {
   protected readonly i18n = inject(AppI18nService);
   protected readonly data = inject<ConnectionDialogData>(MAT_DIALOG_DATA);
   protected readonly seerr = this.data.kind === 'Seerr';
-  private readonly id = this.data.instance?.id ?? createUuidV7();
+  protected readonly jellyfin =
+    this.data.kind === 'Jellyfin'
+      ? new JellyfinDraft(this.data.instance && 'provider' in this.data.instance ? this.data.instance : undefined)
+      : null;
+  protected readonly storedKey = !!this.jellyfin && !!this.data.instance;
+  private id = this.jellyfin?.server.id ?? this.data.instance?.id ?? createUuidV7();
   protected readonly duplicates = signal(false);
   protected readonly initiallyEnabled = this.data.webhookEnabled;
-  private readonly originalCallback = callbackBaseUrl(this.data.instance?.webhookCallbackUrl);
+  private readonly originalCallback = this.jellyfin?.server.callbackBaseUrl ?? callbackBaseUrl(this.data.instance?.webhookCallbackUrl);
   protected readonly callback = inject(NonNullableFormBuilder).control(this.originalCallback);
   protected readonly enabled = signal(this.initiallyEnabled);
   protected readonly consolidate = signal(false);
@@ -71,9 +79,9 @@ export class ConnectionDialog {
   protected readonly saved = signal(false);
   private readonly validators = [Validators.required, Validators.pattern(/\S/), Validators.maxLength(255)];
   protected readonly form = inject(NonNullableFormBuilder).group({
-    name: [this.data.instance?.name ?? (this.seerr ? 'Seerr' : ''), this.validators],
+    name: [this.data.instance?.name ?? this.jellyfin?.server.name ?? (this.seerr ? 'Seerr' : ''), this.validators],
     baseUrl: [this.data.instance?.baseUrl ?? '', this.validators],
-    apiKey: [this.data.instance?.apiKey ?? '', this.validators],
+    apiKey: [this.data.instance?.apiKey ?? '', this.storedKey ? [Validators.maxLength(255)] : this.validators],
   });
 
   private readonly initialValues = this.form.getRawValue();
@@ -90,9 +98,12 @@ export class ConnectionDialog {
       .pipe(takeUntilDestroyed())
       .subscribe(() => {
         this.tested.set(false);
+        this.jellyfin?.choices.set(null);
         this.testFeedback.set(null);
         this.error.set('');
       });
+
+    if (this.storedKey) void this.test(true);
   }
 
   private payload(): ArrInstanceSettings {
@@ -100,18 +111,20 @@ export class ConnectionDialog {
     return { id: this.id, name: name.trim(), baseUrl: baseUrl.trim(), apiKey: apiKey.trim() };
   }
 
-  protected async test(): Promise<void> {
-    if (this.busy() || this.form.invalid) return;
+  protected async test(onOpen = false): Promise<void> {
+    if (this.busy() || this.form.invalid || this.needsKey()) return;
     this.busy.set('test');
     this.testFeedback.set('loading');
     this.tested.set(false);
     this.error.set('');
     const payload = this.payload();
     try {
-      await this.settings.testConnection(this.data.kind, payload);
+      if (this.data.kind === 'Jellyfin') {
+        await this.jellyfin!.discover(payload);
+      } else await this.settings.testConnection(this.data.kind, payload);
       const current = this.payload();
       this.tested.set(current.baseUrl === payload.baseUrl && current.apiKey === payload.apiKey);
-      this.testFeedback.set(this.tested() ? 'success' : null);
+      this.testFeedback.set(this.tested() && !onOpen ? 'success' : null);
     } catch (error) {
       this.testFeedback.set('error');
       this.showError(error, this.i18n.t('settings.connection.testError'));
@@ -132,7 +145,9 @@ export class ConnectionDialog {
 
   private async persist(instance: ArrInstanceSettings): Promise<void> {
     const { kind, index } = this.data;
-    if (kind === 'Seerr') {
+    if (kind === 'Jellyfin') {
+      this.id = await this.jellyfin!.save(instance);
+    } else if (kind === 'Seerr') {
       const { id, baseUrl, apiKey } = instance;
       return this.settings.saveSeerrInstance({ id, baseUrl, apiKey });
     } else if (kind === 'Radarr') {
@@ -145,6 +160,12 @@ export class ConnectionDialog {
   protected canClose(): boolean {
     const busy = this.busy();
     return busy !== 'save' && busy !== 'confirmRemoval' && busy !== 'remove';
+  }
+
+  protected onEscape(event: Event): void {
+    // The open select handles Escape in its overlay.
+    if (event.defaultPrevented || (event.target instanceof Element && event.target.closest('[aria-expanded="true"]'))) return;
+    this.close();
   }
 
   protected close(): void {
@@ -169,6 +190,7 @@ export class ConnectionDialog {
 
     const { name, baseUrl, apiKey } = this.form.getRawValue();
     return (
+      !this.jellyfin?.changed() &&
       name === this.initialValues.name &&
       baseUrl === this.initialValues.baseUrl &&
       apiKey === this.initialValues.apiKey &&
@@ -182,6 +204,14 @@ export class ConnectionDialog {
     return baseUrl.value.trim() !== this.data.instance?.baseUrl || apiKey.value.trim() !== this.data.instance?.apiKey;
   }
 
+  protected addressChanged() {
+    return this.storedKey && normalizeBaseUrl(this.form.controls.baseUrl.value.trim()) !== this.data.instance?.baseUrl;
+  }
+
+  protected needsKey() {
+    return this.addressChanged() && !this.form.controls.apiKey.value.trim();
+  }
+
   protected callbackInvalid(): boolean {
     return this.enabled() && !validCallbackBase(this.callback.value.trim());
   }
@@ -190,6 +220,9 @@ export class ConnectionDialog {
     return (
       !this.busy() &&
       this.form.valid &&
+      !this.needsKey() &&
+      (!this.jellyfin || this.jellyfin.valid()) &&
+      !(this.initiallyEnabled && this.addressChanged()) &&
       (this.tested() || !this.credentialsChanged()) &&
       !this.callbackInvalid() &&
       (!this.duplicates() || this.consolidate())

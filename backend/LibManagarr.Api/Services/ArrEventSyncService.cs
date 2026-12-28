@@ -21,6 +21,8 @@ public sealed class ArrEventSyncService(
                         ISnapshotSyncService sync = scope.ServiceProvider.GetRequiredService<ISnapshotSyncService>();
                         await sync.SyncAsync(new() { Kind = instance.Kind, InstanceId = instance.InstanceId }, stoppingToken);
                         changes.Publish("library");
+                        if (scope.ServiceProvider.GetService<PlaybackStore>()?.Servers.Length > 0)
+                            await scope.ServiceProvider.GetRequiredService<ScheduledTaskService>().MarkDueNowAsync("watchDataSync", stoppingToken);
                     }
                     catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { throw; }
                     catch (Exception exception)

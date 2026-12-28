@@ -48,7 +48,8 @@ public sealed class ScheduledTaskStoreTests : IDisposable
         SqliteScheduledTaskStore store = CreateStore();
         ScheduledTaskService service = new(store, CreateCatalog(), clock);
         IReadOnlyList<ScheduledTask> tasks = await service.GetAllAsync(CancellationToken.None);
-        Assert.Equal(4, tasks.Count);
+        Assert.Equal(5, tasks.Count);
+        Assert.Contains(tasks, task => task.TaskKey == "watchDataSync");
         ScheduledTask sync = tasks.Single(task => task.TaskKey == "arrDataSync");
         ScheduledTask cleanup = tasks.Single(task => task.TaskKey == "cleanup");
         ScheduledTask health = tasks.Single(task => task.TaskKey == "symlinkHealthCheck");
@@ -264,13 +265,13 @@ public sealed class ScheduledTaskStoreTests : IDisposable
         await initial.InitializeAsync(CancellationToken.None);
         await ExecuteSqlAsync("""
             INSERT INTO scheduled_tasks SELECT 'unknown',enabled,schedule_mode,interval_unit,interval_value,
-              time_hour,time_minute,every_n_days,last_run_at,next_run_at,revision FROM scheduled_tasks WHERE task_key='cleanup';
+              time_hour,time_minute,every_n_days,last_run_at,next_run_at,revision,last_attempt FROM scheduled_tasks WHERE task_key='cleanup';
             """);
         ScheduledTaskCatalog catalog = CreateCatalog(new ScheduledTaskDefinition("thirdTask", false, true, () => new() { IntervalValue = 5 }));
         SqliteScheduledTaskStore upgraded = CreateStore(catalog);
         ScheduledTaskService service = new(upgraded, catalog, clock);
-        Assert.Equal(5, (await service.GetAllAsync(CancellationToken.None)).Count);
-        Assert.Equal(6, (await upgraded.GetAllAsync(CancellationToken.None)).Count);
+        Assert.Equal(6, (await service.GetAllAsync(CancellationToken.None)).Count);
+        Assert.Equal(7, (await upgraded.GetAllAsync(CancellationToken.None)).Count);
         ScheduledTask third = (await upgraded.GetAsync("thirdTask", CancellationToken.None))!;
         third.IntervalValue = 9;
         Assert.True(await upgraded.UpdateConfigurationAsync(third, 0, CancellationToken.None));

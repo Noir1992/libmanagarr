@@ -1,0 +1,47 @@
+<div class="detail-header">
+  <h2 mat-dialog-title>{{ i18n.t('watch.diagnosis') }} · {{ server.name }}</h2>
+  <button type="button" mat-icon-button mat-dialog-close [attr.aria-label]="i18n.t('common.close')">
+    <mat-icon class="material-symbols-outlined">close</mat-icon>
+  </button>
+</div>
+<mat-dialog-content>
+  <p>{{ i18n.t('watch.diagnosisHint') }}</p>
+  @if (report.isLoading()) {
+    <p role="status">{{ i18n.t('common.loading') }}</p>
+  } @else if (report.error()) {
+    <p role="alert">{{ i18n.t('watch.diagnosisError') }}</p>
+    <button type="button" mat-stroked-button (click)="report.reload()">{{ i18n.t('watch.diagnose') }}</button>
+  } @else if (report.value()?.length) {
+    <input
+      matInput
+      type="search"
+      #searchBox
+      [placeholder]="i18n.t('watch.diagnosisSearch')"
+      [attr.aria-label]="i18n.t('watch.diagnosisSearch')"
+      (input)="search(searchBox.value)"
+    />
+    <p role="status">
+      {{ i18n.t('watch.unknown') }}
+      @if (query().trim()) {
+        {{ filtered().length }} /
+      }
+      {{ report.value()?.length }}
+    </p>
+    <ul>
+      @for (issue of filtered().slice(0, limit()); track $index) {
+        <li>
+          <div>
+            <strong>{{ issue.title }}</strong>
+            <small>{{ issue.source }} · {{ issue.reference }}</small>
+          </div>
+          <span>{{ reasonLabel(issue.reason) }}</span>
+        </li>
+      }
+    </ul>
+    @if (filtered().length > limit()) {
+      <button type="button" mat-stroked-button (click)="limit.set(limit() + 50)">{{ i18n.t('watch.diagnosisMore') }}</button>
+    }
+  } @else {
+    <p role="status">{{ i18n.t('watch.diagnosisEmpty') }}</p>
+  }
+</mat-dialog-content>

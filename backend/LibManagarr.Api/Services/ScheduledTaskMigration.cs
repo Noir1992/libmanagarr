@@ -42,6 +42,12 @@ internal sealed class ScheduledTaskMigration(StoragePaths paths, ScheduledTaskCa
                 );
                 """;
             await schema.ExecuteNonQueryAsync(cancellationToken);
+            schema.CommandText = "SELECT COUNT(*) FROM pragma_table_info('scheduled_tasks') WHERE name='last_attempt'";
+            if (await schema.ExecuteScalarAsync(cancellationToken) is 0L)
+            {
+                schema.CommandText = "ALTER TABLE scheduled_tasks ADD COLUMN last_attempt TEXT";
+                await schema.ExecuteNonQueryAsync(cancellationToken);
+            }
         }
 
         JsonObject? legacy = migrated ? null : FindProperty(original, "scheduledTasks")?.AsObject();

@@ -1,3 +1,9 @@
+using LibManagarr.Api.Clients;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.DependencyInjection;
+using LibManagarr.Api.Models;
+using LibManagarr.Api.Services;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -31,7 +37,8 @@ public sealed class ScheduledTaskApiTests
         using HttpClient client = factory.CreateClient();
         await SetupAsync(client);
         JsonArray tasks = (await client.GetFromJsonAsync<JsonArray>("/api/settings/tasks"))!;
-        Assert.Equal(4, tasks.Count);
+        Assert.Equal(5, tasks.Count);
+        Assert.Contains(tasks, task => task!["taskKey"]!.GetValue<string>() == "watchDataSync");
         JsonObject sync = tasks.Single(task => task!["taskKey"]!.GetValue<string>() == "arrDataSync")!.AsObject();
         JsonObject cleanup = tasks.Single(task => task!["taskKey"]!.GetValue<string>() == "cleanup")!.AsObject();
         JsonObject health = tasks.Single(task => task!["taskKey"]!.GetValue<string>() == "symlinkHealthCheck")!.AsObject();
@@ -127,6 +134,317 @@ public sealed class ScheduledTaskApiTests
         ["revision"] = 0, ["enabled"] = true, ["scheduleMode"] = "Interval", ["intervalUnit"] = "Hour",
         ["intervalValue"] = 2, ["timeHour"] = 0, ["timeMinute"] = 0, ["everyNDays"] = 1
     };
+
+    [Fact]
+    public async Task PlaybackConnections_KeepSecretBoundToUrl_AndRunThroughTaskApi()
+    {
+        using AuthTestAppFactory original = new();
+        using var factory = WithPlayback(original, new DiagnosticProvider());
+        using HttpClient client = factory.CreateClient();
+        const string url = "/api/playback/servers";
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync(url)).StatusCode);
+        await SetupAsync(client);
+        var server = new MediaServer("", "Home", "https://example.test/", "secret",
+            ["library"], ["user"], []);
+        var saved = await client.PutAsJsonAsync(url, server);
+        saved.EnsureSuccessStatusCode();
+        var response = (await saved.Content.ReadFromJsonAsync<JsonObject>())!;
+        Assert.False(response.ContainsKey("enabled"));
+        var item = response.Deserialize<MediaServer>(JsonSerializerOptions.Web)!;
+        Assert.Empty(item.ApiKey);
+        Assert.DoesNotContain("secret", await client.GetStringAsync(url));
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/playback/test",
+            item with { BaseUrl = "https://other.test" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync(url, item with { UserIds = [] })).StatusCode);
+        (await client.PutAsJsonAsync(url, item with { Name = "Renamed" })).EnsureSuccessStatusCode();
+        (await client.DeleteAsync(url + "/" + item.Id)).EnsureSuccessStatusCode();
+        var run = await client.PostAsync("/api/settings/tasks/watchDataSync/run", null);
+        run.EnsureSuccessStatusCode();
+        Assert.True((await run.Content.ReadFromJsonAsync<JsonObject>())!["lastAttempt"]!["succeeded"]!.GetValue<bool>());
+        Assert.Empty((await client.GetFromJsonAsync<JsonArray>("/api/playback/history"))!);
+        Assert.Empty((await client.GetFromJsonAsync<JsonArray>(url))!);
+    }
+
+    [Fact]
+    public async Task PlaybackAccounts_ExposeTheJellyfinIdForAutomaticMapping()
+    {
+        using AuthTestAppFactory original = new();
+        using var factory = original.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+            services.AddHttpClient<SeerrClient>().ConfigurePrimaryHttpMessageHandler(() => new SeerrUsersHandler())));
+        using var client = factory.CreateClient();
+        await SetupAsync(client);
+        const string url = "/api/playback/accounts";
+        Assert.Empty((await client.GetFromJsonAsync<SeerrAccountChoice[]>(url))!);
+        await factory.Services.GetRequiredService<ISettingsService>().UpdateAsync(s => s.Seerr = new SeerrInstanceSettings
+        { BaseUrl = "http://seerr", ApiKey = "key" }, default);
+        Assert.Equal([new("7", "Alex", "abc"), new("8", "Sam", null)],
+            (await client.GetFromJsonAsync<SeerrAccountChoice[]>(url))!);
+    }
+
+    private sealed class SeerrUsersHandler : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = JsonContent.Create(new
+                {
+                    pageInfo = new { results = 2 },
+                    results = new object[] { new { id = 7, displayName = "Alex", jellyfinUserId = "abc" }, new { id = 8, username = "Sam" } }
+                })
+            });
+    }
+
+    [Fact]
+    public async Task RemovingOnlyTheJellyfinInstanceRequiresAnExplicitChoiceWhenAWebhookExists()
+    {
+        using AuthTestAppFactory factory = new();
+        using var client = factory.CreateClient();
+        await SetupAsync(client);
+        var store = factory.Services.GetRequiredService<PlaybackStore>();
+        var home = new MediaServer("home", "Home", "https://example.test", "secret", ["library"], ["user"], [],
+            WebhookSecret: ArrWebhookCredentials.CreateToken(), CallbackBaseUrl: "https://lm.test");
+        await store.SaveAsync(store.Servers, [home], [], null, default);
+        const string url = "/api/playback/servers/home";
+        Assert.Equal(HttpStatusCode.Conflict, (await client.DeleteAsync(url)).StatusCode);
+        Assert.Equal(home, Assert.Single(store.Servers));
+        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync(url + "?localOnly=true")).StatusCode);
+        Assert.Empty(store.Servers);
+    }
+
+    private static Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program> WithPlayback(
+        AuthTestAppFactory original, IPlaybackProvider provider)
+        => original.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+        {
+            services.RemoveAll<IPlaybackProvider>();
+            services.AddSingleton(provider);
+        }));
+
+    private sealed class DiagnosticProvider : IPlaybackProvider
+    {
+        public string Provider => "jellyfin";
+        public bool Offline { get; set; }
+        public TaskCompletionSource? Pause { get; set; }
+        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public Func<Task>? DuringProbe { get; set; }
+        public async Task<string> ReadServerIdAsync(MediaServer server, CancellationToken token)
+        {
+            if (Offline || server.BaseUrl == "https://offline.test") throw new HttpRequestException();
+            if (DuringProbe != null) await DuringProbe();
+            return server.BaseUrl == "https://second.test" ? "second" : "jelly-home";
+        }
+        public Task<PlaybackOptions> DiscoverAsync(MediaServer server, CancellationToken token) => throw new NotSupportedException();
+        public async Task<PlaybackResult> ReadAsync(MediaServer server, CancellationToken token)
+        {
+            Started.TrySetResult();
+            if (Pause != null) await Pause.Task.WaitAsync(token);
+            return new([new(server.Id + "/alex", "Alex", new() { ["m:42"] = PlaybackStatus.Watched }, null)], []);
+        }
+        public Task<PlaybackResult> InspectAsync(MediaServer server, CancellationToken token)
+        {
+            if (server.Name == "Offline") throw new HttpRequestException();
+            return Task.FromResult(new PlaybackResult([], [new("Jellyfin", server.Name, "movie", "missingTmdb")]));
+        }
+    }
+
+    private const string PlaybackUrl = "/api/playback/servers";
+    private static readonly MediaServer Home = new("", "Home", "https://home.test", "first", ["library"], ["alex"], []);
+
+    private static async Task<MediaServer> SaveServer(HttpClient client, MediaServer server)
+    {
+        using var response = await client.PutAsJsonAsync(PlaybackUrl, server);
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<MediaServer>())!;
+    }
+
+    private static async Task AssertConflict(HttpResponseMessage response, string code)
+    {
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal(code, (await response.Content.ReadFromJsonAsync<JsonObject>())!["code"]!.GetValue<string>());
+    }
+
+    private static async Task AddMovie(IServiceProvider services)
+    {
+        var settings = services.GetRequiredService<ISettingsService>();
+        var app = await settings.GetAsync(default);
+        string id = Guid.CreateVersion7().ToString();
+        app.RadarrInstances.Add(new() { Id = id, Name = "Films" });
+        app.RadarrSnapshots.Add(new() { InstanceId = id, Movies = [new() { MovieId = 1, TmdbId = 42, File = new() }] });
+        await settings.SaveAsync(app, default);
+    }
+
+    [Fact]
+    public async Task ReconnectContinuesExistingUsersAfterRestartAndExplicitDeletionForgetsThem()
+    {
+        using AuthTestAppFactory original = new();
+        var provider = new DiagnosticProvider();
+        using var factory = WithPlayback(original, provider);
+        using var client = factory.CreateClient();
+        await SetupAsync(client);
+        using var scope = factory.Services.CreateScope();
+        await AddMovie(scope.ServiceProvider);
+        var store = scope.ServiceProvider.GetRequiredService<PlaybackStore>();
+        var sync = scope.ServiceProvider.GetRequiredService<PlaybackService>();
+        var home = await SaveServer(client, Home);
+        await sync.ExecuteAsync(default);
+        var alex = Assert.Single(store.Users).Id;
+        var last = store.Status.LastObserved;
+        Assert.NotNull(last);
+        const string history = "/api/playback/history";
+        const string status = "/api/playback/status";
+        Assert.Equal(HttpStatusCode.Conflict, (await client.DeleteAsync(history)).StatusCode);
+        var moved = Home with { Name = "Renamed", ApiKey = "replacement", BaseUrl = "https://new.test" };
+        await AssertConflict(await client.PutAsJsonAsync(PlaybackUrl, moved), "alreadyConnected");
+        await AssertConflict(await client.PutAsJsonAsync(PlaybackUrl, Home with { Id = home.Id, BaseUrl = "https://second.test" }), "differentServer");
+        var url = PlaybackUrl + "/" + home.Id;
+        (await client.DeleteAsync(url)).EnsureSuccessStatusCode();
+        await store.InitializeAsync(default);
+        Assert.Empty(store.Users);
+        Assert.Equal(new PlaybackHistoryStatus(false, true, last), await client.GetFromJsonAsync<PlaybackHistoryStatus>(status));
+        Assert.Equal(home.Id, (await SaveServer(client, moved)).Id);
+        Assert.Equal("replacement", Assert.Single(store.Servers).ApiKey);
+        await sync.ExecuteAsync(default);
+        Assert.Equal(alex, Assert.Single(store.Users).Id);
+        Assert.All(await store.HistoryAsync(null, null, default), point => Assert.Equal(alex, Assert.Single(point.Users).Id));
+        var second = await SaveServer(client, Home with { BaseUrl = "https://second.test" });
+        await AssertConflict(await client.DeleteAsync(url + "?deleteHistory=true"), "connected");
+        (await client.DeleteAsync(PlaybackUrl + "/" + second.Id)).EnsureSuccessStatusCode();
+        Assert.True(store.HasHistory);
+        (await client.DeleteAsync(url + "?deleteHistory=true")).EnsureSuccessStatusCode();
+        Assert.Equal(new PlaybackHistoryStatus(false, false, null), await client.GetFromJsonAsync<PlaybackHistoryStatus>(status));
+        var fresh = await SaveServer(client, Home);
+        Assert.NotEqual(home.Id, fresh.Id);
+        await sync.ExecuteAsync(default);
+        (await client.DeleteAsync(PlaybackUrl + "/" + fresh.Id)).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync(history)).StatusCode);
+        Assert.Empty(await store.HistoryAsync(null, null, default));
+        Assert.NotEqual(fresh.Id, (await SaveServer(client, Home)).Id);
+    }
+
+    [Fact]
+    public async Task LegacyAddressChangesCheckTheOriginalWhenReachableAndLocalEditsWorkOffline()
+    {
+        using AuthTestAppFactory original = new();
+        var provider = new DiagnosticProvider();
+        using var factory = WithPlayback(original, provider);
+        using var client = factory.CreateClient();
+        await SetupAsync(client);
+        var store = factory.Services.GetRequiredService<PlaybackStore>();
+        var legacy = Home with { Id = "legacy" };
+        await store.SaveAsync(store.Servers, [legacy], [], null, default);
+        await AssertConflict(await client.PutAsJsonAsync(PlaybackUrl, Home), "alreadyConnected");
+        var moved = legacy with { BaseUrl = "https://second.test" };
+        await AssertConflict(await client.PutAsJsonAsync(PlaybackUrl, moved), "differentServer");
+        provider.Offline = true;
+        Assert.Equal(HttpStatusCode.BadGateway, (await client.PutAsJsonAsync(PlaybackUrl, Home)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadGateway, (await client.PutAsJsonAsync(PlaybackUrl, moved)).StatusCode);
+        Assert.Equal("New", (await SaveServer(client, legacy with { Name = "New" })).Name);
+        provider.Offline = false;
+        await store.SaveAsync(store.Servers, [legacy with { BaseUrl = "https://offline.test" }], [], null, default);
+        Assert.Equal("legacy", (await SaveServer(client, moved)).Id);
+        await AssertConflict(await client.PutAsJsonAsync(PlaybackUrl, legacy), "differentServer");
+        await store.SaveAsync(store.Servers, [moved with { WebhookSecret = "configured" }], [], null, default);
+        await AssertConflict(await client.PutAsJsonAsync(PlaybackUrl, legacy), "webhookActive");
+    }
+
+    [Fact]
+    public async Task SavingWhileAnotherEditorChangesTheConnectionRejectsStaleData()
+    {
+        using AuthTestAppFactory original = new();
+        var provider = new DiagnosticProvider();
+        using var factory = WithPlayback(original, provider);
+        using var client = factory.CreateClient();
+        await SetupAsync(client);
+        var store = factory.Services.GetRequiredService<PlaybackStore>();
+        var home = await SaveServer(client, Home);
+        provider.DuringProbe = () => store.SaveAsync(store.Servers, [store.Servers[0] with { Name = "Updated" }], [], null, default);
+        await AssertConflict(await client.PutAsJsonAsync(PlaybackUrl,
+            Home with { Id = home.Id, BaseUrl = "https://new.test" }), "changed");
+        Assert.Equal("Updated", Assert.Single(store.Servers).Name);
+        provider.DuringProbe = null;
+        Assert.Equal(home.Id, (await SaveServer(client, Home with { Id = home.Id, BaseUrl = "https://new.test" })).Id);
+    }
+
+    [Fact]
+    public async Task DeletingDuringSyncWaitsForTheMeasurementAndThenClearsIt()
+    {
+        using AuthTestAppFactory original = new();
+        var provider = new DiagnosticProvider { Pause = new(TaskCreationOptions.RunContinuationsAsynchronously) };
+        using var factory = WithPlayback(original, provider);
+        using var client = factory.CreateClient();
+        await SetupAsync(client);
+        using var scope = factory.Services.CreateScope();
+        await AddMovie(scope.ServiceProvider);
+        var store = scope.ServiceProvider.GetRequiredService<PlaybackStore>();
+        var server = await SaveServer(client, Home);
+        var sync = scope.ServiceProvider.GetRequiredService<PlaybackService>().ExecuteAsync(default);
+        await provider.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        var removal = client.DeleteAsync(PlaybackUrl + "/" + server.Id + "?deleteHistory=true");
+        try { Assert.NotSame(removal, await Task.WhenAny(removal, Task.Delay(100))); }
+        finally { provider.Pause.SetResult(); }
+        await sync;
+        Assert.Equal(HttpStatusCode.NoContent, (await removal).StatusCode);
+        Assert.Empty(store.Servers);
+        Assert.Empty(store.Users);
+        Assert.False(store.HasHistory);
+    }
+
+    [Fact]
+    public async Task Diagnostics_UseOnlyTheSelectedSavedServerAndLeaveHistoryUntouched()
+    {
+        using AuthTestAppFactory original = new();
+        using var factory = original.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+        {
+            services.RemoveAll<IPlaybackProvider>();
+            services.AddSingleton<IPlaybackProvider>(new DiagnosticProvider());
+        }));
+        using var client = factory.CreateClient();
+        const string url = "/api/playback/servers";
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync(url + "/home/diagnostics")).StatusCode);
+        await SetupAsync(client);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(url + "/unknown/diagnostics")).StatusCode);
+        var store = factory.Services.GetRequiredService<PlaybackStore>();
+        var home = new MediaServer("home", "Home", "https://example.test", "secret", ["library"], ["user"], []);
+        await store.SaveAsync(store.Servers, [home, home with { Id = "other", Name = "Offline" }], [], null, default);
+        var body = await client.GetStringAsync(url + "/home/diagnostics");
+        Assert.DoesNotContain("secret", body);
+        Assert.Equal("Home", Assert.Single(JsonNode.Parse(body)!.AsArray())!["title"]!.GetValue<string>());
+        Assert.Equal(HttpStatusCode.BadGateway, (await client.GetAsync(url + "/other/diagnostics")).StatusCode);
+        Assert.Empty(store.Users);
+        Assert.Empty(await store.HistoryAsync(null, null, default));
+    }
+
+    [Fact]
+    public async Task WatchFilters_AreAppliedToLibraryQueriesForSelectedUsers()
+    {
+        using AuthTestAppFactory factory = new();
+        using HttpClient client = factory.CreateClient();
+        await SetupAsync(client);
+        var settings = factory.Services.GetRequiredService<ISettingsService>();
+        var app = await settings.GetAsync(default);
+        string instanceId = Guid.CreateVersion7().ToString();
+        app.RadarrInstances.Add(new() { Id = instanceId, Name = "Films" });
+        app.RadarrSnapshots.Add(new() { InstanceId = instanceId, Movies = [new() { MovieId = 1, TmdbId = 42 }] });
+        await settings.SaveAsync(app, default);
+        var store = factory.Services.GetRequiredService<PlaybackStore>();
+        PlaybackUser[] users = [new("home/a", "Alex", new() { ["m:42"] = PlaybackStatus.Watched }, null),
+            new("home/b", "Bo", new() { ["m:42"] = PlaybackStatus.Unwatched }, null)];
+        await store.SaveAsync(store.Servers, [], users, null, default);
+        const string url = "/api/radarr/instances/library";
+        var options = await client.PostAsJsonAsync(url + "/filter-values", new { instanceIds = new[] { instanceId } });
+        options.EnsureSuccessStatusCode();
+        Assert.Equal(2, (await options.Content.ReadFromJsonAsync<RadarrLibraryFilterValuesResponse>())!.PlaybackUsers.Length);
+        async Task<int> CountAsync(string user)
+        {
+            var response = await client.PostAsJsonAsync(url, new LibraryRequestFilter
+            {
+                Watched = "watched", WatchedBy = [user], RadarrInstanceFilter = [instanceId]
+            });
+            var library = await response.Content.ReadFromJsonAsync<RadarrLibraryBatchResponse>();
+            return library!.Instances.Single().Rows.Count;
+        }
+        Assert.Equal(1, await CountAsync("home/a"));
+        Assert.Equal(0, await CountAsync("home/b"));
+    }
 
     private static async Task SetupAsync(HttpClient client)
     {

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using LibManagarr.Api.Models;
 using LibManagarr.Api.Services.Backup;
@@ -82,7 +83,7 @@ public sealed class SqliteScheduledTaskStore(
     }
 
     public async Task<bool> UpdateRunAsync(string taskKey, long expectedRevision, DateTimeOffset? lastRunAt,
-        DateTimeOffset? nextRunAt, CancellationToken cancellationToken)
+        DateTimeOffset? nextRunAt, CancellationToken cancellationToken, TaskAttempt? attempt = null)
     {
         await InitializeAsync(cancellationToken);
         await writeGate.WaitAsync(cancellationToken);
@@ -91,11 +92,13 @@ public sealed class SqliteScheduledTaskStore(
             await using SqliteConnection connection = await OpenAsync(cancellationToken);
             using SqliteCommand command = connection.CreateCommand();
             command.CommandText = """
-                UPDATE scheduled_tasks SET last_run_at=COALESCE($last, last_run_at), next_run_at=$next
+                UPDATE scheduled_tasks SET last_attempt=COALESCE($attempt,last_attempt),
+                    last_run_at=COALESCE($last, last_run_at), next_run_at=$next
                 WHERE task_key=$key AND revision=$revision
                 """;
             command.Parameters.AddWithValue("$key", taskKey);
             command.Parameters.AddWithValue("$revision", expectedRevision);
+            command.Parameters.AddWithValue("$attempt", attempt is null ? DBNull.Value : JsonSerializer.Serialize(attempt));
             command.Parameters.AddWithValue("$last", Timestamp(lastRunAt));
             command.Parameters.AddWithValue("$next", Timestamp(nextRunAt));
             return await command.ExecuteNonQueryAsync(cancellationToken) == 1;
@@ -131,7 +134,8 @@ public sealed class SqliteScheduledTaskStore(
         ScheduleMode = (ScheduleMode)reader.GetInt32(2), IntervalUnit = (ScheduleIntervalUnit)reader.GetInt32(3),
         IntervalValue = reader.GetInt32(4), TimeHour = reader.GetInt32(5), TimeMinute = reader.GetInt32(6),
         EveryNDays = reader.GetInt32(7), LastRunAt = ReadTimestamp(reader, 8), NextRunAt = ReadTimestamp(reader, 9),
-        Revision = reader.GetInt64(10)
+        Revision = reader.GetInt64(10),
+        LastAttempt = reader.IsDBNull(11) ? null : JsonSerializer.Deserialize<TaskAttempt>(reader.GetString(11))
     };
 
     private async Task<SqliteConnection> OpenAsync(CancellationToken cancellationToken)

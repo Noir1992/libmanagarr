@@ -75,6 +75,19 @@ const views = [
     },
   ],
   ['library-trend', 'library-trend', '.trend-history-card'],
+  [
+    'watch-trend',
+    'watch-trend',
+    '.trend-table tbody tr',
+    async (page, mobile) => {
+      const plot = page.getByRole('img', { name: 'Watched Media', exact: true });
+      await plot.scrollIntoViewIfNeeded();
+      if (mobile) await plot.tap();
+      else await plot.hover();
+      await page.locator('.trend-table tbody tr').nth(2).waitFor();
+      if ((await page.locator('svg.trend-chart').count()) !== 8) throw new Error('Expected all watch charts');
+    },
+  ],
   ['symlinks', 'symlinks', '#symlinks-suggestions-content .item'],
   ['logs', 'logs', 'tbody tr'],
   ['releases', 'releases', '.release-entry-version'],
@@ -132,7 +145,7 @@ async function capture(browser, output, device, theme, [view, path, ready, inter
   await interact?.(page, mobile);
   await page.locator(ready).first().waitFor();
   await page.locator(`html[data-theme="${theme}"]`).waitFor();
-  await page.mouse.move(0, 0);
+  if (view !== 'watch-trend') await page.mouse.move(0, 0);
   await page.evaluate(async () => {
     await document.fonts.ready;
     await Promise.all([...document.images].filter((img) => img.getBoundingClientRect().top < innerHeight).map((img) => img.decode()));

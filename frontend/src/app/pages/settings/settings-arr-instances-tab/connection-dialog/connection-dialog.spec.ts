@@ -1,3 +1,4 @@
+import { provideHttpClient } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { AppI18nService } from '../../../../services/app-i18n.service';
@@ -24,6 +25,7 @@ describe('ConnectionDialog', () => {
   function open(data: Partial<ConnectionDialogData> = {}) {
     TestBed.configureTestingModule({
       providers: [
+        provideHttpClient(),
         { provide: MAT_DIALOG_DATA, useValue: { kind: 'Radarr', index: 0, instance: existing, webhookEnabled: false, ...data } },
         { provide: MatDialogRef, useValue: ref },
         { provide: AppSettingsService, useValue: settings },

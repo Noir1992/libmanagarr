@@ -1,0 +1,11 @@
+<div class="detail-header">
+  <h2 mat-dialog-title>{{ i18n.t('watch.mappings') }} · {{ data.draft.server.name }}</h2>
+  <button type="button" mat-icon-button mat-dialog-close [attr.aria-label]="i18n.t('common.close')">
+    <mat-icon class="material-symbols-outlined">close</mat-icon>
+  </button>
+</div>
+<mat-dialog-content>
+  @for (user of data.users; track user.id) {
+    <app-jellyfin-account-field [selection]="data.draft" [user]="user" />
+  }
+</mat-dialog-content>

@@ -12,6 +12,11 @@
   min-height: 0;
   display: block;
   cursor: crosshair;
+  -webkit-tap-highlight-color: transparent;
+
+  &:focus:not(:focus-visible) {
+    outline: none;
+  }
 
   .trend-grid-line {
     stroke: var(--theme-border-color);
@@ -20,14 +25,6 @@
 
   .trend-area {
     opacity: 1;
-  }
-
-  .trend-point {
-    stroke: var(--theme-surface);
-    stroke-width: 2;
-    pointer-events: none;
-    fill: var(--theme-accent);
-    r: 6px;
   }
 
   .trend-line {
@@ -45,6 +42,25 @@
     opacity: 0.75;
     pointer-events: none;
   }
+}
+
+// Only the positions should scale with the SVG's stretched viewBox.
+.trend-points {
+  position: absolute;
+  inset: 0 0 0 var(--chart-inset, 0px);
+  pointer-events: none;
+}
+
+.trend-point {
+  position: absolute;
+  left: var(--point-left);
+  transform: translate(-50%, -50%);
+  box-sizing: border-box;
+  width: clamp(10px, 2cqw, 14px);
+  aspect-ratio: 1;
+  border: 2px solid var(--theme-surface);
+  border-radius: 50%;
+  background-color: var(--theme-accent);
 }
 
 // Keep labels outside the SVG so its viewBox cannot magnify their font size.
@@ -98,6 +114,21 @@
   }
 }
 
+// Align adjacent plots even when only one header needs a second row.
+.trend-chart-card:has(.line-filter) {
+  box-sizing: border-box;
+  height: 100%;
+  grid-template-rows: 1fr auto;
+
+  > .card-header {
+    align-content: flex-start;
+  }
+
+  .card-title {
+    white-space: normal;
+  }
+}
+
 .trend-chart-card > .card-header {
   display: flex;
   align-items: center;
@@ -116,6 +147,25 @@
   }
 }
 
+.line-filter.filtered {
+  color: var(--theme-accent);
+
+  &::after {
+    content: '';
+    position: absolute;
+    top: 3px;
+    right: 2px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+}
+
+.line-name {
+  overflow-wrap: anywhere;
+}
+
 .trend-zoom-hint {
   margin: 0 0 0.5rem;
   color: var(--theme-muted);
@@ -128,5 +178,82 @@
 
   &:active {
     cursor: grabbing;
+  }
+}
+
+.swatch {
+  display: inline-block;
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 50%;
+  margin-right: 0.4rem;
+}
+.trend-date {
+  font-weight: 600;
+}
+// Keep wide tables on screen without changing the chart's anchor or mouse events.
+.trend-table {
+  box-sizing: border-box;
+  translate: min(0px, calc(100vw - var(--point-x) - 100% - 18px)) min(0px, calc(100dvh - var(--point-y) - 100% - 18px));
+  width: max-content;
+  max-width: min(32rem, 100vw - 12px);
+  max-height: min(65dvh, 28rem);
+  overflow: auto;
+
+  font-variant-numeric: tabular-nums;
+  font-size: 0.88rem;
+  table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  td,
+  th {
+    text-align: right;
+    border-top: 1px solid var(--theme-border-color);
+    padding: 0.45rem;
+    overflow-wrap: anywhere;
+  }
+  th:first-child {
+    text-align: left;
+  }
+}
+@media (max-width: 600px) {
+  .with-table .trend-chart-wrap {
+    aspect-ratio: 2;
+  }
+  .trend-table {
+    padding: 0.3rem 0.6rem;
+    font-size: 0.77rem;
+    td,
+    th {
+      padding: 0.35rem 0.15rem;
+    }
+  }
+}
+
+.with-table {
+  position: relative;
+  container-type: inline-size;
+  .trend-chart-wrap {
+    max-height: 25rem;
+  }
+  .trend-axis-label {
+    font-size: clamp(0.65rem, 1.875cqw, 0.875rem);
+  }
+  .trend-y-label {
+    left: max(1.7rem, 6.6%);
+  }
+  .tap-hint {
+    margin-right: 0.5rem;
+  }
+}
+@container (max-width: 32rem) {
+  .with-table .zoom-hint {
+    display: none;
+  }
+  .with-table .trend-chart-wrap {
+    --chart-inset: 0.6rem;
+    padding-left: var(--chart-inset);
+    box-sizing: border-box;
   }
 }

@@ -14,9 +14,10 @@ public static class RadarrEndpoints
 
         group.MapGet("/{instanceId}/library", GetLibraryAsync).AddEndpointFilter(new ArrDownloadStatusFilter(ArrApplicationKind.Radarr));
         group.MapPost("/library", PostLibraryAsync)
+            .AddEndpointFilter(PlaybackEndpoints.IncludeUsers)
             .AddEndpointFilter(new QueueLibraryLookupFilter(ArrApplicationKind.Radarr))
             .AddEndpointFilter(new ArrDownloadStatusFilter(ArrApplicationKind.Radarr));
-        group.MapPost("/library/filter-values", PostFilterValuesAsync);
+        group.MapPost("/library/filter-values", PostFilterValuesAsync).AddEndpointFilter(PlaybackEndpoints.IncludeUsers);
         group.MapGet("/{instanceId}/poster/{movieId:int}", GetPosterAsync);
 
         return endpoints;
@@ -91,6 +92,7 @@ public static class RadarrEndpoints
 
         return TypedResults.Ok(new RadarrLibraryFilterValuesResponse
         {
+            PlaybackUsers = request.PlaybackUsers.Select(u => new PlaybackChoice(u.Id, u.Name)).ToArray(),
             Counts = allCounts,
             Resolutions = allResolutions.Order(StringComparer.OrdinalIgnoreCase).ToList(),
             VideoCodecs = allVideoCodecs.Order(StringComparer.OrdinalIgnoreCase).ToList(),
@@ -106,7 +108,7 @@ public static class RadarrEndpoints
         });
     }
 
-    private sealed class FilterValuesRequest
+    private sealed class FilterValuesRequest : PlaybackQuery
     {
         public IReadOnlyList<string> InstanceIds { get; set; } = [];
     }
@@ -119,6 +121,7 @@ public static class RadarrEndpoints
         AppSettings settings = await settingsService.GetSnapshotAsync(cancellationToken);
 
         LibraryFilterMatcher matcher = new(filter);
+        PlaybackFilter watch = new(filter);
 
         IEnumerable<ArrInstanceSettings> instances = settings.RadarrInstances
             .Where(i => matcher.MatchesInstance(i.Id, false));
@@ -148,7 +151,7 @@ public static class RadarrEndpoints
             IReadOnlyList<RadarrLibraryEntryResponse> rows = snapshot is null
                 ? []
                 : LibrarySorter.SortRadarr(snapshot.Movies
-                    .Where(matcher.MatchesMovie)
+                    .Where(matcher.MatchesMovie).Where(watch.Matches)
                     .Select((m) => new RadarrLibraryEntryResponse
                     {
                         InstanceName = snapshot.InstanceName,

@@ -3,7 +3,7 @@ import { QueueRefreshService } from './queue-refresh.service';
 import { SymlinkService } from './symlink.service';
 
 const SYMLINK_AREAS = new Set(['links', 'suggestions', 'rejections', 'count', 'settings']);
-const ALL = [...SYMLINK_AREAS, 'library', 'downloads'];
+const ALL = [...SYMLINK_AREAS, 'library', 'downloads', 'watch'];
 const BACKGROUND_RECONCILE_AFTER_MS = 120_000;
 interface Change {
   generation: string;
@@ -32,7 +32,7 @@ export class SymlinkLiveService {
   private hiddenAt: number | null = null;
   private readonly subscribers = new Map<string, Set<() => void | Promise<void>>>();
 
-  subscribeArea(area: 'library' | 'settings' | 'downloads', refresh: () => void | Promise<void>): () => void {
+  subscribeArea(area: 'library' | 'settings' | 'downloads' | 'watch', refresh: () => void | Promise<void>): () => void {
     const listeners = this.subscribers.get(area) ?? new Set();
     listeners.add(refresh);
     this.subscribers.set(area, listeners);

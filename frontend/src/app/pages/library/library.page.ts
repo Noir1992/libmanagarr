@@ -666,9 +666,36 @@ export class LibraryPage implements OnInit, OnDestroy {
       });
     }
 
+    const users = this.arrInstanceFilters().playbackUsers ?? [];
+    if (users.length) {
+      filters.push(
+        {
+          id: 'watched-filter',
+          label: this.i18n.t('watch.watched'),
+          type: FilterOptionType.SELECT,
+          selectedValue: 'all',
+          options: [
+            { value: 'all', label: allLabel },
+            { value: 'watched', label: this.i18n.t('watch.watched') },
+            { value: 'started', label: this.i18n.t('watch.started') },
+            { value: 'unwatched', label: this.i18n.t('watch.unwatched') },
+          ],
+          onChanged: () => this.loadData(),
+        },
+        {
+          id: 'watched-by-filter',
+          label: this.i18n.t('watch.by'),
+          type: FilterOptionType.MULTISELECT,
+          selectedValues: [],
+          options: users.map((user) => ({ value: user.id, label: user.name })),
+          onChanged: () => this.loadData(),
+        },
+      );
+    }
     return filters
       .filter((filter) => this.sonarrInstances().length > 0 || filter.id !== 'monitored-filter')
       .map((filter) => {
+        if (filter.id.startsWith('watched-')) return filter;
         if (filter.type === FilterOptionType.MULTISELECT) {
           return {
             ...filter,
@@ -824,6 +851,7 @@ export class LibraryPage implements OnInit, OnDestroy {
       if (this.destroyed || sequence !== this.filterValuesSequence) return false;
       const mergedFilterValues: LibraryFilterValues = responses.reduce(
         (merged: LibraryFilterValues, response: LibraryFilterValues): LibraryFilterValues => ({
+          playbackUsers: response.playbackUsers ?? merged.playbackUsers,
           counts: this.mergeFilterCounts(merged.counts, response.counts),
           genres: this.mergeFilterValues(merged.genres, response.genres),
           tags: this.mergeFilterValues(merged.tags, response.tags),
@@ -1320,6 +1348,12 @@ export class LibraryPage implements OnInit, OnDestroy {
       excludedFilters: this.filterOptions()
         .filter((filter) => filter.exclude && !this.isEmptyInstanceExclusion(filter))
         .map((filter) => filter.id),
+      ...(this.arrInstanceFilters().playbackUsers?.length
+        ? {
+            watched: selectFilterValue('watched-filter', this.filterOptions()),
+            watchedBy: multiSelectFilterValues('watched-by-filter', this.filterOptions()).filter((id) => id !== DEFAULT_FILTER_ALL),
+          }
+        : {}),
       airedFilter: selectFilterValue('aired-filter', this.filterOptions()),
       monitoredFilter: this.optionalSelectValue('monitored-filter'),
       upgradeTargetFilter: selectFilterValue('upgrade-target-filter', this.filterOptions()),
