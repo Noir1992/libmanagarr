@@ -25,7 +25,10 @@ if (args.some((arg) => !groups.includes(arg))) {
   process.exit(args.includes('--help') ? 0 : 2);
 }
 const selected = new Set(args.length ? args : groups);
-const git = (...params) => execFileSync('git', params, { encoding: 'utf8' }).trimEnd();
+// Fixed locations instead of a PATH lookup.
+const installed = (name) => ['/usr/bin/', '/usr/local/bin/', '/opt/homebrew/bin/'].map((dir) => dir + name).find(existsSync);
+const gitPath = installed('git') ?? '/usr/bin/git';
+const git = (...params) => execFileSync(gitPath, params, { encoding: 'utf8' }).trimEnd();
 const root = git('rev-parse', '--show-toplevel');
 process.chdir(root);
 const output = join(root, 'tmp/ci');
@@ -173,7 +176,7 @@ try {
     } else results.push('SKIP infra checks (install failed)');
   }
   if (selected.has('e2e')) {
-    const onHost = existsSync('/.flatpak-info') && spawnSync('docker', ['--version'], { stdio: 'ignore' }).error?.code === 'ENOENT';
+    const onHost = existsSync('/.flatpak-info') && !installed('docker');
     const command = onHost ? ['flatpak-spawn', '--host', 'env', 'CI=true', 'npm'] : ['npm'];
     check('e2e', 'tests/e2e', command[0], [...command.slice(1), 'run', 'e2e', '--', '--suite', 'full']);
     const artifacts = join(source, 'tests/e2e/artifacts');

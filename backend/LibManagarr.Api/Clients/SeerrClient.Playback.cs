@@ -46,7 +46,7 @@ public sealed partial class SeerrClient
                     System.Globalization.DateTimeStyles.AssumeUniversal, out var date)
                     && (!requestedAt.TryGetValue((user, key), out var old) || date < old)) requestedAt[(user, key)] = date;
             }
-            int.TryParse(media.TmdbId, out var tmdb);
+            int tmdb = int.TryParse(media.TmdbId, out var parsed) ? parsed : 0;
             string? type = media.MediaType ?? request.MediaType;
             if (type == "movie" && tmdb > 0) Include(new PlaybackItem(tmdb).Key);
             if (type != "tv") continue;

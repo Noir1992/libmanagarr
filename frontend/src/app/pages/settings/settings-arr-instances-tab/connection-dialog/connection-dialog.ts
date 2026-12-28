@@ -1,5 +1,5 @@
 import { NgOptimizedImage } from '@angular/common';
-import { ChangeDetectionStrategy, Component, effect, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, effect, inject, OnInit, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -52,7 +52,7 @@ export interface ConnectionDialogData {
   styleUrls: ['../connection-dialog-header.scss', './connection-dialog.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class ConnectionDialog {
+export class ConnectionDialog implements OnInit {
   private readonly ref = inject(MatDialogRef<ConnectionDialog, boolean>);
   private readonly settings = inject(AppSettingsService);
   private readonly webhooks = inject(ConnectionWebhooksService);
@@ -102,7 +102,9 @@ export class ConnectionDialog {
         this.testFeedback.set(null);
         this.error.set('');
       });
+  }
 
+  ngOnInit(): void {
     if (this.storedKey) void this.test(true);
   }
 

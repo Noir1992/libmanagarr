@@ -39,7 +39,7 @@ function requestTotals(users: UserTotals[]): Totals | null {
 }
 
 function userColor(id: string): string {
-  const hash = Array.from(id).reduce((current, c) => (Math.imul(current, 31) + c.charCodeAt(0)) | 0, 0);
+  const hash = Array.from(id).reduce((current, c) => Math.trunc(Math.imul(current, 31) + c.charCodeAt(0)), 0);
   return 'hsl(' + Math.abs((hash * 137.508) % 360) + ' 65% 49%)';
 }
 
