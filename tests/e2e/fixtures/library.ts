@@ -18,8 +18,8 @@ export interface ExpectedLibrary {
 }
 export const expected: ExpectedLibrary = JSON.parse(readFileSync(new URL('../seeds/expected-library.json', import.meta.url), 'utf8'));
 export interface Instances {
-  sonarrInstances: { id: string; name: string; baseUrl: string; apiKey: string }[];
-  radarrInstances: { id: string; name: string; baseUrl: string; apiKey: string }[];
+  sonarrInstances: { id: string; name: string; baseUrl: string }[];
+  radarrInstances: { id: string; name: string; baseUrl: string }[];
 }
 export async function configureLibrary(request: APIRequestContext, sync = true) {
   for (const kind of ['sonarr', 'radarr']) {

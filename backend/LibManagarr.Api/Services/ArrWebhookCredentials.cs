@@ -28,7 +28,10 @@ public static class ArrWebhookCredentials
     public static void Preserve(ArrInstanceSettings instance, IEnumerable<ArrInstanceSettings> previous)
     {
         ArrInstanceSettings? stored = previous.FirstOrDefault(value =>
-            string.Equals(value.Id.Trim(), instance.Id.Trim(), StringComparison.OrdinalIgnoreCase));
+            string.Equals(value.Id.Trim(), instance.Id?.Trim(), StringComparison.OrdinalIgnoreCase));
+        if (stored is not null && string.IsNullOrWhiteSpace(instance.ApiKey)
+            && stored.BaseUrl == instance.BaseUrl?.Trim().TrimEnd('/'))
+            instance.ApiKey = stored.ApiKey;
         instance.WebhookToken = stored?.WebhookToken;
         instance.WebhookCallbackUrl = stored?.WebhookCallbackUrl;
         instance.WebhookAgentId = stored?.WebhookAgentId;
@@ -41,7 +44,8 @@ public static class ArrWebhookCredentials
     {
         if (type.Type != typeof(ArrInstanceSettings)) return;
         foreach (JsonPropertyInfo property in type.Properties.Where(property =>
-                     string.Equals(property.Name, nameof(ArrInstanceSettings.WebhookToken), StringComparison.OrdinalIgnoreCase)))
+            property.Name.Equals(nameof(ArrInstanceSettings.WebhookToken), StringComparison.OrdinalIgnoreCase) ||
+            property.Name.Equals(nameof(ArrInstanceSettings.ApiKey), StringComparison.OrdinalIgnoreCase)))
             property.ShouldSerialize = static (_, _) => false;
     }
 }

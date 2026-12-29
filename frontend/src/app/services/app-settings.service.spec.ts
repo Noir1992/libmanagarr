@@ -260,16 +260,17 @@ describe('AppSettingsService', () => {
   it('updates and deletes instances after successful responses without affecting the other application', async () => {
     await loadInstances();
     const updated = { ...instance(), name: 'Updated' };
+    const publicInstance = { id: updated.id, name: updated.name, baseUrl: updated.baseUrl };
     const saving = service.saveSonarrInstance(0, updated);
     http.expectOne('/api/settings/Sonarr/0').flush(null);
     await saving;
-    expect(service.sonarrInstances()).toEqual([updated]);
+    expect(service.sonarrInstances()).toEqual([publicInstance]);
     expect(service.radarrInstances()).toEqual([]);
 
     const deleting = service.deleteSonarrInstance(0);
     const request = http.expectOne('/api/settings/Sonarr/0');
     expect(request.request.method).toBe('DELETE');
-    expect(service.sonarrInstances()).toEqual([updated]);
+    expect(service.sonarrInstances()).toEqual([publicInstance]);
     request.flush(null);
     await deleting;
     expect(service.sonarrInstances()).toEqual([]);
@@ -299,12 +300,12 @@ describe('AppSettingsService', () => {
     expect(saveRequest.request.body).toEqual(saved);
     saveRequest.flush(null);
     await saving;
-    expect(service.seerrInstance()).toEqual(saved);
+    expect(service.seerrInstance()).toEqual({ id: saved.id, baseUrl: saved.baseUrl });
 
     const deleting = service.deleteSeerrInstance();
     const deleteRequest = http.expectOne('/api/settings/seerr');
     expect(deleteRequest.request.method).toBe('DELETE');
-    expect(service.seerrInstance()).toEqual(saved);
+    expect(service.seerrInstance()).toEqual({ id: saved.id, baseUrl: saved.baseUrl });
     deleteRequest.flush(null);
     await deleting;
     expect(service.seerrInstance()).toBeNull();

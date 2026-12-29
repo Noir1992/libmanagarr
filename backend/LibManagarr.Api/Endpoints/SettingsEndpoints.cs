@@ -125,6 +125,7 @@ public static class SettingsEndpoints
         if (!HasProperty(request, "sizeUnitSystem")) settings.SizeUnitSystem = currentSettings.SizeUnitSystem;
         if (!HasProperty(request, "authProtection")) settings.AuthProtection = currentSettings.AuthProtection;
         settings.LibraryFilterValues = currentSettings.LibraryFilterValues;
+        if (settings.Seerr is not null) PreserveSeerrCredentials(settings.Seerr, currentSettings.Seerr);
         foreach (ArrInstanceSettings instance in settings.SonarrInstances)
             ArrWebhookCredentials.Preserve(instance, currentSettings.SonarrInstances);
         foreach (ArrInstanceSettings instance in settings.RadarrInstances)
@@ -395,6 +396,22 @@ public static class SettingsEndpoints
         return TypedResults.Ok(seerrInstance);
     }
 
+    private static bool SameSeerrConnection(SeerrInstanceSettings stored, string id, string baseUrl) =>
+        stored.Id.Equals(id?.Trim(), StringComparison.OrdinalIgnoreCase) && stored.BaseUrl == baseUrl?.Trim().TrimEnd('/');
+
+    private static void PreserveSeerrCredentials(SeerrInstanceSettings instance, SeerrInstanceSettings? stored)
+    {
+        // These fields belong to the server and cannot be replaced by an instance form payload.
+        instance.WebhookSecret = stored?.WebhookSecret;
+        instance.WebhookCallbackUrl = stored?.WebhookCallbackUrl;
+        if (stored is not null && string.IsNullOrWhiteSpace(instance.ApiKey)
+            && SameSeerrConnection(stored, instance.Id, instance.BaseUrl))
+            instance.ApiKey = stored.ApiKey;
+        bool sameConnection = stored?.BaseUrl.TrimEnd('/') == instance.BaseUrl?.Trim().TrimEnd('/')
+            && stored?.ApiKey == instance.ApiKey?.Trim();
+        instance.WebhookConfigured = sameConnection ? stored?.WebhookConfigured : null;
+    }
+
     private static async Task<Results<NoContent, ValidationProblem>> SaveSeerrInstanceAsync(
         SeerrInstanceSettings instance,
         ISettingsService settingsService,
@@ -402,12 +419,7 @@ public static class SettingsEndpoints
     {
         using IDisposable updateLease = await settingsService.BeginUpdateAsync(cancellationToken);
         AppSettings currentSettings = await settingsService.GetAsync(cancellationToken);
-        // These fields belong to the server and cannot be replaced by an instance form payload.
-        instance.WebhookSecret = currentSettings.Seerr?.WebhookSecret;
-        instance.WebhookCallbackUrl = currentSettings.Seerr?.WebhookCallbackUrl;
-        bool sameConnection = currentSettings.Seerr?.BaseUrl.TrimEnd('/') == instance.BaseUrl?.Trim().TrimEnd('/')
-            && currentSettings.Seerr?.ApiKey == instance.ApiKey?.Trim();
-        instance.WebhookConfigured = sameConnection ? currentSettings.Seerr?.WebhookConfigured : null;
+        PreserveSeerrCredentials(instance, currentSettings.Seerr);
         currentSettings.Seerr = instance;
 
         Dictionary<string, string[]> validationErrors = AppSettingsValidator.ValidateSeerr(instance);
@@ -435,8 +447,24 @@ public static class SettingsEndpoints
     private static async Task<Results<Ok<TestConnectionResult>, ValidationProblem, ProblemHttpResult>> TestConnectionAsync(
         TestConnectionRequest request,
         ArrConnectionTestService connectionTestService,
+        ISettingsService settingsService,
         CancellationToken cancellationToken)
     {
+        ArrInstanceSettings instance = request.Instance;
+        if (string.IsNullOrWhiteSpace(instance.ApiKey))
+        {
+            AppSettings stored = await settingsService.GetSnapshotAsync(cancellationToken);
+            if (request.Kind == ArrApplicationKind.Seerr)
+            {
+                if (stored.Seerr is not null && SameSeerrConnection(stored.Seerr, instance.Id, instance.BaseUrl))
+                    instance.ApiKey = stored.Seerr.ApiKey;
+            }
+            else if (request.Kind is ArrApplicationKind.Sonarr or ArrApplicationKind.Radarr)
+            {
+                ArrWebhookCredentials.Preserve(instance, request.Kind == ArrApplicationKind.Sonarr
+                    ? stored.SonarrInstances : stored.RadarrInstances);
+            }
+        }
         Dictionary<string, string[]> validationErrors = AppSettingsValidator.ValidateConnectionRequest(request);
 
         if (validationErrors.Count > 0)

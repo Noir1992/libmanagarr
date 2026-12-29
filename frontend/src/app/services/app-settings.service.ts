@@ -273,7 +273,7 @@ export class AppSettingsService {
   async saveSeerrInstance(instance: SeerrInstanceSettings): Promise<void> {
     try {
       await firstValueFrom(this.http.put<void>(`${this.apiUrl}seerr`, instance));
-      this.seerrInstanceState.set(instance);
+      this.seerrInstanceState.set(this.withoutApiKey(instance));
       this.loadErrorState.set(null);
     } catch (error) {
       throw this.mapHttpError(error, this.i18n.t('settings.saveError'));
@@ -327,7 +327,7 @@ export class AppSettingsService {
   // identified without an instance name, so the name is optional here.
   async testConnection(
     kind: ArrApplicationKind,
-    instance: { id: string; name?: string; baseUrl: string; apiKey: string },
+    instance: { id: string; name?: string; baseUrl: string; apiKey?: string },
   ): Promise<TestArrInstanceConnectionResult> {
     try {
       return await firstValueFrom(
@@ -505,6 +505,12 @@ export class AppSettingsService {
     }
   }
 
+  private withoutApiKey<T extends ArrInstanceSettings | SeerrInstanceSettings>(instance: T): T {
+    const saved = { ...instance };
+    delete saved.apiKey;
+    return saved;
+  }
+
   private async saveInstanceScopedAsync(scope: ArrApplicationKind, index: number, instance: ArrInstanceSettings): Promise<void> {
     const endpointPath: string = `${this.apiUrl}${scope}/${index}`;
 
@@ -514,9 +520,9 @@ export class AppSettingsService {
         ...(scope === ARR_APPLICATION_KINDS.SONARR ? this.sonarrInstancesState() : this.radarrInstancesState()),
       ];
       if (index >= 0 && index < nextInstances.length) {
-        nextInstances[index] = instance;
+        nextInstances[index] = this.withoutApiKey(instance);
       } else {
-        nextInstances.push(instance);
+        nextInstances.push(this.withoutApiKey(instance));
       }
 
       if (scope === ARR_APPLICATION_KINDS.SONARR) {
