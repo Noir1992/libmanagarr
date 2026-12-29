@@ -304,6 +304,7 @@ describe('ConnectionDialog', () => {
     await dialog['save']();
     fixture.detectChanges();
     expect(root.textContent).toContain('Connection saved');
+    expect(dialog['form'].controls.apiKey.value).toBe('');
     expect(ref.close).not.toHaveBeenCalled();
     await dialog['save']();
     expect(settings.saveSeerrInstance).toHaveBeenCalledExactlyOnceWith({
