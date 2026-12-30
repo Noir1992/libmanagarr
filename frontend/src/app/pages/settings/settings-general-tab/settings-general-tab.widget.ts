@@ -1,3 +1,4 @@
+import { MatTooltip } from '@angular/material/tooltip';
 import { DateDisplayFormat, TimeDisplayFormat } from '../../../interfaces/general/date-time-format';
 import { SizeUnitSystem } from '../../../interfaces/general/size-unit-system';
 import {
@@ -50,6 +51,7 @@ function initialFieldState<T>(value: T): Record<GeneralField, T> {
 @Component({
   selector: 'app-settings-general-tab-widget',
   imports: [
+    MatTooltip,
     ReactiveFormsModule,
     MatSelectModule,
     FeedbackIconWidget,

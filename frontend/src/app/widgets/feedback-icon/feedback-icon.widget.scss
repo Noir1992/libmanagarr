@@ -20,6 +20,10 @@
     animation-name: fade-out;
   }
 
+  &.inline .feedback-icon.error {
+    pointer-events: auto;
+  }
+
   &.inline {
     display: flex;
     align-items: center;
@@ -64,7 +68,6 @@
   }
 
   &.error {
-    pointer-events: auto;
     color: var(--theme-danger-color);
   }
 }

@@ -23,7 +23,7 @@
         </div>
 
         <div class="field-control-wrap">
-          <mat-select id="task-schedule-mode" formControlName="scheduleMode">
+          <mat-select cdkFocusInitial id="task-schedule-mode" formControlName="scheduleMode">
             @for (mode of taskScheduleModes; track mode) {
               <mat-option [value]="mode">{{ taskScheduleModeLabels()[mode] }}</mat-option>
             }

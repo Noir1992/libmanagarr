@@ -1,3 +1,4 @@
+import { MatTooltip } from '@angular/material/tooltip';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, OnDestroy, Signal, signal, WritableSignal } from '@angular/core';
 import { FormControl, FormGroup, NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatInput } from '@angular/material/input';
@@ -33,7 +34,7 @@ const DEFAULT_AUTH_PROTECTION: AuthProtectionSettings = {
 
 @Component({
   selector: 'app-settings-security-tab-widget',
-  imports: [ReactiveFormsModule, FeedbackIconWidget, InfoIconWidget, MatInput],
+  imports: [MatTooltip, ReactiveFormsModule, FeedbackIconWidget, InfoIconWidget, MatInput],
   templateUrl: './settings-security-tab.widget.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './settings-security-tab.widget.scss',

@@ -192,6 +192,8 @@ describe('SettingsTasksTabWidget', () => {
     tasks.set([{ ...task('cleanup'), lastAttempt: { startedAt: '2026-01-01T10:00:00Z', succeeded, durationMs } }]);
     fixture.detectChanges();
     const status = fixture.nativeElement.querySelector(succeeded ? '.task-success' : '.task-failed');
+    expect(status.textContent.trim()).toBe(succeeded ? 'settings.tasks.success' : 'settings.tasks.failed');
+    expect(status.classList.contains(succeeded ? 'task-failed' : 'task-success')).toBe(false);
     expect(status.parentElement.textContent).toContain(label);
   });
 });

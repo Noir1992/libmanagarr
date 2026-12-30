@@ -10,7 +10,7 @@
   <div class="field" [formGroup]="form">
     <label for="request-decline-reason">{{ reasonLabel() }}</label>
     <div class="field-control-wrap">
-      <textarea matInput id="request-decline-reason" rows="3" formControlName="reason"></textarea>
+      <textarea cdkFocusInitial matInput id="request-decline-reason" rows="3" formControlName="reason"></textarea>
     </div>
   </div>
 </mat-dialog-content>

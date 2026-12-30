@@ -207,6 +207,7 @@ export class RequestsPage implements OnInit, OnDestroy {
     const update: SeerrRequestUpdate | undefined = await firstValueFrom(
       this.dialog
         .open(RequestEditDialogWidget, {
+          autoFocus: '.request-fields button:enabled, .request-fields mat-select:not([aria-disabled="true"])',
           data: { title: request.title, options },
           width: '480px',
           maxWidth: '95vw',

@@ -4,7 +4,7 @@ import { Clipboard } from '@angular/cdk/clipboard';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { openErrorToast, openSuccessToast } from '../../utils/feedback-toast-utils';
-import { ScrollingModule } from '@angular/cdk/scrolling';
+import { CdkVirtualScrollViewport, ScrollingModule } from '@angular/cdk/scrolling';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -39,6 +39,29 @@ const SORT_FIELDS: readonly LogSortField[] = ['timestamp', 'level', 'source', 'm
 const LOG_LEVELS: readonly AppLogLevel[] = ['Debug', 'Information', 'Warning', 'Error'];
 
 const SORT_KEY: string = 'sort:logs';
+
+// The API has no row IDs. Reuse each matching object once, including repeated identical messages,
+// so the table keeps its existing DOM nodes and keyboard focus during background refreshes.
+function reconcileLogs(previous: readonly LogEntry[], incoming: readonly LogEntry[]): readonly LogEntry[] {
+  if (
+    previous.length === incoming.length &&
+    previous.every((row, i) => {
+      const other = incoming[i];
+      return row.timestamp === other.timestamp && row.level === other.level && row.source === other.source && row.message === other.message;
+    })
+  )
+    return previous;
+  const key = ({ timestamp, level, source, message }: LogEntry) => JSON.stringify([timestamp, level, source, message]);
+  const matches = new Map<string, LogEntry[]>();
+  for (let i = previous.length - 1; i >= 0; i--) {
+    const entry = previous[i];
+    const id = key(entry);
+    const group = matches.get(id);
+    if (group) group.push(entry);
+    else matches.set(id, [entry]);
+  }
+  return incoming.map((entry) => matches.get(key(entry))?.pop() ?? entry);
+}
 
 // Levels sort by severity, not by the alphabetical order of their labels.
 function logSortValue(entry: LogEntry, column: string): SortValue {
@@ -84,6 +107,7 @@ export class LogsPage implements OnInit {
   private readonly appSettingsService: AppSettingsService = inject(AppSettingsService);
 
   /* Constants */
+  protected readonly trackLog = (_index: number, entry: LogEntry) => entry;
   protected readonly displayedColumns: readonly string[] = ['timestamp', 'level', 'source', 'message'];
 
   /* I18n signals */
@@ -168,6 +192,8 @@ export class LogsPage implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
   private requestId = 0;
   private refreshing = false;
+  private focusedLog?: { entry: LogEntry; cell: HTMLTableCellElement };
+  private pendingFocus?: { index: number; column: number };
   private filtersReady: boolean = false;
   private skipInitialRefreshEffect: boolean = true;
 
@@ -184,6 +210,31 @@ export class LogsPage implements OnInit {
   }
 
   /* Handlers */
+  protected rememberLogFocus(entry: LogEntry, event: FocusEvent): void {
+    if (event.target instanceof HTMLTableCellElement) this.focusedLog = { entry, cell: event.target };
+  }
+
+  // A new first row can temporarily push the focused row outside the virtual range.
+  protected restoreLogFocus(viewport: CdkVirtualScrollViewport): void {
+    const target = this.pendingFocus;
+    if (!target) return;
+    if (document.activeElement !== document.body) {
+      this.pendingFocus = undefined;
+      return;
+    }
+    const range = viewport.getRenderedRange();
+    if (target.index < range.start || target.index >= range.end) {
+      this.pendingFocus = undefined;
+      return;
+    }
+    const index = target.index - range.start;
+    const cell = viewport.elementRef.nativeElement.querySelectorAll<HTMLTableRowElement>('tbody tr')[index]?.cells[target.column];
+    if (cell) {
+      this.pendingFocus = undefined;
+      cell.focus({ preventScroll: true });
+    }
+  }
+
   protected onLogKeydown(event: KeyboardEvent): void {
     const cell = event.target;
     if (!(cell instanceof HTMLTableCellElement)) return;
@@ -255,7 +306,15 @@ export class LogsPage implements OnInit {
       const entries: readonly LogEntry[] = await this.appLogsService.loadLogs(startDateTime, endDateTime, levels);
       if (id !== this.requestId) return;
       this.loadError.set(null);
-      this.logsState.set(entries);
+      const next = background ? reconcileLogs(this.logsState(), entries) : entries;
+      if (next === this.logsState()) return;
+      this.logsState.set(next);
+      this.pendingFocus = undefined;
+      const focused = this.focusedLog;
+      if (background && focused && focused.cell === document.activeElement) {
+        const index = this.visibleLogs().indexOf(focused.entry);
+        if (index >= 0) this.pendingFocus = { index, column: focused.cell.cellIndex };
+      }
     } catch (error) {
       if (id !== this.requestId || (background && this.logsState().length)) return;
       this.loadError.set(

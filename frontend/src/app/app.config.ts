@@ -1,3 +1,4 @@
+import { MAT_TOOLTIP_DEFAULT_OPTIONS, MatTooltipDefaultOptions } from '@angular/material/tooltip';
 import { MatDialog } from '@angular/material/dialog';
 import { ApplicationConfig, inject, isDevMode, LOCALE_ID, provideAppInitializer, provideBrowserGlobalErrorListeners } from '@angular/core';
 import { provideHttpClient, withInterceptors, withXhr } from '@angular/common/http';
@@ -27,6 +28,11 @@ export const dialogDismissalProvider = provideAppInitializer(() => {
 export const appConfig: ApplicationConfig = {
   providers: [
     dialogDismissalProvider,
+    // Preserve native scrolling and text selection on touch devices.
+    {
+      provide: MAT_TOOLTIP_DEFAULT_OPTIONS,
+      useValue: { showDelay: 0, hideDelay: 0, touchendHideDelay: 1500, touchGestures: 'off' } satisfies MatTooltipDefaultOptions,
+    },
     provideBrowserGlobalErrorListeners(),
     provideHttpClient(withXhr(), withInterceptors([csrfTokenInterceptor, authSessionInterceptor])),
     provideRouter(appRoutes),

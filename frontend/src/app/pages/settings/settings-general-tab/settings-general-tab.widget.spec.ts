@@ -1,3 +1,4 @@
+import { tooltipMessage } from '../../../testing/tooltip-message';
 import { DateDisplayFormat, TimeDisplayFormat } from '../../../interfaces/general/date-time-format';
 import { SizeUnitSystem } from '../../../interfaces/general/size-unit-system';
 import { signal, WritableSignal } from '@angular/core';
@@ -291,7 +292,7 @@ describe('SettingsGeneralTabWidget', () => {
     const compiled: HTMLElement = fixture.nativeElement as HTMLElement;
 
     expect(fixture.componentInstance['fieldFeedbackMessage']('language')).toBe('Language is already used.');
-    expect(compiled.querySelector('#language-select.has-error')).toBeTruthy();
+    expect(tooltipMessage(compiled.querySelector('#language-select.has-error'))).toBe('Language is already used.');
     expect(compiled.querySelector('.field-error')).toBeTruthy();
     expect(compiled.textContent).toContain('Language is already used.');
   });

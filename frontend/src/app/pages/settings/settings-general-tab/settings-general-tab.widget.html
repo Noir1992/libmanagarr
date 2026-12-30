@@ -14,6 +14,7 @@
           <mat-select
             id="theme-select"
             formControlName="theme"
+            [matTooltip]="fieldFeedbackMessage('theme')"
             [class.has-error]="fieldFeedbackMessage('theme') !== null"
             [aria-labelledby]="'theme-select-label'"
           >
@@ -21,11 +22,7 @@
               <mat-option [value]="theme">{{ themeLabel(theme) }}</mat-option>
             }
           </mat-select>
-          <app-feedback-icon
-            [state]="generalFieldSavingState().theme ? 'loading' : fieldFeedback('theme')"
-            variant="overlay-space"
-            [tooltipText]="fieldFeedbackMessage('theme')"
-          />
+          <app-feedback-icon [state]="generalFieldSavingState().theme ? 'loading' : fieldFeedback('theme')" variant="overlay-space" />
         </div>
 
         @if (fieldFeedbackMessage('theme')) {
@@ -42,6 +39,7 @@
           <mat-select
             id="accent-color-select"
             formControlName="accentColor"
+            [matTooltip]="fieldFeedbackMessage('accentColor')"
             [class.has-error]="fieldFeedbackMessage('accentColor') !== null"
             [aria-labelledby]="'accent-color-select-label'"
             [attr.aria-describedby]="fieldFeedbackMessage('accentColor') ? 'accent-color-error' : null"
@@ -61,7 +59,6 @@
           <app-feedback-icon
             [state]="generalFieldSavingState().accentColor ? 'loading' : fieldFeedback('accentColor')"
             variant="overlay-space"
-            [tooltipText]="fieldFeedbackMessage('accentColor')"
           />
         </div>
 
@@ -85,6 +82,7 @@
           <mat-select
             id="language-select"
             formControlName="language"
+            [matTooltip]="fieldFeedbackMessage('language')"
             [class.has-error]="fieldFeedbackMessage('language') !== null"
             [aria-labelledby]="'language-select-label'"
           >
@@ -92,11 +90,7 @@
               <mat-option [value]="language">{{ languageLabel(language) }}</mat-option>
             }
           </mat-select>
-          <app-feedback-icon
-            [state]="generalFieldSavingState().language ? 'loading' : fieldFeedback('language')"
-            variant="overlay-space"
-            [tooltipText]="fieldFeedbackMessage('language')"
-          />
+          <app-feedback-icon [state]="generalFieldSavingState().language ? 'loading' : fieldFeedback('language')" variant="overlay-space" />
         </div>
 
         @if (fieldFeedbackMessage('language')) {
@@ -117,6 +111,7 @@
             <mat-select
               id="{{ field }}-select"
               [formControlName]="field"
+              [matTooltip]="fieldFeedbackMessage(field)"
               [class.has-error]="fieldFeedbackMessage(field) !== null"
               [aria-labelledby]="field + '-select-label'"
             >
@@ -124,11 +119,7 @@
                 <mat-option [value]="format">{{ formatLabel(format) }}</mat-option>
               }
             </mat-select>
-            <app-feedback-icon
-              [state]="generalFieldSavingState()[field] ? 'loading' : fieldFeedback(field)"
-              variant="overlay-space"
-              [tooltipText]="fieldFeedbackMessage(field)"
-            />
+            <app-feedback-icon [state]="generalFieldSavingState()[field] ? 'loading' : fieldFeedback(field)" variant="overlay-space" />
           </div>
 
           @if (fieldFeedbackMessage(field)) {
@@ -146,6 +137,7 @@
           <mat-select
             id="size-unit-select"
             formControlName="sizeUnitSystem"
+            [matTooltip]="fieldFeedbackMessage('sizeUnitSystem')"
             [class.has-error]="fieldFeedbackMessage('sizeUnitSystem') !== null"
             aria-labelledby="size-unit-select-label"
           >
@@ -156,7 +148,6 @@
           <app-feedback-icon
             [state]="generalFieldSavingState().sizeUnitSystem ? 'loading' : fieldFeedback('sizeUnitSystem')"
             variant="overlay-space"
-            [tooltipText]="fieldFeedbackMessage('sizeUnitSystem')"
           />
         </div>
         @if (fieldFeedbackMessage('sizeUnitSystem')) {

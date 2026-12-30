@@ -17,6 +17,7 @@
             class="no-spinners"
             type="number"
             formControlName="requestsPerMinute"
+            [matTooltip]="authProtectionFieldFeedbackMessage('requestsPerMinute')"
             [class.has-error]="authProtectionFieldError('requestsPerMinute') !== null"
             [min]="requestsPerMinuteLimits.min"
             [max]="requestsPerMinuteLimits.max"
@@ -25,7 +26,6 @@
           <app-feedback-icon
             [state]="authProtectionFieldSavingFor('requestsPerMinute') ? 'loading' : authProtectionFieldFeedback('requestsPerMinute')"
             variant="overlay"
-            [tooltipText]="authProtectionFieldFeedbackMessage('requestsPerMinute')"
           />
         </div>
 
@@ -47,6 +47,7 @@
             class="no-spinners"
             type="number"
             formControlName="maxFailedAttempts"
+            [matTooltip]="authProtectionFieldFeedbackMessage('maxFailedAttempts')"
             [class.has-error]="authProtectionFieldError('maxFailedAttempts') !== null"
             [min]="maxFailedAttemptsLimits.min"
             [max]="maxFailedAttemptsLimits.max"
@@ -55,7 +56,6 @@
           <app-feedback-icon
             [state]="authProtectionFieldSavingFor('maxFailedAttempts') ? 'loading' : authProtectionFieldFeedback('maxFailedAttempts')"
             variant="overlay"
-            [tooltipText]="authProtectionFieldFeedbackMessage('maxFailedAttempts')"
           />
         </div>
 

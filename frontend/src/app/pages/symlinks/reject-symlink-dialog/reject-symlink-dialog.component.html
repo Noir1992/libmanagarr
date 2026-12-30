@@ -13,7 +13,7 @@
   <div class="field" [formGroup]="form">
     <label for="symlink-reject-detail">{{ t('symlinks.reject.detail') }}</label>
     <div class="field-control-wrap">
-      <textarea matInput id="symlink-reject-detail" rows="3" formControlName="detail"></textarea>
+      <textarea cdkFocusInitial matInput id="symlink-reject-detail" rows="3" formControlName="detail"></textarea>
     </div>
   </div>
 </mat-dialog-content>

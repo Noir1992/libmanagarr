@@ -1,3 +1,4 @@
+import { MatTooltip } from '@angular/material/tooltip';
 import { ChangeDetectionStrategy, Component, effect, inject, OnDestroy, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { MatInputModule } from '@angular/material/input';
@@ -11,7 +12,7 @@ import { isTitleWhitespace, normalizeLeadingWords, trimTitleWhitespace } from '.
 
 @Component({
   selector: 'app-title-sorting-settings-card',
-  imports: [ReactiveFormsModule, MatInputModule, FeedbackIconWidget, InfoIconWidget],
+  imports: [MatTooltip, ReactiveFormsModule, MatInputModule, FeedbackIconWidget, InfoIconWidget],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './title-sorting-settings-card.widget.html',
   styleUrl: './title-sorting-settings-card.widget.scss',

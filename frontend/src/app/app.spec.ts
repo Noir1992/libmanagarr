@@ -123,6 +123,8 @@ describe('App', () => {
     expect(links).toHaveLength(3);
     links.forEach((link, index) => {
       const icon = link.querySelector('mat-icon')!.getBoundingClientRect();
+      expect(tooltipMessage(link.querySelector('.navigation-count'))).toBe('');
+      expect(tooltipMessage(link)).toBe(link.getAttribute('aria-label'));
       const count = badge(link);
       expect(count.height).toBeLessThan(expandedHeights[index]);
       expect(count.left).toBeLessThan(icon.right);
@@ -166,6 +168,7 @@ describe('App', () => {
   });
 
   it.each([false, true])('uses singular request and queue labels for one item (stale=%s)', async (stale) => {
+    stubNarrowViewport(false);
     TestBed.inject(RequestLiveService).snapshot.set({
       generation: 'one',
       revision: 1,
@@ -190,6 +193,7 @@ describe('App', () => {
   });
 
   it('marks the queue entry and the logo for a queue alone', async () => {
+    stubNarrowViewport(false);
     TestBed.inject(QueueLiveService).snapshot.set({ count: 1234, stale: false });
     const fixture = TestBed.createComponent(App);
     await fixture.whenStable();

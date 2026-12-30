@@ -445,6 +445,7 @@ test('bulk editing updates only the selected files and distributes episodes in f
   await dialog.getByRole('checkbox', { name: 'second.mkv' }).check();
   await bulk.click();
   await page.getByRole('option', { name: 'Quality', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Quality', exact: true }).locator('button.choice').first()).toBeFocused();
   await page.getByRole('button', { name: 'WEBDL-1080p' }).click();
   await expect(dialog.getByText('WEBDL-1080p')).toHaveCount(2);
   await expect(bulk).toHaveText('Edit selected files…');
@@ -514,6 +515,7 @@ test('movie import checks only selected files with their latest assignments', as
   await dialog.getByRole('checkbox', { name: 'sample.mkv' }).uncheck();
   await file.getByRole('button', { name: /Movie/ }).click();
   const movie = page.getByRole('dialog', { name: 'Movie', exact: true });
+  await expect(movie.getByRole('searchbox')).toBeFocused();
   await movie.getByRole('searchbox').fill('alpha');
   await movie.getByRole('button', { name: 'Alpha (2020)' }).press('Enter');
   await expect(file.getByText('Alpha (2020)')).toBeVisible();
@@ -529,6 +531,7 @@ test('movie import checks only selected files with their latest assignments', as
   await expect(file.locator('.badges .badge')).toHaveText(['English', 'German']);
   await file.getByRole('button', { name: /Release Group/ }).click();
   const group = page.getByRole('dialog', { name: 'Release Group', exact: true });
+  await expect(group.getByRole('textbox', { name: 'Release Group' })).toBeFocused();
   await group.getByRole('textbox', { name: 'Release Group' }).fill('  Example  ');
   await group.getByRole('button', { name: 'Apply' }).click();
   await expect(file.getByRole('button', { name: 'Release Group · Example' })).toBeVisible();
@@ -843,4 +846,15 @@ test('a failed delayed download unlocks the row without restoring its selection'
   await expect(row.getByRole('checkbox')).not.toBeChecked();
   await expect(all).toBeEnabled();
   await expect(all).not.toBeChecked();
+});
+
+test.describe('Android touch scrolling', () => {
+  test.use({ userAgent: 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36' });
+
+  test('allows native swipes starting on a queue title', async ({ page }) => {
+    await setup(page);
+    const title = page.locator('.queue-media-title').first();
+    await expect(title).toBeVisible();
+    await expect(title).toHaveCSS('touch-action', 'auto');
+  });
 });

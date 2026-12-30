@@ -39,15 +39,17 @@
         @if (noDataAvailable()) {
           <app-no-data-section [isFiltered]="isFiltered()" />
         } @else {
-          <cdk-virtual-scroll-viewport class="logs-table-viewport" [itemSize]="29">
+          <cdk-virtual-scroll-viewport #viewport class="logs-table-viewport" [itemSize]="29">
             <table
               mat-table
+              (contentChanged)="restoreLogFocus(viewport)"
               matSort
               [matSortActive]="sort().active"
               [matSortDirection]="sort().direction"
               (matSortChange)="onSortChanged($event)"
               fixedLayout
               [dataSource]="visibleLogs()"
+              [trackBy]="trackLog"
             >
               <ng-container matColumnDef="timestamp">
                 <th mat-header-cell *matHeaderCellDef mat-sort-header>{{ logsTimestampColumnLabel() }}</th>
@@ -74,7 +76,8 @@
               <tr mat-header-row *matHeaderRowDef="displayedColumns; sticky: true"></tr>
               <tr
                 mat-row
-                *matRowDef="let _; columns: displayedColumns"
+                *matRowDef="let entry; columns: displayedColumns"
+                (focusin)="rememberLogFocus(entry, $event)"
                 aria-keyshortcuts="Shift+F10 ContextMenu"
                 (keydown)="onLogKeydown($event)"
                 (contextmenu)="captureLogText($event)"

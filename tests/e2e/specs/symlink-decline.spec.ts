@@ -20,6 +20,7 @@ test('E16: a declined pair stays declined through another sync and changes nothi
 
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByText('Decline the pair', { exact: true })).toBeVisible();
+  await expect(dialog.getByLabel('Reason (optional)', { exact: true })).toBeFocused();
   await dialog.getByLabel('Reason (optional)', { exact: true }).fill('Belongs to the series, not to this shelf');
   await dialog.getByRole('button', { name: 'Decline', exact: true }).click();
   await expect(dialog).toBeHidden();

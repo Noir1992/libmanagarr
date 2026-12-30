@@ -75,7 +75,7 @@
                 class="navigation-count"
                 [class.is-stale]="item.stale"
                 matTooltipPosition="right"
-                [matTooltip]="item.countLabel"
+                [matTooltip]="navigationOpen() ? item.countLabel : null"
                 aria-hidden="true"
                 >{{ item.badge }}</span
               >
