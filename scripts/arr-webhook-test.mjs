@@ -33,7 +33,7 @@ const env = {
   E2E_ARTIFACTS: artifacts,
   E2E_OFFLINE: 'true',
   E2E_APP_IMAGE: 'mcr.microsoft.com/dotnet/sdk:10.0',
-  E2E_RUNNER_IMAGE: 'node:22',
+  E2E_RUNNER_IMAGE: 'node:26',
   E2E_SONARR_IMAGE: versions.images.sonarr,
   E2E_RADARR_IMAGE: versions.images.radarr,
   E2E_SEERR_IMAGE: versions.images.seerr,

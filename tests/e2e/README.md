@@ -7,7 +7,7 @@ directories, indexers and downloaders are never used.
 ## Local ARR webhook and download tests
 
 Run the following commands **from the repository root**. They work in PowerShell
-and on Linux. Requirements: Node.js 22 or newer, npm 11, the .NET 10 SDK, and a
+and on Linux. Requirements: Node.js 26 or newer, npm 11, the .NET 10 SDK, and a
 running Docker engine with Linux containers and Docker Compose v2.
 
 For a fresh checkout, prepare the build/test tools once:
@@ -35,7 +35,7 @@ tools, Chromium, baseline checksums, Docker/Compose and cached Docker images.
 It does not start containers or tests. Missing prerequisites are reported with
 their setup commands. In particular, if an image is missing, it prints the exact
 `docker pull …` command to fetch that image deliberately once. Required cached
-images are `mcr.microsoft.com/dotnet/sdk:10.0`, `node:22`, and the Sonarr/Radarr
+images are `mcr.microsoft.com/dotnet/sdk:10.0`, `node:26`, and the Sonarr/Radarr
 image digests in `versions.json`. Seerr is not needed for these local ARR tests.
 
 The combined command runs the extended ARR probe first, then the three browser
@@ -101,7 +101,7 @@ covered by isolated backend tests with simulated HTTP responses and a fake clock
 
 ## Running locally (Windows and Linux)
 
-Requirements: Node.js 22 or newer, npm, Docker with Linux containers and Compose
+Requirements: Node.js 26 or newer, npm, Docker with Linux containers and Compose
 v2 or newer. Docker Desktop has to be running. Run these commands inside
 `tests/e2e`:
 

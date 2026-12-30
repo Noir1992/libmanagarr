@@ -153,7 +153,7 @@ try {
   }
 
   const npm = JSON.parse(readFileSync(join(source, 'frontend/package.json'), 'utf8')).packageManager;
-  const js = (name, dir, cmd, count) => check(name, dir, 'npx', ['--yes', '--package=node@22', '--package=' + npm, '-c', cmd], count);
+  const js = (name, dir, cmd, count) => check(name, dir, 'npx', ['--yes', '--package=node@26', '--package=' + npm, '-c', cmd], count);
   if (selected.has('frontend')) {
     if (js('frontend-install', 'frontend', 'npm ci --ignore-scripts')) {
       js('frontend-lint', 'frontend', 'npm run lint');
@@ -177,8 +177,8 @@ try {
   }
   if (selected.has('e2e')) {
     const onHost = existsSync('/.flatpak-info') && !installed('docker');
-    const command = onHost ? ['flatpak-spawn', '--host', 'env', 'CI=true', 'npm'] : ['npm'];
-    check('e2e', 'tests/e2e', command[0], [...command.slice(1), 'run', 'e2e', '--', '--suite', 'full']);
+    const command = onHost ? ['flatpak-spawn', '--host', 'env', 'CI=true', 'npx'] : ['npx'];
+    check('e2e', 'tests/e2e', command[0], [...command.slice(1), '--yes', '--package=node@26', '--package=' + npm, '-c', 'npm run e2e -- --suite full']);
     const artifacts = join(source, 'tests/e2e/artifacts');
     if (existsSync(artifacts)) renameSync(artifacts, join(run, 'artifacts'));
   }
