@@ -7,7 +7,7 @@ namespace LibManagarr.Api.Services;
 public sealed record SeerrWebhookStatus(bool Configured, bool ForeignConfiguration, string? CallbackUrl, bool Reachable, bool HasWebhook = false);
 public sealed record ConfigureSeerrWebhookRequest(string CallbackUrl);
 
-public sealed class SeerrWebhookService(ISettingsService settings, SeerrClient client, RequestUpdateSignals signals, ArrWebhookOperations operations)
+public sealed class SeerrWebhookService(ISettingsService settings, SeerrClient client, RequestUpdateSignals signals, ArrWebhookOperations operations, WebhookCheck check)
 {
     public const int EventMask = 4318;
     public const string Payload = "{\"notification_type\":\"{{notification_type}}\"}";
@@ -59,13 +59,7 @@ public sealed class SeerrWebhookService(ISettingsService settings, SeerrClient c
         remote["types"] = EventMask;
         options["webhookUrl"] = callback.AbsoluteUri;
         options["authHeader"] = instance.WebhookSecret;
-        string challenge = Guid.NewGuid().ToString("N");
-        options["jsonPayload"] = new JsonObject
-        {
-            ["notification_type"] = "{{notification_type}}",
-            ["verification"] = challenge
-        }.ToJsonString();
-        await VerifyDeliveryAsync(instance, remote, challenge, token);
+        await VerifyDeliveryAsync(instance, remote, token);
 
         if (!unchanged)
         {
@@ -78,12 +72,33 @@ public sealed class SeerrWebhookService(ISettingsService settings, SeerrClient c
         }
         instance.WebhookConfigured = IsConfigured(remote, instance);
         await settings.SaveAsync(current, token);
+        if (instance.WebhookConfigured == true) await check.ClearAsync(ArrApplicationKind.Seerr, instance.Id, token);
         signals.Request();
         return Status(remote, instance);
     }
 
-    private async Task VerifyDeliveryAsync(SeerrInstanceSettings instance, JsonObject test, string challenge, CancellationToken token)
+    public async Task CheckAsync(CancellationToken token)
     {
+        using IDisposable lease = await settings.BeginUpdateAsync(token);
+        var instance = (await settings.GetSnapshotAsync(token)).Seerr;
+        if (string.IsNullOrEmpty(instance?.WebhookCallbackUrl)) return;
+        await check.RunAsync(ArrApplicationKind.Seerr, instance.Id, async () =>
+        {
+            var remote = await client.GetWebhookAsync(instance, token);
+            if (!IsOwned(remote, instance) || remote["enabled"]?.GetValue<bool>() != true) return false;
+            await VerifyDeliveryAsync(instance, remote, token);
+            return true;
+        }, token);
+    }
+
+    private async Task VerifyDeliveryAsync(SeerrInstanceSettings instance, JsonObject test, CancellationToken token)
+    {
+        string challenge = Guid.NewGuid().ToString("N");
+        test["options"]!["jsonPayload"] = new JsonObject
+        {
+            ["notification_type"] = "{{notification_type}}",
+            ["verification"] = challenge
+        }.ToJsonString();
         try
         {
             await operations.VerifyAsync(ArrApplicationKind.Seerr, instance.Id, challenge,
@@ -93,15 +108,15 @@ public sealed class SeerrWebhookService(ISettingsService settings, SeerrClient c
         {
             throw new ApiProblemException(502, "Seerr webhook test failed",
                 $"Seerr returned HTTP {(int)error.StatusCode} during the webhook test. " +
-                "The Webhook Base URL must point to LibManagarr. Check that the proxy forwards POST /api/seerr/events and the Authorization header without a login redirect.");
+                "The Webhook Base URL must point to LibManagarr. Check that the proxy forwards POST /api/seerr/events and the Authorization header without a login redirect.", WebhookIssueReason.RequestRejected);
         }
         catch (HttpRequestException)
         {
-            throw new ApiProblemException(502, "Seerr unavailable", "LibManagarr could not reach Seerr to send the test notification.");
+            throw new ApiProblemException(502, "Seerr unavailable", "LibManagarr could not reach Seerr to send the test notification.", WebhookIssueReason.InstanceUnreachable);
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested)
         {
-            throw new ApiProblemException(504, "Seerr webhook test timed out", "Seerr did not respond in time to the webhook test.");
+            throw new ApiProblemException(504, "Seerr webhook test timed out", "Seerr did not respond in time to the webhook test.", WebhookIssueReason.InstanceUnreachable);
         }
     }
 
@@ -129,6 +144,7 @@ public sealed class SeerrWebhookService(ISettingsService settings, SeerrClient c
         instance.WebhookCallbackUrl = null;
         instance.WebhookSecret = null;
         await settings.SaveAsync(current, token);
+        await check.ClearAsync(ArrApplicationKind.Seerr, instance.Id, token);
         signals.SettingsChanged();
     }
 

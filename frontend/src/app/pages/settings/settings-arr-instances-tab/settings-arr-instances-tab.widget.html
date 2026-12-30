@@ -45,6 +45,9 @@
                   <span class="badge">{{ i18n.t(enabled ? 'settings.push.on' : 'settings.push.off') }}</span>
                 </span>
               </button>
+              @if (warning(group.kind, instance.id); as message) {
+                <app-info-icon iconName="warning" tone="warning" [messageText]="message" [ariaLabel]="instance.name + ' – ' + message" />
+              }
             </article>
           } @empty {
             <p class="instance-empty-state">{{ i18n.t('common.noInstanceConfigured') }}</p>

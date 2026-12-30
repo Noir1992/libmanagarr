@@ -6,7 +6,7 @@ using LibManagarr.Api.Models;
 namespace LibManagarr.Api.Services;
 
 public sealed class ArrWebhookService(ISettingsService settings, ArrNotificationClient client,
-    ArrWebhookOperations operations, TimeProvider clock)
+    ArrWebhookOperations operations, TimeProvider clock, WebhookCheck check)
 {
     private static readonly HashSet<string> EnabledEvents = ["onGrab", "onDownload", "onUpgrade", "onImportComplete", "onRename",
         "onSeriesAdd", "onSeriesDelete", "onEpisodeFileDelete", "onEpisodeFileDeleteForUpgrade", "onMovieAdded", "onMovieDelete",
@@ -38,6 +38,25 @@ public sealed class ArrWebhookService(ISettingsService settings, ArrNotification
         }
     }
 
+    public async Task CheckAsync(ArrApplicationKind kind, string id, CancellationToken token)
+    {
+        await operations.Gate.WaitAsync(token);
+        try
+        {
+            var instance = Instances(await settings.GetSnapshotAsync(token), kind).FirstOrDefault(value => value.Id == id);
+            if (instance?.WebhookAgentId is null) return;
+            await check.RunAsync(kind, id, async () =>
+            {
+                var agent = Owned(instance, await AgentsAsync(instance, token))
+                    .FirstOrDefault(value => value["id"]?.GetValue<int>() == instance.WebhookAgentId);
+                if (agent is null || Url(agent) != instance.WebhookCallbackUrl) return false;
+                await VerifyAsync(kind, instance, agent, token);
+                return true;
+            }, token);
+        }
+        finally { operations.Gate.Release(); }
+    }
+
     public async Task<ArrWebhookStatus> ConfigureAsync(ArrApplicationKind kind, string id, ConfigureArrWebhookRequest request, CancellationToken token)
     {
         string desired = CallbackUrl(request.CallbackBaseUrl, id);
@@ -57,6 +76,7 @@ public sealed class ArrWebhookService(ISettingsService settings, ArrNotification
             {
                 await VerifyAsync(kind, instance, owned.Single(), token);
                 await MarkVerifiedAsync(kind, instance, origin, token);
+                await check.ClearAsync(kind, id, token);
                 return status;
             }
 
@@ -98,6 +118,7 @@ public sealed class ArrWebhookService(ISettingsService settings, ArrNotification
             await MarkVerifiedAsync(kind, instance, origin, token);
             foreach (JsonObject duplicate in owned.Where(value => value["id"]!.GetValue<int>() != agentId))
                 await client.SendAsync(instance, HttpMethod.Delete, duplicate["id"]!.GetValue<int>().ToString(CultureInfo.InvariantCulture), null, token);
+            await check.ClearAsync(kind, id, token);
             return await GetAsync(kind, id, request.CallbackBaseUrl, token, origin);
         }
         finally { operations.Gate.Release(); }
@@ -138,6 +159,7 @@ public sealed class ArrWebhookService(ISettingsService settings, ArrNotification
                 current.WebhookToken = null; current.WebhookCallbackUrl = null;
                 current.WebhookAgentId = null; current.WebhookVerifiedAt = null; current.WebhookApplicationOrigin = null;
             }, token);
+            await check.ClearAsync(kind, id, token);
         }
         finally { operations.Gate.Release(); }
     }

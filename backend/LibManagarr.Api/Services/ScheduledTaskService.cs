@@ -21,7 +21,9 @@ public sealed class ScheduledTaskService(IScheduledTaskStore store, ScheduledTas
 
     public async Task<ScheduledTask> UpdateAsync(string key, ScheduledTaskUpdateRequest request, CancellationToken token)
     {
-        if (RequireDefinition(key).ReadOnly) throw new ScheduledTaskException(403, "This task is read-only.");
+        var definition = RequireDefinition(key);
+        if (!definition.CanDisable && !request.Enabled) throw new ScheduledTaskException(400, "This task cannot be disabled.");
+        if (definition.ReadOnly) throw new ScheduledTaskException(403, "This task is read-only.");
         if (Validate(request).Count > 0) throw new ScheduledTaskException(400, "Invalid task configuration.");
         ScheduledTask task = await GetAsync(key, token);
         if (task.Revision != request.Revision) throw new ScheduledTaskException(409, "The task was changed. Reload it before saving.");
@@ -71,6 +73,7 @@ public sealed class ScheduledTaskService(IScheduledTaskStore store, ScheduledTas
     {
         ScheduledTaskDefinition definition = RequireDefinition(task.TaskKey);
         task.ReadOnly = definition.ReadOnly;
+        task.CanDisable = definition.CanDisable;
         task.CanRunManually = definition.CanRunManually;
         return task;
     }

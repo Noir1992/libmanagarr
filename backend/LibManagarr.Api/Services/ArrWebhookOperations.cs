@@ -23,7 +23,7 @@ public sealed class ArrWebhookOperations
         }
         catch (TimeoutException)
         {
-            throw new ApiProblemException(502, "Webhook not verified", "No authenticated test callback was received. Check the callback address and token header.");
+            throw new ApiProblemException(502, "Webhook not verified", "No authenticated test callback was received. Check the callback address and token header.", WebhookIssueReason.CallbackNotReceived);
         }
         finally { pending.TryRemove(key, out _); }
     }

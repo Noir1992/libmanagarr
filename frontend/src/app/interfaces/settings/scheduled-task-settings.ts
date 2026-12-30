@@ -5,6 +5,7 @@ export interface ScheduledTaskSettings {
   lastAttempt?: { startedAt: string; succeeded: boolean; durationMs: number } | null;
   taskKey: string;
   revision: number;
+  canDisable: boolean;
   canRunManually: boolean;
   enabled: boolean;
   readOnly: boolean;

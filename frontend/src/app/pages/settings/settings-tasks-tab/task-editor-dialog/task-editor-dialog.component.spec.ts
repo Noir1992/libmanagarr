@@ -28,6 +28,7 @@ describe('TaskEditorDialogComponent', () => {
           useValue: {
             taskKey: 'thirdTask',
             revision: 3,
+            canDisable: true,
             canRunManually: true,
             enabled: true,
             readOnly: false,
@@ -67,6 +68,14 @@ describe('TaskEditorDialogComponent', () => {
     }).compileComponents();
 
     fixture = TestBed.createComponent(TaskEditorDialogComponent);
+  });
+
+  it('disables only the enabled switch for protected tasks', () => {
+    TestBed.inject(MAT_DIALOG_DATA).canDisable = false;
+    const view = TestBed.createComponent(TaskEditorDialogComponent);
+    view.detectChanges();
+    expect(view.componentInstance['taskForm'].controls.enabled.disabled).toBe(true);
+    expect(view.componentInstance['taskForm'].controls.scheduleMode.enabled).toBe(true);
   });
 
   it('should only save when the user clicks save', async () => {

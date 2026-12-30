@@ -1,4 +1,7 @@
 import { RemoveJellyfinChoice, RemoveJellyfinData, RemoveJellyfinDialog } from './jellyfin/remove-jellyfin-dialog/remove-jellyfin.dialog';
+import { WebhookIssuesService } from '../../../services/webhook-issues.service';
+import { WebhookIssue } from '../../../interfaces/settings/webhook-issue';
+import { InfoIconWidget } from '../../../widgets/info-icon/info-icon.widget';
 import { NgOptimizedImage } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
@@ -26,7 +29,7 @@ const dialogOptions = { width: '480px', maxWidth: '95vw', panelClass: 'libmanaga
 
 @Component({
   selector: 'app-settings-arr-instances-tab-widget',
-  imports: [MatButtonModule, MatTooltipModule, NgOptimizedImage],
+  imports: [MatButtonModule, MatTooltipModule, NgOptimizedImage, InfoIconWidget],
   templateUrl: './settings-arr-instances-tab.widget.html',
   styleUrl: './settings-arr-instances-tab.widget.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -50,6 +53,19 @@ export class SettingsArrInstancesTabWidget implements OnInit {
   });
   protected readonly loaded = signal(false);
   protected readonly failed = signal(false);
+  private readonly issueService = inject(WebhookIssuesService);
+  private readonly issues = signal<WebhookIssue[]>([]);
+
+  protected warning(kind: ConnectionKind, id: string): string | undefined {
+    const issue = this.issues().find((item) => item.kind === kind && item.instanceId === id);
+    if (!issue) return undefined;
+    return `${this.i18n.t('settings.push.label')} – ${this.i18n.t(`webhook.${issue.reason}`)}. ${this.i18n.t('webhook.checked')} ${this.settings.formatDate(issue.lastCheckedAt, 'medium')}`;
+  }
+
+  private async loadIssues(): Promise<void> {
+    this.issues.set(await this.issueService.load().catch(() => []));
+  }
+
   private editor?: ConnectionDialog;
 
   ngOnInit(): void {
@@ -58,7 +74,12 @@ export class SettingsArrInstancesTabWidget implements OnInit {
 
   protected async load(): Promise<void> {
     this.failed.set(false);
-    const results = await Promise.allSettled([this.settings.loadInstances(), this.settings.loadSeerrInstance(), this.jellyfin.load()]);
+    const results = await Promise.allSettled([
+      this.settings.loadInstances(),
+      this.settings.loadSeerrInstance(),
+      this.jellyfin.load(),
+      this.loadIssues(),
+    ]);
     if (results.some((result) => result.status === 'rejected')) {
       this.failed.set(true);
       return;
@@ -96,7 +117,7 @@ export class SettingsArrInstancesTabWidget implements OnInit {
         autoFocus: 'first-heading',
       });
       this.editor = dialog.componentInstance;
-      if (!(await firstValueFrom(dialog.afterClosed()))) return;
+      if (!(await firstValueFrom(dialog.afterClosed()))) return this.loadIssues();
     } finally {
       this.editor = undefined;
     }

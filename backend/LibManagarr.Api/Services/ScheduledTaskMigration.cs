@@ -53,7 +53,7 @@ internal sealed class ScheduledTaskMigration(StoragePaths paths, ScheduledTaskCa
         JsonObject? legacy = migrated ? null : FindProperty(original, "scheduledTasks")?.AsObject();
         foreach (ScheduledTaskDefinition definition in catalog.Definitions)
         {
-            if (await InitializeExistingAsync(connection, transaction, definition.TaskKey, cancellationToken)) continue;
+            if (await InitializeExistingAsync(connection, transaction, definition, cancellationToken)) continue;
             ScheduledTaskSettings settings = definition.CreateDefaults();
             if (!migrated)
             {
@@ -72,6 +72,7 @@ internal sealed class ScheduledTaskMigration(StoragePaths paths, ScheduledTaskCa
                 }
                 await ImportRunStateAsync(connection, transaction, definition.TaskKey, settings, cancellationToken);
             }
+            if (!definition.CanDisable) settings.Enabled = true;
             ScheduledTask task = new()
             {
                 TaskKey = definition.TaskKey, Enabled = settings.Enabled, ScheduleMode = settings.ScheduleMode,
@@ -190,21 +191,21 @@ internal sealed class ScheduledTaskMigration(StoragePaths paths, ScheduledTaskCa
         return Convert.ToInt64(await command.ExecuteScalarAsync(token)) > 0;
     }
 
-    private async Task<bool> InitializeExistingAsync(SqliteConnection connection, SqliteTransaction transaction, string key, CancellationToken token)
+    private async Task<bool> InitializeExistingAsync(SqliteConnection connection, SqliteTransaction transaction, ScheduledTaskDefinition definition, CancellationToken token)
     {
         using SqliteCommand command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = "SELECT * FROM scheduled_tasks WHERE task_key=$key";
-        command.Parameters.AddWithValue("$key", key);
+        command.Parameters.AddWithValue("$key", definition.TaskKey);
         ScheduledTask existing;
         await using (SqliteDataReader reader = await command.ExecuteReaderAsync(token))
         {
             if (!await reader.ReadAsync(token)) return false;
             existing = SqliteScheduledTaskStore.Read(reader);
         }
-        if (existing.Enabled && existing.NextRunAt is null)
+        if ((existing.Enabled || !definition.CanDisable) && existing.NextRunAt is null)
         {
-            command.CommandText = "UPDATE scheduled_tasks SET next_run_at=$next WHERE task_key=$key AND next_run_at IS NULL";
+            command.CommandText = "UPDATE scheduled_tasks SET enabled=1, next_run_at=$next WHERE task_key=$key AND next_run_at IS NULL";
             command.Parameters.AddWithValue("$next", SqliteScheduledTaskStore.Timestamp(
                 ScheduleCalculator.GetNextRunAt(existing, clock.GetUtcNow(), clock.LocalTimeZone)));
             await command.ExecuteNonQueryAsync(token);

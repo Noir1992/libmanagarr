@@ -123,7 +123,7 @@ export class SettingsTasksTabWidget implements OnInit, CanDeactivateWithPendingC
   }
 
   protected async toggleTaskEnabledAsync(row: ScheduledTaskSettings, enabled: boolean): Promise<void> {
-    if (row.readOnly || this.taskService.states()[row.taskKey]?.saving) return;
+    if (row.readOnly || !row.canDisable || this.taskService.states()[row.taskKey]?.saving) return;
     try {
       await this.taskService.save({ ...row, enabled });
     } catch {

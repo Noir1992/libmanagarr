@@ -3,8 +3,11 @@ namespace LibManagarr.Api.Models;
 public sealed class ApiProblemException(
     int statusCode,
     string title,
-    string detail) : Exception(detail)
+    string detail,
+    WebhookIssueReason? webhookReason = null) : Exception(detail)
 {
+    public WebhookIssueReason? WebhookReason { get; } = webhookReason;
+
     public int StatusCode { get; } = statusCode;
 
     public string Title { get; } = title;

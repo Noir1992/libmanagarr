@@ -1,3 +1,4 @@
+import { WebhookIssuesService } from '../../../services/webhook-issues.service';
 import { TestBed } from '@angular/core/testing';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatDialog, MatDialogRef } from '@angular/material/dialog';
@@ -13,7 +14,9 @@ import { RemoveConnectionDialog } from './remove-connection-dialog';
 
 describe('SettingsArrInstancesTabWidget', () => {
   const instance = { id: 'a', name: 'Movies', baseUrl: 'https://movies', apiKey: 'secret' };
+  const issues = { load: vi.fn() };
   const settings = {
+    formatDate: () => '12:30',
     loadInstances: vi.fn(),
     loadSeerrInstance: vi.fn(),
     radarrInstances: () => [instance, { ...instance, name: 'Family', id: 'b' }],
@@ -37,6 +40,7 @@ describe('SettingsArrInstancesTabWidget', () => {
   async function render() {
     TestBed.configureTestingModule({
       providers: [
+        { provide: WebhookIssuesService, useValue: issues },
         { provide: JellyfinConnectionsService, useValue: jellyfin },
         { provide: AppSettingsService, useValue: settings },
         { provide: RequestsService, useValue: requests },
@@ -56,9 +60,30 @@ describe('SettingsArrInstancesTabWidget', () => {
   }
   beforeEach(() => {
     vi.resetAllMocks();
+    issues.load.mockResolvedValue([]);
     jellyfin.servers.mockReturnValue([]);
     settings.seerrInstance.mockReturnValue({ ...instance, id: 's' });
     open.mockReturnValue({ afterClosed: () => of(undefined) });
+  });
+
+  it('shows a separate accessible warning until the dialog closes after repair', async () => {
+    issues.load.mockResolvedValueOnce([{ kind: 'Radarr', instanceId: 'a', reason: 'WebhookMissing', lastCheckedAt: '2026-01-01' }]);
+    await render();
+    expect(root.querySelectorAll('app-info-icon')).toHaveLength(1);
+    const button = root.querySelector<HTMLButtonElement>('article[aria-label="Movies"] > app-info-icon button')!;
+    expect(button.getAttribute('aria-label')).toContain('12:30');
+    button.focus();
+    button.click();
+    expect(open).not.toHaveBeenCalled();
+    await tab['edit'](tab['groups']()[0], 0);
+    TestBed.tick();
+    expect(root.querySelector('app-info-icon')).toBeNull();
+  });
+
+  it('keeps connections available when issues cannot be loaded', async () => {
+    issues.load.mockRejectedValueOnce(new Error());
+    await render();
+    expect(root.querySelectorAll('article')).toHaveLength(4);
   });
 
   it('displays saved webhook states without contacting remote systems', async () => {

@@ -9,6 +9,7 @@ public sealed class ScheduledTask : ScheduledTaskSettings
     public TaskAttempt? LastAttempt { get; set; }
     public string TaskKey { get; set; } = "";
     public long Revision { get; set; }
+    public bool CanDisable { get; set; } = true;
     public bool CanRunManually { get; set; }
 }
 

@@ -14,6 +14,43 @@ namespace LibManagarr.Api.Tests.Endpoints;
 [Collection("auth-host")]
 public sealed class ScheduledTaskApiTests
 {
+    [Fact]
+    public async Task WebhookCheckAllowsScheduleChangesAndManualRunsButRejectsDisabling()
+    {
+        using AuthTestAppFactory factory = new();
+        using HttpClient client = factory.CreateClient();
+        const string route = "/api/settings/tasks/webhookCheck";
+        const string issues = "/api/settings/webhook-issues";
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync(issues)).StatusCode);
+        await SetupAsync(client);
+        var payload = Configuration();
+        payload["enabled"] = false;
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync(route, payload)).StatusCode);
+        using var update = await client.PutAsJsonAsync(route, Configuration());
+        var result = await update.Content.ReadFromJsonAsync<JsonObject>();
+        Assert.False(result!["canDisable"]!.GetValue<bool>());
+        Assert.Equal(2, result["intervalValue"]!.GetValue<int>());
+        var store = factory.Services.GetRequiredService<IWebhookIssueStore>();
+        var now = factory.FakeTime.GetUtcNow();
+        var settings = factory.Services.GetRequiredService<ISettingsService>();
+        var id = Guid.CreateVersion7().ToString();
+        await settings.UpdateAsync(app => app.SonarrInstances.Add(new()
+        {
+            Id = id, Name = "Series", BaseUrl = "http://sonarr", ApiKey = "private", WebhookAgentId = 4
+        }), default);
+        WebhookIssue issue = new(ArrApplicationKind.Sonarr, id, WebhookIssueReason.WebhookMissing, null, now, now);
+        await store.SaveAsync(issue, default);
+        var visible = Assert.Single((await client.GetFromJsonAsync<JsonArray>(issues))!);
+        Assert.Equal("Sonarr", visible!["kind"]!.GetValue<string>());
+        Assert.Equal("WebhookMissing", visible["reason"]!.GetValue<string>());
+        Assert.Equal(id, visible["instanceId"]!.GetValue<string>());
+        Assert.DoesNotContain("private", visible.ToJsonString());
+        await settings.UpdateAsync(app => app.SonarrInstances.Clear(), default);
+        Assert.Empty((await client.GetFromJsonAsync<JsonArray>(issues))!);
+        (await client.PostAsync(route + "/run", null)).EnsureSuccessStatusCode();
+        Assert.Empty(await store.GetAllAsync(default));
+    }
+
     private const string TaskRoute = "/api/settings/tasks/arrDataSync";
 
     [Fact]
@@ -37,7 +74,7 @@ public sealed class ScheduledTaskApiTests
         using HttpClient client = factory.CreateClient();
         await SetupAsync(client);
         JsonArray tasks = (await client.GetFromJsonAsync<JsonArray>("/api/settings/tasks"))!;
-        Assert.Equal(5, tasks.Count);
+        Assert.Equal(6, tasks.Count);
         Assert.Contains(tasks, task => task!["taskKey"]!.GetValue<string>() == "watchDataSync");
         JsonObject sync = tasks.Single(task => task!["taskKey"]!.GetValue<string>() == "arrDataSync")!.AsObject();
         JsonObject cleanup = tasks.Single(task => task!["taskKey"]!.GetValue<string>() == "cleanup")!.AsObject();

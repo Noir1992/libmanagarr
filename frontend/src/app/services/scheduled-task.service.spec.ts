@@ -13,6 +13,7 @@ describe('ScheduledTaskService', () => {
     revision,
     enabled: true,
     readOnly: false,
+    canDisable: true,
     canRunManually: true,
     scheduleMode: 'Interval',
     intervalUnit: 'Hour',

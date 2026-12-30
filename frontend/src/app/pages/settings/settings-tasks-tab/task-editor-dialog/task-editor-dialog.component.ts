@@ -104,7 +104,7 @@ export class TaskEditorDialogComponent {
     task: TaskFormGroup;
   }> = this.formBuilder.group({
     task: this.formBuilder.group({
-      enabled: this.formBuilder.control<boolean>(this.task.enabled),
+      enabled: this.formBuilder.control<boolean>({ value: this.task.enabled, disabled: !this.task.canDisable }),
       scheduleMode: this.formBuilder.control<SettingsScheduleMode>(this.task.scheduleMode),
       intervalUnit: new FormControl<SettingsIntervalUnit | null>(this.task.intervalUnit),
       intervalValue: new FormControl<number | null>(this.task.intervalValue, [

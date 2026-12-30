@@ -3,7 +3,7 @@ using LibManagarr.Api.Models;
 namespace LibManagarr.Api.Services;
 
 public sealed record ScheduledTaskDefinition(
-    string TaskKey, bool ReadOnly, bool CanRunManually, Func<ScheduledTaskSettings> CreateDefaults, bool RunAtStartup = false);
+    string TaskKey, bool ReadOnly, bool CanRunManually, Func<ScheduledTaskSettings> CreateDefaults, bool RunAtStartup = false, bool CanDisable = true);
 
 public sealed class ScheduledTaskCatalog(IEnumerable<ScheduledTaskDefinition> definitions)
 {
@@ -41,6 +41,11 @@ public sealed class ScheduledTaskCatalog(IEnumerable<ScheduledTaskDefinition> de
         {
             Enabled = true, ScheduleMode = ScheduleMode.Interval, IntervalUnit = ScheduleIntervalUnit.Hour, IntervalValue = 1
         }));
+        services.AddSingleton(new ScheduledTaskDefinition("webhookCheck", false, true, () => new()
+        {
+            Enabled = true, ScheduleMode = ScheduleMode.Interval, IntervalUnit = ScheduleIntervalUnit.Hour, IntervalValue = 24
+        }, CanDisable: false));
+        services.AddScoped<IScheduledTaskHandler, WebhookCheckTaskHandler>();
         services.AddScoped<IScheduledTaskHandler, PlaybackService>();
         services.AddScoped<IScheduledTaskHandler, ArrDataSyncTaskHandler>();
         services.AddScoped<IScheduledTaskHandler, LogCleanupTaskHandler>();

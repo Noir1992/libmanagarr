@@ -26,6 +26,33 @@ public sealed class ScheduledTaskStoreTests : IDisposable
     private SqliteScheduledTaskStore CreateStore(ScheduledTaskCatalog? catalog = null) =>
         new(Paths, catalog ?? CreateCatalog(), clock, new BackupOperationCoordinator(clock), NullLogger<SqliteScheduledTaskStore>.Instance);
 
+    [Fact]
+    public async Task RestartReactivatesWebhookCheckWithExistingSchedule()
+    {
+        await CreateStore().InitializeAsync(default);
+        await ExecuteSqlAsync("UPDATE scheduled_tasks SET enabled=0,next_run_at=NULL,interval_value=8 WHERE task_key='webhookCheck'");
+        var restored = await CreateStore().GetAsync("webhookCheck", default);
+        Assert.True(restored!.Enabled);
+        Assert.Equal(clock.GetUtcNow().AddHours(8), restored.NextRunAt);
+    }
+
+    [Fact]
+    public async Task WebhookStoreCreatesMissingTableAndPreservesFirstDetection()
+    {
+        var store = new SqliteWebhookIssueStore(Paths, new BackupOperationCoordinator(clock));
+        Assert.Empty(await store.GetAllAsync(default));
+        var now = clock.GetUtcNow();
+        WebhookIssue issue = new(ArrApplicationKind.Radarr, "id", WebhookIssueReason.WebhookMissing, null, now, now);
+        await store.SaveAsync(issue, default);
+        Assert.Equal(issue, Assert.Single(await store.GetAllAsync(default)));
+        var later = now.AddDays(1);
+        var changed = issue with { Reason = WebhookIssueReason.RequestRejected, Detail = "HTTP 400", LastCheckedAt = later };
+        await store.SaveAsync(changed with { FirstDetectedAt = later }, default);
+        Assert.Equal(changed, Assert.Single(await store.GetAllAsync(default)));
+        await store.DeleteAsync(issue.Kind, issue.InstanceId, default);
+        Assert.Empty(await store.GetAllAsync(default));
+    }
+
     private async Task WriteSettingsAsync(string json)
     {
         Directory.CreateDirectory(Paths.ConfigDirectory);
@@ -48,7 +75,12 @@ public sealed class ScheduledTaskStoreTests : IDisposable
         SqliteScheduledTaskStore store = CreateStore();
         ScheduledTaskService service = new(store, CreateCatalog(), clock);
         IReadOnlyList<ScheduledTask> tasks = await service.GetAllAsync(CancellationToken.None);
-        Assert.Equal(5, tasks.Count);
+        Assert.Equal(6, tasks.Count);
+        var webhook = tasks.Single(task => task.TaskKey == "webhookCheck");
+        Assert.False(webhook.CanDisable);
+        Assert.True(webhook.CanRunManually);
+        Assert.False(webhook.ReadOnly);
+        Assert.Equal(clock.GetUtcNow().AddHours(24), webhook.NextRunAt);
         Assert.Contains(tasks, task => task.TaskKey == "watchDataSync");
         ScheduledTask sync = tasks.Single(task => task.TaskKey == "arrDataSync");
         ScheduledTask cleanup = tasks.Single(task => task.TaskKey == "cleanup");
@@ -270,8 +302,8 @@ public sealed class ScheduledTaskStoreTests : IDisposable
         ScheduledTaskCatalog catalog = CreateCatalog(new ScheduledTaskDefinition("thirdTask", false, true, () => new() { IntervalValue = 5 }));
         SqliteScheduledTaskStore upgraded = CreateStore(catalog);
         ScheduledTaskService service = new(upgraded, catalog, clock);
-        Assert.Equal(6, (await service.GetAllAsync(CancellationToken.None)).Count);
-        Assert.Equal(7, (await upgraded.GetAllAsync(CancellationToken.None)).Count);
+        Assert.Equal(7, (await service.GetAllAsync(CancellationToken.None)).Count);
+        Assert.Equal(8, (await upgraded.GetAllAsync(CancellationToken.None)).Count);
         ScheduledTask third = (await upgraded.GetAsync("thirdTask", CancellationToken.None))!;
         third.IntervalValue = 9;
         Assert.True(await upgraded.UpdateConfigurationAsync(third, 0, CancellationToken.None));

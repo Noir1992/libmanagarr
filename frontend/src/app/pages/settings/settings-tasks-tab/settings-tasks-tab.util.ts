@@ -6,6 +6,7 @@ import { TranslationKey } from '../../../services/i18n/_i18n-key';
 type TranslateFn = (key: TranslationKey, params?: Record<string, string>) => string;
 
 const TASK_NAME_KEYS: Readonly<Record<string, TranslationKey>> = {
+  webhookCheck: 'webhook.check',
   watchDataSync: 'watch.sync',
   arrDataSync: 'settings.tasks.dataSync.title',
   cleanup: 'settings.tasks.cleanup.title',

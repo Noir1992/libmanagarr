@@ -200,10 +200,69 @@ public sealed class ArrWebhookServiceTests
     public void CallbackValidationRejectsInvalidAddresses(string value) =>
         Assert.Equal(400, Assert.Throws<ApiProblemException>(() => ArrWebhookService.CallbackUrl(value, "id")).StatusCode);
 
+    [Theory]
+    [InlineData(ArrApplicationKind.Sonarr)]
+    [InlineData(ArrApplicationKind.Radarr)]
+    public async Task CheckReportsFailuresWithoutEditingAndClearsAfterRecovery(ArrApplicationKind kind)
+    {
+        Harness h = new(kind);
+        await h.Service.ConfigureAsync(kind, "instance", new("http://app"), default);
+        async Task Expect(WebhookIssueReason reason)
+        {
+            await h.Service.CheckAsync(kind, "instance", default);
+            Assert.Equal(reason, Assert.Single(h.Issues.Items).Reason);
+        }
+        h.Remote.Unreachable = true;
+        await Expect(WebhookIssueReason.InstanceUnreachable);
+        h.Remote.Unreachable = false;
+        h.Remote.FailTests = true;
+        await Expect(WebhookIssueReason.RequestRejected);
+        h.Remote.FailTests = false;
+        h.Remote.SuppressReceipt = true;
+        await Expect(WebhookIssueReason.CallbackNotReceived);
+        h.Remote.SuppressReceipt = false;
+        await h.Service.CheckAsync(kind, "instance", default);
+        Assert.Empty(h.Issues.Items);
+        Assert.Equal(0, h.Remote.Updates);
+        h.Remote.Agents.Clear();
+        await Expect(WebhookIssueReason.WebhookMissing);
+        await h.Service.ConfigureAsync(kind, "instance", new("http://app"), default);
+        Assert.Empty(h.Issues.Items);
+        h.Remote.Agents.Clear();
+        await Expect(WebhookIssueReason.WebhookMissing);
+        await h.Service.DeleteAsync(kind, "instance", default);
+        Assert.Empty(h.Issues.Items);
+    }
+
+    [Fact]
+    public async Task HandlerContinuesAfterBrokenAgentAndSkipsUnconfiguredConnections()
+    {
+        Harness h = new(ArrApplicationKind.Radarr);
+        await h.Service.ConfigureAsync(ArrApplicationKind.Radarr, "instance", new("http://app"), default);
+        var settings = h.Settings.Value;
+        settings.SonarrInstances.Add(new() { Id = "missing", BaseUrl = "http://arr.invalid/proxy", ApiKey = "test-key", WebhookAgentId = 91 });
+        settings.RadarrInstances.Add(new() { Id = "ignored" });
+        settings.Seerr = new() { Id = "ignored" };
+        using HttpClient http = new(h.Remote);
+        SeerrWebhookService seerr = new(h.Settings, new(http), new(), new(), h.Issues.Check);
+        WebhookCheckTaskHandler handler = new(h.Settings, h.Service, seerr, h.Issues);
+        var reads = h.Remote.Reads;
+        await handler.ExecuteAsync(default);
+        Assert.Equal(reads + 2, h.Remote.Reads);
+        Assert.Equal(2, h.Remote.VerifiedTests);
+        Assert.Equal("missing", Assert.Single(h.Issues.Items).InstanceId);
+        settings.SonarrInstances.Clear();
+        settings.RadarrInstances.Clear();
+        await handler.ExecuteAsync(default);
+        Assert.Empty(h.Issues.Items);
+        Assert.Equal(reads + 2, h.Remote.Reads);
+    }
+
     private sealed class Harness
     {
         public SettingsStub Settings { get; }
         public RemoteStub Remote { get; }
+        public TestWebhookIssues Issues { get; } = new();
         public ArrWebhookService Service { get; }
         public Harness(ArrApplicationKind kind)
         {
@@ -213,7 +272,7 @@ public sealed class ArrWebhookServiceTests
             Settings = new(value);
             ArrWebhookOperations operations = new();
             Remote = new(kind, Settings, operations);
-            Service = new(Settings, new ArrNotificationClient(new HttpClient(Remote)), operations, TimeProvider.System);
+            Service = new(Settings, new ArrNotificationClient(new HttpClient(Remote)), operations, TimeProvider.System, Issues.Check);
         }
     }
 
