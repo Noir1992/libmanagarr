@@ -858,6 +858,9 @@ export const i18nDe: Record<TranslationKey, string> = {
   'settings.symlinksTab.description':
     'Lege das gemeinsame Medienverzeichnis fest und prüfe, ob in den ermittelten Serienordnern Symlinks angelegt werden können.',
   'settings.sync': 'Daten synchronisieren',
+  'settings.sync.running': 'Synchronisierung läuft',
+  'settings.sync.queued': 'Synchronisierung wartet',
+  'settings.sync.conflict': 'Für diese Instanz läuft oder wartet bereits eine Synchronisierung.',
   'settings.sync.error': 'Synchronisierung konnte nicht abgeschlossen werden.',
   'settings.syncError': 'Die Synchronisierung konnte nicht abgeschlossen werden.',
   'settings.tasks.actions': 'Aktionen',

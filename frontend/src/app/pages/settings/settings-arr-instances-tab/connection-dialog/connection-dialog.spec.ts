@@ -64,6 +64,14 @@ describe('ConnectionDialog', () => {
     expect(i18n.t('settings.push.confirm')).toBe(save);
   });
 
+  it('blocks sync from an open dialog while a remote sync is active', async () => {
+    const sync = vi.fn();
+    open({ actions: { sync, remove: vi.fn(), isSyncing: () => true } });
+    expect(root.querySelector<HTMLButtonElement>('.instance-actions .secondary-button')!.disabled).toBe(true);
+    await dialog['runAction']('sync');
+    expect(sync).not.toHaveBeenCalled();
+  });
+
   it('keeps the editor after syncing or cancelling removal and closes after confirmed removal', async () => {
     const sync = vi.fn().mockResolvedValue(undefined);
     const remove = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);

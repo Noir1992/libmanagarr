@@ -1,3 +1,4 @@
+import { ActivityService } from './activity.service';
 import { provideHttpClient } from '@angular/common/http';
 import type { MockInstance } from 'vitest';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -49,6 +50,16 @@ describe('AppSettingsService', () => {
     http.expectOne('/api/settings/instances').flush({ sonarrInstances: [instance()], radarrInstances: [] });
     await pending;
   }
+
+  it('refreshes the busy state after a concurrent sync wins', async () => {
+    TestBed.inject(ActivityService).start();
+    const pending = service.syncInstance('Sonarr', 's1');
+    http.expectOne('/api/settings/sync').flush({ code: 'sync_in_progress' }, { status: 409, statusText: 'Conflict' });
+    await expect(pending).rejects.toThrow('settings.sync.conflict');
+    http.expectOne('/api/activities').flush([{ type: 'instanceSync', kind: 'Sonarr', instanceId: 's1', state: 'queued' }]);
+    expect(service.isSyncing('Sonarr', 's1')).toBe(true);
+    expect(service.syncState('Sonarr', 's1')).toBe('queued');
+  });
 
   it('shares simultaneous base settings requests and caches the loaded state', async () => {
     const first = service.load();

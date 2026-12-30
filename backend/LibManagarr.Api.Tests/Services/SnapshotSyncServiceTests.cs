@@ -43,12 +43,16 @@ public sealed class SnapshotSyncServiceTests
             ["/api/v3/history/since"] = Array.Empty<object>()
         });
         using HttpClient client = new(handler);
+        SymlinkChangeHub changes = new();
+        ActivityRegistry registry = new(changes);
         SnapshotSyncService service = new(settings, historyStore, new SonarrClient(client), new RadarrClient(client),
-            new SymlinkMatchingRequests(), NullLogger<SnapshotSyncService>.Instance);
+            new SymlinkMatchingRequests(), NullLogger<SnapshotSyncService>.Instance, registry);
 
         SyncInstanceResult result = await service.SyncAsync(
             new SyncInstanceRequest { Kind = kind, InstanceId = instance.Id }, CancellationToken.None);
 
+        Assert.Empty(registry.GetSnapshot());
+        Assert.Equal(3, changes.Revision);
         Uri historyRequest = Assert.Single(handler.Requests, uri => uri.AbsolutePath == "/api/v3/history/since");
         Assert.NotNull(result.SyncedAt);
         var expected = upgrade ? cursor : result.SyncedAt.Value;
@@ -74,7 +78,7 @@ public sealed class SnapshotSyncServiceTests
         };
         using var client = new HttpClient(scenario.Handler);
         SnapshotSyncService service = new(scenario.Settings, historyStore, new SonarrClient(client), new RadarrClient(client),
-            new SymlinkMatchingRequests(), NullLogger<SnapshotSyncService>.Instance);
+            new SymlinkMatchingRequests(), NullLogger<SnapshotSyncService>.Instance, new(new()));
 
         var error = await Assert.ThrowsAsync<ApiProblemException>(() => targeted
             ? service.SyncSonarrSeriesAsync(source.Id, 11, default)
@@ -254,7 +258,7 @@ public sealed class SnapshotSyncServiceTests
                 }))),
             CreateUnusedRadarrClient(),
             new SymlinkMatchingRequests(),
-            NullLogger<SnapshotSyncService>.Instance);
+            NullLogger<SnapshotSyncService>.Instance, new(new()));
 
         SyncInstanceResult result = await service.SyncAsync(
             new SyncInstanceRequest
@@ -365,7 +369,7 @@ public sealed class SnapshotSyncServiceTests
                     }
                 }))),
             new SymlinkMatchingRequests(),
-            NullLogger<SnapshotSyncService>.Instance);
+            NullLogger<SnapshotSyncService>.Instance, new(new()));
 
         SyncInstanceResult result = await service.SyncAsync(
             new SyncInstanceRequest
@@ -514,7 +518,7 @@ public sealed class SnapshotSyncServiceTests
                 }))),
             CreateUnusedRadarrClient(),
             new SymlinkMatchingRequests(),
-            NullLogger<SnapshotSyncService>.Instance);
+            NullLogger<SnapshotSyncService>.Instance, new(new()));
 
         await service.SyncAsync(
             new SyncInstanceRequest
@@ -637,7 +641,7 @@ public sealed class SnapshotSyncServiceTests
                 }))),
             CreateUnusedRadarrClient(),
             new SymlinkMatchingRequests(),
-            NullLogger<SnapshotSyncService>.Instance);
+            NullLogger<SnapshotSyncService>.Instance, new(new()));
 
         await service.SyncAsync(
             new SyncInstanceRequest
@@ -733,7 +737,7 @@ public sealed class SnapshotSyncServiceTests
                 }))),
             CreateUnusedRadarrClient(),
             new SymlinkMatchingRequests(),
-            NullLogger<SnapshotSyncService>.Instance);
+            NullLogger<SnapshotSyncService>.Instance, new(new()));
 
         await service.SyncAsync(
             new SyncInstanceRequest
@@ -1027,7 +1031,7 @@ public sealed class SnapshotSyncServiceTests
         StubHttpMessageHandler handler = new(responses);
         InMemorySettingsService saved = new(settings);
         SnapshotSyncService service = new(saved, historyStore, new SonarrClient(new HttpClient(handler)), CreateUnusedRadarrClient(),
-            matching ?? new SymlinkMatchingRequests(), NullLogger<SnapshotSyncService>.Instance);
+            matching ?? new SymlinkMatchingRequests(), NullLogger<SnapshotSyncService>.Instance, new(new()));
         return (service, saved, handler, responses);
     }
 

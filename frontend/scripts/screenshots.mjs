@@ -30,7 +30,9 @@ async function serve(route, theme) {
   // The queue and request counters wait for the initial event before fetching.
   if (key === 'settings/symlinks/events' || key === 'requests/events') {
     const body =
-      key === 'requests/events' ? 'event: ready\ndata: {}\n\n' : 'data: {"generation":"demo","revision":1,"areas":["queue"]}\n\n';
+      key === 'requests/events'
+        ? 'event: ready\ndata: {}\n\n'
+        : 'data: {"generation":"demo","revision":1,"areas":["queue","activities"]}\n\n';
     return route.fulfill({ contentType: 'text/event-stream', body });
   }
   const poster = key.match(/^(sonarr|radarr)\/instances\/[^/]+\/poster\/(\d+)$/);
@@ -96,6 +98,18 @@ const views = [
     'settings?tab=' + tab,
     '.mat-mdc-tab-body-active .tab-content',
     async (page, mobile) => {
+      if (tab === 'connections') {
+        await page.getByRole('img', { name: 'Sync in progress' }).waitFor();
+        await page.getByRole('img', { name: 'Sync queued' }).waitFor();
+      }
+      if (tab === 'tasks') {
+        for (const name of ['Cleanup', 'Release check', 'Webhook check']) {
+          const row = page.getByRole('row').filter({ hasText: name });
+          await row.waitFor();
+          const switches = await row.getByRole('switch').count();
+          if (switches !== (name === 'Webhook check' ? 1 : 0)) throw new Error('Unexpected switch count for ' + name);
+        }
+      }
       if (mobile && ['tasks', 'backup'].includes(tab)) {
         await page.locator('.mat-mdc-tab-header-pagination-after').click();
       }

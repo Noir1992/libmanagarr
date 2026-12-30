@@ -1,10 +1,12 @@
 import { RemoveJellyfinChoice, RemoveJellyfinData, RemoveJellyfinDialog } from './jellyfin/remove-jellyfin-dialog/remove-jellyfin.dialog';
 import { WebhookIssuesService } from '../../../services/webhook-issues.service';
 import { WebhookIssue } from '../../../interfaces/settings/webhook-issue';
+import { FeedbackIconWidget } from '../../../widgets/feedback-icon/feedback-icon.widget';
 import { InfoIconWidget } from '../../../widgets/info-icon/info-icon.widget';
 import { NgOptimizedImage } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
+import { MatIconModule } from '@angular/material/icon';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTooltipModule } from '@angular/material/tooltip';
@@ -31,7 +33,7 @@ const dialogOptions = { width: '480px', maxWidth: '95vw', panelClass: 'libmanaga
 
 @Component({
   selector: 'app-settings-arr-instances-tab-widget',
-  imports: [MatButtonModule, MatTooltipModule, NgOptimizedImage, InfoIconWidget],
+  imports: [MatButtonModule, MatIconModule, MatTooltipModule, NgOptimizedImage, InfoIconWidget, FeedbackIconWidget],
   templateUrl: './settings-arr-instances-tab.widget.html',
   styleUrl: './settings-arr-instances-tab.widget.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -114,6 +116,7 @@ export class SettingsArrInstancesTabWidget implements OnInit {
       instance,
       actions: instance
         ? {
+            isSyncing: () => this.isSyncing(group.kind, instance.id),
             sync: () => this.sync(group.kind, instance.id),
             remove: (onStart) => this.remove(group, index, onStart),
           }
@@ -133,6 +136,12 @@ export class SettingsArrInstancesTabWidget implements OnInit {
     }
     // Reload only local settings, including the callback and verification state saved by the backend.
     await this.load();
+  }
+
+  protected syncState(kind: ConnectionKind, id: string) {
+    if (kind === 'Seerr') return undefined;
+    if (kind === 'Jellyfin') return this.jellyfin.isSyncing() ? 'running' : undefined;
+    return this.settings.syncState(kind, id);
   }
 
   protected isSyncing(kind: ConnectionKind, id: string): boolean {

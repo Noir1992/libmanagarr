@@ -32,9 +32,9 @@ public static class ScheduledTaskEndpoints
     }
 
     private static async Task<Results<Ok<ScheduledTask>, ProblemHttpResult>> RunAsync(
-        string taskKey, ScheduledTaskExecutionService execution, CancellationToken token)
+        string taskKey, ScheduledTaskExecutionService execution, IHostApplicationLifetime lifetime)
     {
-        try { return TypedResults.Ok((await execution.RunAsync(taskKey, true, token))!); }
+        try { return TypedResults.Ok((await execution.RunAsync(taskKey, true, lifetime.ApplicationStopping))!); }
         catch (ScheduledTaskException exception)
         {
             return TypedResults.Problem(title: exception.Message, statusCode: exception.StatusCode);

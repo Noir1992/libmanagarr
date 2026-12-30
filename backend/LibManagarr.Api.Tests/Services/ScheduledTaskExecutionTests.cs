@@ -19,6 +19,8 @@ public sealed class ScheduledTaskExecutionTests : IDisposable
     private readonly SqliteScheduledTaskStore store;
     private readonly ScheduledTaskService tasks;
     private readonly ScheduledTaskExecutionService execution;
+    private readonly SymlinkChangeHub changes = new();
+    private readonly ActivityRegistry activities;
 
     public ScheduledTaskExecutionTests()
     {
@@ -30,8 +32,9 @@ public sealed class ScheduledTaskExecutionTests : IDisposable
         services.AddScoped<IScheduledTaskHandler>(_ => sync);
         services.AddScoped<IScheduledTaskHandler>(_ => cleanup);
         provider = services.BuildServiceProvider();
+        activities = new(changes);
         execution = new(store, tasks, provider.GetRequiredService<IServiceScopeFactory>(), writes, clock,
-            lifetime, NullLogger<ScheduledTaskExecutionService>.Instance);
+            lifetime, NullLogger<ScheduledTaskExecutionService>.Instance, activities);
     }
 
     private async Task MakeDueAsync(string key)
@@ -53,6 +56,7 @@ public sealed class ScheduledTaskExecutionTests : IDisposable
 
         Assert.Null(await execution.RunAsync("cleanup", false, default));
 
+        Assert.Equal(0, changes.Revision);
         ScheduledTask skipped = await tasks.GetAsync("cleanup", default);
         Assert.Equal(0, cleanup.Calls);
         Assert.Equal(lastRun, skipped.LastRunAt);
@@ -124,9 +128,11 @@ public sealed class ScheduledTaskExecutionTests : IDisposable
             Assert.NotNull(await execution.RunAsync("cleanup", false, default));
             Assert.Equal(1, cleanup.Calls);
             Assert.False(first.IsCompleted);
+            Assert.Equal("arrDataSync", Assert.Single(activities.GetSnapshot()).TaskKey);
         }
         finally { release.TrySetResult(); }
         ScheduledTask completed = (await first)!;
+        Assert.Empty(activities.GetSnapshot());
         Assert.Equal(clock.GetUtcNow(), completed.LastRunAt);
         Assert.True(completed.NextRunAt > clock.GetUtcNow());
         Assert.Null(await execution.RunAsync("arrDataSync", false, default));
@@ -134,10 +140,37 @@ public sealed class ScheduledTaskExecutionTests : IDisposable
     }
 
     [Theory]
-    [InlineData(false, 1)]
-    [InlineData(true, 5)]
-    public async Task CompletionUsesLatestConfiguration_AndNeverReenablesTask(bool enabled, int interval)
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RunningTaskRejectsToggleUntilCompletion(bool enabled)
     {
+        const string key = "arrDataSync";
+        ScheduledTask current = await tasks.GetAsync(key, default);
+        current = await tasks.UpdateAsync(key, ScheduledTaskStoreTests.Request(current, enabled), default);
+        var toggle = ScheduledTaskStoreTests.Request(current, !enabled);
+        TaskCompletionSource release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        sync.Work = token => release.Task.WaitAsync(token);
+        var running = execution.RunAsync(key, true, default);
+        try
+        {
+            await sync.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            var conflict = await Assert.ThrowsAsync<ScheduledTaskException>(() => tasks.UpdateAsync(key, toggle, default));
+            Assert.Equal(409, conflict.StatusCode);
+            Assert.Equal(enabled, (await tasks.GetAsync(key, default)).Enabled);
+        }
+        finally
+        {
+            release.TrySetResult();
+            await running;
+        }
+        Assert.Equal(!enabled, (await tasks.UpdateAsync(key, toggle, default)).Enabled);
+    }
+
+    [Fact]
+    public async Task CompletionUsesLatestSchedule()
+    {
+        const bool enabled = true;
+        const int interval = 5;
         await MakeDueAsync("arrDataSync");
         TaskCompletionSource release = new(TaskCreationOptions.RunContinuationsAsynchronously);
         sync.Work = token => release.Task.WaitAsync(token);
@@ -152,7 +185,7 @@ public sealed class ScheduledTaskExecutionTests : IDisposable
         Assert.Equal(interval, completed.IntervalValue);
         Assert.Equal(updated.Revision, completed.Revision);
         Assert.Equal(clock.GetUtcNow(), completed.LastRunAt);
-        Assert.Equal(enabled ? clock.GetUtcNow().AddHours(interval) : (DateTimeOffset?)null, completed.NextRunAt);
+        Assert.Equal(clock.GetUtcNow().AddHours(interval), completed.NextRunAt);
     }
 
     [Fact]
@@ -190,6 +223,7 @@ public sealed class ScheduledTaskExecutionTests : IDisposable
         if (shutdown) lifetime.StopApplication();
         else await request.CancelAsync();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => running);
+        Assert.Empty(activities.GetSnapshot());
         ScheduledTask after = await tasks.GetAsync("arrDataSync", default);
         Assert.Null(after.LastRunAt);
         Assert.Equal(before.NextRunAt, after.NextRunAt);

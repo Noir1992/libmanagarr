@@ -10,7 +10,8 @@ public sealed class SnapshotSyncService(
     SonarrClient sonarrClient,
     RadarrClient radarrClient,
     SymlinkMatchingRequests symlinkMatching,
-    ILogger<SnapshotSyncService> logger)
+    ILogger<SnapshotSyncService> logger,
+    ActivityRegistry activities)
     : ISnapshotSyncService
 {
     private static readonly SemaphoreSlim SyncLock = new(1, 1);
@@ -19,9 +20,11 @@ public sealed class SnapshotSyncService(
         SyncInstanceRequest request,
         CancellationToken cancellationToken)
     {
+        using var activity = activities.EnqueueSync(request.Kind, request.InstanceId);
         await SyncLock.WaitAsync(cancellationToken);
         try
         {
+            activity.MarkRunning();
             AppSettings settings = await settingsService.GetAsync(cancellationToken);
 
             SyncInstanceResult result = request.Kind switch

@@ -1,3 +1,4 @@
+import { ActivityService } from './activity.service';
 import { inject, Injectable } from '@angular/core';
 import { QueueRefreshService } from './queue-refresh.service';
 import { SymlinkService } from './symlink.service';
@@ -14,6 +15,7 @@ interface Change {
 /** One authenticated stream for the application; hidden tabs retain invalidations without reading lists. */
 @Injectable({ providedIn: 'root' })
 export class SymlinkLiveService {
+  private readonly activity = inject(ActivityService);
   private readonly symlinks = inject(SymlinkService);
   private readonly queue = inject(QueueRefreshService);
   private source: EventSource | null = null;
@@ -46,6 +48,7 @@ export class SymlinkLiveService {
   start(): void {
     if (this.running) return;
     this.running = true;
+    this.activity.start();
     this.queue.beginSession();
     this.session++;
     this.hiddenAt = document.hidden ? Date.now() : null;
@@ -54,6 +57,7 @@ export class SymlinkLiveService {
   }
 
   stop(): void {
+    this.activity.stop();
     this.queue.disconnect();
     this.running = false;
     this.session++;
@@ -97,6 +101,7 @@ export class SymlinkLiveService {
         }
         if (change.revision < this.revision) return;
         this.revision = change.revision;
+        if (change.areas.includes('activities')) this.activity.refresh();
         this.queue.receive(change.areas);
         const areas = change.areas.filter(
           (area) =>

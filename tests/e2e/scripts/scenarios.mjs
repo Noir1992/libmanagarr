@@ -27,6 +27,7 @@ export const scenarios = [
     recovery: { service: 'seerr', stopBeforeTest: false },
   },
   { id: 'E10', services: ['sonarr', 'radarr'], mutates: [], name: 'tasks-manual-run', suite: 'full' },
+  { id: 'E23', services: ['radarr'], mutates: [], name: 'live-sync-status', suite: 'full' },
   { id: 'E11', services: ['sonarr', 'radarr'], mutates: [], name: 'backup-preview', suite: 'core' },
   { id: 'E12', services: ['sonarr', 'radarr'], mutates: [], name: 'backup-restore', suite: 'core' },
   { id: 'E13', services: ['sonarr', 'radarr'], mutates: [], name: 'calendar', suite: 'full' },

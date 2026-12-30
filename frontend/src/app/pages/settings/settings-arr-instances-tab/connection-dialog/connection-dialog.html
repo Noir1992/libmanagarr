@@ -158,7 +158,7 @@
         type="button"
         mat-stroked-button
         class="secondary-button"
-        [disabled]="!!busy()"
+        [disabled]="!!busy() || !!data.actions.isSyncing?.()"
         [matTooltip]="i18n.t(jellyfin ? 'watch.syncAll' : 'settings.sync')"
         (click)="runAction('sync')"
       >

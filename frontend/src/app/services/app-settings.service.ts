@@ -1,3 +1,4 @@
+import { ActivityService } from './activity.service';
 import { DateDisplayFormat, TimeDisplayFormat } from '../interfaces/general/date-time-format';
 import { formatAppDate } from '../utils/format-app-date';
 import { SizeUnitSystem } from '../interfaces/general/size-unit-system';
@@ -98,6 +99,7 @@ type SyncInstanceResponseDto = Partial<{
 
 @Injectable({ providedIn: 'root' })
 export class AppSettingsService {
+  private readonly activity = inject(ActivityService);
   private readonly http: HttpClient = inject(HttpClient);
   private readonly document: Document = inject(DOCUMENT);
   private readonly i18n: AppI18nService = inject(AppI18nService);
@@ -342,7 +344,14 @@ export class AppSettingsService {
   }
 
   isSyncing(kind: ArrApplicationKind, instanceId: string): boolean {
-    return this.syncingArrInstanceKeys().has(AppSettingsService.syncingKey(kind, instanceId));
+    return !!this.syncState(kind, instanceId);
+  }
+
+  syncState(kind: ArrApplicationKind, instanceId: string) {
+    return (
+      this.activity.syncState(kind, instanceId) ??
+      (this.syncingArrInstanceKeys().has(AppSettingsService.syncingKey(kind, instanceId)) ? 'running' : undefined)
+    );
   }
 
   async syncInstance(kind: ArrApplicationKind, instanceId: string): Promise<SyncArrInstanceResult> {
@@ -362,6 +371,10 @@ export class AppSettingsService {
         itemCount: result.itemCount ?? 0,
       };
     } catch (error) {
+      if (error instanceof HttpErrorResponse && error.status === 409 && error.error?.code === 'sync_in_progress') {
+        this.activity.refresh();
+        throw new Error(this.i18n.t('settings.sync.conflict'), { cause: error });
+      }
       throw this.mapHttpError(error, this.i18n.t('settings.sync.error'));
     } finally {
       this.syncingArrInstanceKeys.update((keys: ReadonlySet<string>): ReadonlySet<string> => {

@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using LibManagarr.Api.Models;
 using LibManagarr.Api.Services.Backup;
 
@@ -7,10 +6,9 @@ namespace LibManagarr.Api.Services;
 public sealed class ScheduledTaskExecutionService(
     IScheduledTaskStore store, ScheduledTaskService tasks, IServiceScopeFactory scopeFactory,
     BackupOperationCoordinator writes, TimeProvider clock, IHostApplicationLifetime lifetime,
-    ILogger<ScheduledTaskExecutionService> logger)
+    ILogger<ScheduledTaskExecutionService> logger,
+    ActivityRegistry activities)
 {
-    private readonly ConcurrentDictionary<string, SemaphoreSlim> gates = new(StringComparer.Ordinal);
-
     public async Task<ScheduledTask?> RunAsync(string key, bool manual, CancellationToken cancellationToken)
     {
         ScheduledTaskDefinition definition = tasks.RequireDefinition(key);
@@ -22,7 +20,7 @@ public sealed class ScheduledTaskExecutionService(
             if (manual) throw new ScheduledTaskException(503, "Tasks are paused while a restore waits for the application to restart.");
             return null;
         }
-        SemaphoreSlim gate = gates.GetOrAdd(key, _ => new(1, 1));
+        SemaphoreSlim gate = tasks.ExecutionGate(key);
         if (!await gate.WaitAsync(0, cancellationToken))
         {
             if (manual) throw new ScheduledTaskException(409, "This task is already running.");
@@ -48,6 +46,7 @@ public sealed class ScheduledTaskExecutionService(
                 DateTimeOffset next = ScheduleCalculator.GetFutureRunAt(current, startedAt, clock.LocalTimeZone);
                 if (await store.UpdateRunAsync(key, current.Revision, null, next, token)) return null;
             }
+            using var activity = activities.StartTask(key);
             long started = clock.GetTimestamp();
             bool completed = false;
             try

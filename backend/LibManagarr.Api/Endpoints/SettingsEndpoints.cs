@@ -493,7 +493,8 @@ public static class SettingsEndpoints
     private static async Task<Results<Ok<SyncInstanceResult>, ValidationProblem, ProblemHttpResult>> SyncInstanceAsync(
         SyncInstanceRequest request,
         ISnapshotSyncService snapshotSyncService,
-        CancellationToken cancellationToken)
+        ActivityRegistry activities,
+        IHostApplicationLifetime lifetime)
     {
         if (string.IsNullOrWhiteSpace(request.InstanceId))
         {
@@ -503,9 +504,15 @@ public static class SettingsEndpoints
             });
         }
 
+        using var reservation = activities.TryReserveSync(request.Kind, request.InstanceId);
+        if (reservation is null)
+            return TypedResults.Problem(title: "A sync is already running or queued for this instance.",
+                statusCode: StatusCodes.Status409Conflict,
+                extensions: new Dictionary<string, object?> { ["code"] = "sync_in_progress" });
+
         try
         {
-            SyncInstanceResult result = await snapshotSyncService.SyncAsync(request, cancellationToken);
+            SyncInstanceResult result = await snapshotSyncService.SyncAsync(request, lifetime.ApplicationStopping);
 
             return TypedResults.Ok(result);
         }

@@ -1,5 +1,6 @@
+import { ActivityService } from './activity.service';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { inject, Injectable, OnDestroy, signal } from '@angular/core';
+import { computed, inject, Injectable, OnDestroy, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { ScheduledTaskSettings } from '../interfaces/settings/scheduled-task-settings';
 import { AppI18nService } from './app-i18n.service';
@@ -13,13 +14,20 @@ export interface ScheduledTaskState {
 
 @Injectable({ providedIn: 'root' })
 export class ScheduledTaskService implements OnDestroy {
+  private readonly activity = inject(ActivityService);
   private readonly http = inject(HttpClient);
   private readonly i18n = inject(AppI18nService);
   private readonly tasksState = signal<ScheduledTaskSettings[]>([]);
   private readonly state = signal<Record<string, ScheduledTaskState>>({});
   private readonly successTimeouts = new Map<string, ReturnType<typeof setTimeout>>();
   readonly tasks = this.tasksState.asReadonly();
-  readonly states = this.state.asReadonly();
+  readonly states = computed(() => {
+    const states = { ...this.state() };
+    for (const item of this.activity.activities()) {
+      if (item.type === 'task') states[item.taskKey] = { ...states[item.taskKey], running: true };
+    }
+    return states;
+  });
   readonly loading = signal(false);
   readonly loadError = signal<string | null>(null);
   private readonly url = '/api/settings/tasks';

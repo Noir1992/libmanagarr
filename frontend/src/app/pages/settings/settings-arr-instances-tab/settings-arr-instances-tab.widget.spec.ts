@@ -23,6 +23,7 @@ describe('SettingsArrInstancesTabWidget', () => {
     sonarrInstances: () => [{ ...instance, name: 'Series', id: 'c', webhookVerifiedAt: '2026-01-01T00:00:00Z' }],
     seerrInstance: vi.fn(),
     isSyncing: vi.fn(),
+    syncState: vi.fn(),
     syncInstance: vi.fn(),
     deleteRadarrInstance: vi.fn(),
     deleteSonarrInstance: vi.fn(),
@@ -64,6 +65,20 @@ describe('SettingsArrInstancesTabWidget', () => {
     jellyfin.servers.mockReturnValue([]);
     settings.seerrInstance.mockReturnValue({ ...instance, id: 's' });
     open.mockReturnValue({ afterClosed: () => of(undefined) });
+  });
+
+  it('labels and locks queued and running instances', async () => {
+    settings.syncState.mockImplementation((_: string, id: string) => (id === 'a' ? 'running' : 'queued'));
+    settings.isSyncing.mockReturnValue(true);
+    await render();
+    const loading = root.querySelector('.instance-card:disabled .sync-status[aria-label="Sync in progress"]');
+    expect(loading?.querySelector('app-feedback-icon mat-icon')?.textContent?.trim()).toBe('progress_activity');
+    expect(root.querySelector('.instance-card:disabled .sync-status[aria-label="Sync queued"] mat-icon')?.textContent?.trim()).toBe(
+      'hourglass_empty',
+    );
+    for (const tile of root.querySelectorAll('.instance-card:disabled')) {
+      expect(getComputedStyle(tile).cursor).toBe('default');
+    }
   });
 
   it('shows an accessible warning next to the On badge until the dialog closes after repair', async () => {

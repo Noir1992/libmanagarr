@@ -123,7 +123,7 @@ export class SettingsTasksTabWidget implements OnInit, CanDeactivateWithPendingC
   }
 
   protected async toggleTaskEnabledAsync(row: ScheduledTaskSettings, enabled: boolean): Promise<void> {
-    if (row.readOnly || !row.canDisable || this.taskService.states()[row.taskKey]?.saving) return;
+    if (row.readOnly || !row.canDisable || this.taskFeedback(row) === 'loading') return;
     try {
       await this.taskService.save({ ...row, enabled });
     } catch {
@@ -143,7 +143,7 @@ export class SettingsTasksTabWidget implements OnInit, CanDeactivateWithPendingC
     return `${this.readOnlyTaskReason()} ${describeTaskRunSchedule(row, this.i18n.t.bind(this.i18n), (hour, minute) => this.settings.formatDate(new Date(2000, 0, 1, hour, minute), 'shortTime'))}`;
   }
 
-  protected taskFeedback(row: ScheduledTaskRow): FeedbackState {
+  protected taskFeedback(row: ScheduledTaskSettings): FeedbackState {
     const state = this.taskService.states()[row.taskKey];
     if (state?.saving || state?.running) return 'loading';
     if (state?.error) return 'error';

@@ -4,7 +4,7 @@ namespace LibManagarr.Api.Services;
 
 public sealed record SymlinkChange(string Generation, long Revision, string[] Areas);
 
-/// <summary>In-memory invalidations, never a durable event log. A slow reader receives a full resync.</summary>
+/// <summary>In-memory invalidations, never a durable event log. A slow reader receives merged invalidations.</summary>
 public sealed class SymlinkChangeHub
 {
     private readonly Lock gate = new();
@@ -12,7 +12,7 @@ public sealed class SymlinkChangeHub
     public string Generation { get; } = Guid.NewGuid().ToString("N");
     private long revision;
     public long Revision { get { lock (gate) return revision; } }
-    public static readonly string[] All = ["links", "suggestions", "rejections", "count", "settings", "inspect", "library", "watch", "downloads", "queue"];
+    public static readonly string[] All = ["links", "suggestions", "rejections", "count", "settings", "inspect", "library", "watch", "downloads", "queue", "activities"];
 
     public void Publish(params string[] areas)
     {
@@ -28,9 +28,9 @@ public sealed class SymlinkChangeHub
     {
         if (client.Writer.TryWrite(change)) return;
 
-        // Replace queued partial invalidations with one full resync.
-        client.Reader.TryRead(out _);
-        client.Writer.TryWrite(change with { Areas = All });
+        if (client.Reader.TryRead(out var pending))
+            change = change with { Areas = pending.Areas.Union(change.Areas).ToArray() };
+        client.Writer.TryWrite(change);
     }
 
     public Subscription Subscribe()

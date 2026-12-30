@@ -847,6 +847,9 @@ export const i18nEn = {
   'settings.symlinksTab.description':
     'Choose the shared media directory and check whether symlinks can be created in the discovered series folders.',
   'settings.sync': 'Synchronize data',
+  'settings.sync.running': 'Sync in progress',
+  'settings.sync.queued': 'Sync queued',
+  'settings.sync.conflict': 'A sync is already running or queued for this instance.',
   'settings.sync.error': 'Synchronization could not be completed.',
   'settings.syncError': 'Synchronization could not be completed.',
   'settings.tasks.actions': 'Actions',

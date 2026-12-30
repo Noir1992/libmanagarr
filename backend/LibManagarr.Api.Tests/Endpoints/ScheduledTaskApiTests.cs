@@ -15,7 +15,29 @@ namespace LibManagarr.Api.Tests.Endpoints;
 public sealed class ScheduledTaskApiTests
 {
     [Fact]
-    public async Task WebhookCheckAllowsScheduleChangesAndManualRunsButRejectsDisabling()
+    public async Task ActivitiesRequireLoginAndReservedInstancesRejectManualSync()
+    {
+        using AuthTestAppFactory factory = new();
+        using HttpClient client = factory.CreateClient();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/activities")).StatusCode);
+        await SetupAsync(client);
+        var registry = factory.Services.GetRequiredService<ActivityRegistry>();
+        var request = new { kind = "Sonarr", instanceId = "s1" };
+        using (registry.TryReserveSync(ArrApplicationKind.Sonarr, "s1"))
+        {
+            var item = Assert.Single((await client.GetFromJsonAsync<JsonArray>("/api/activities"))!);
+            Assert.Equal("queued", item!["state"]!.GetValue<string>());
+            Assert.Equal("Sonarr", item["kind"]!.GetValue<string>());
+            var response = await client.PostAsJsonAsync("/api/settings/sync", request);
+            Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+            Assert.Contains("sync_in_progress", await response.Content.ReadAsStringAsync());
+        }
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync("/api/settings/sync", request)).StatusCode);
+        Assert.Empty(registry.GetSnapshot());
+    }
+
+    [Fact]
+    public async Task WebhookCheckAllowsTogglingScheduleChangesAndManualRuns()
     {
         using AuthTestAppFactory factory = new();
         using HttpClient client = factory.CreateClient();
@@ -25,10 +47,19 @@ public sealed class ScheduledTaskApiTests
         await SetupAsync(client);
         var payload = Configuration();
         payload["enabled"] = false;
-        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync(route, payload)).StatusCode);
-        using var update = await client.PutAsJsonAsync(route, Configuration());
+        using var disabled = await client.PutAsJsonAsync(route, payload);
+        disabled.EnsureSuccessStatusCode();
+        var saved = await disabled.Content.ReadFromJsonAsync<JsonObject>();
+        Assert.False(saved!["enabled"]!.GetValue<bool>());
+        Assert.Null(saved["nextRunAt"]);
+        payload["revision"] = saved["revision"]!.DeepClone();
+        payload["enabled"] = true;
+        using var update = await client.PutAsJsonAsync(route, payload);
+        update.EnsureSuccessStatusCode();
         var result = await update.Content.ReadFromJsonAsync<JsonObject>();
-        Assert.False(result!["canDisable"]!.GetValue<bool>());
+        Assert.True(result!["canDisable"]!.GetValue<bool>());
+        Assert.True(result["enabled"]!.GetValue<bool>());
+        Assert.NotNull(result["nextRunAt"]);
         Assert.Equal(2, result["intervalValue"]!.GetValue<int>());
         var store = factory.Services.GetRequiredService<IWebhookIssueStore>();
         var now = factory.FakeTime.GetUtcNow();

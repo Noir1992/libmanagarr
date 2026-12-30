@@ -1,5 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, computed, inject, Signal, signal, WritableSignal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, computed, effect, inject, Signal, signal, WritableSignal, ChangeDetectionStrategy } from '@angular/core';
 import { FormControl, FormGroup, NonNullableFormBuilder, ReactiveFormsModule, ValidatorFn, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
@@ -118,7 +118,15 @@ export class TaskEditorDialogComponent {
     }),
   });
 
+  private readonly running = computed(() => !!this.taskService.states()[this.task.taskKey]?.running);
+
   constructor() {
+    effect(() => {
+      const control = this.taskForm.controls.enabled;
+      if (!this.task.canDisable || this.running()) control.disable({ emitEvent: false });
+      else control.enable({ emitEvent: false });
+    });
+
     this.configureTaskScheduleValidators(this.taskForm.controls.scheduleMode.getRawValue());
 
     this.taskForm.controls.scheduleMode.valueChanges.subscribe((mode: SettingsScheduleMode) => {
@@ -150,8 +158,12 @@ export class TaskEditorDialogComponent {
     this.dialogRef.close(false);
   }
 
+  protected saveDisabled(): boolean {
+    return this.savingState() || this.task.readOnly || (this.running() && this.taskForm.controls.enabled.value !== this.task.enabled);
+  }
+
   protected async save(): Promise<void> {
-    if (this.savingState() || this.task.readOnly) {
+    if (this.saveDisabled()) {
       return;
     }
 

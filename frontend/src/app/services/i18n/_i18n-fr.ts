@@ -861,6 +861,9 @@ export const i18nFr: Record<TranslationKey, string> = {
   'settings.symlinksTab.description':
     'Choisissez le dossier multimédia commun et vérifiez la création des liens symboliques dans les dossiers des séries détectés.',
   'settings.sync': 'Synchroniser les données',
+  'settings.sync.running': 'Synchronisation en cours',
+  'settings.sync.queued': 'Synchronisation en attente',
+  'settings.sync.conflict': 'Une synchronisation est déjà en cours ou en attente pour cette instance.',
   'settings.sync.error': "La synchronisation n'a pas pu être effectuée.",
   'settings.syncError': "La synchronisation n'a pas pu être terminée.",
   'settings.tasks.actions': 'Actions',

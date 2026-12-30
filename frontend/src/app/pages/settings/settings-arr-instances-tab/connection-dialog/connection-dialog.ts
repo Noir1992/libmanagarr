@@ -27,6 +27,7 @@ export interface ConnectionDialogData {
   index: number;
   instance?: ConnectionInstance;
   actions?: {
+    isSyncing?: () => boolean;
     sync: () => Promise<void>;
     remove: (onStart: () => void) => Promise<boolean>;
   };
@@ -176,7 +177,7 @@ export class ConnectionDialog implements OnInit {
 
   protected async runAction(action: 'sync' | 'remove'): Promise<void> {
     const actions = this.data.actions;
-    if (!actions || this.busy()) return;
+    if (!actions || this.busy() || (action === 'sync' && actions.isSyncing?.())) return;
     this.busy.set(action === 'remove' ? 'confirmRemoval' : action);
     try {
       if (action === 'sync') await actions.sync();
