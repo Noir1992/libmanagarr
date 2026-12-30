@@ -177,8 +177,14 @@ try {
   }
   if (selected.has('e2e')) {
     const onHost = existsSync('/.flatpak-info') && !installed('docker');
-    const command = onHost ? ['flatpak-spawn', '--host', 'env', 'CI=true', 'npx'] : ['npx'];
-    check('e2e', 'tests/e2e', command[0], [...command.slice(1), '--yes', '--package=node@26', '--package=' + npm, '-c', 'npm run e2e -- --suite full']);
+    const prefix = onHost ? ['flatpak-spawn', '--host', 'env', 'CI=true'] : [];
+    const [node, ...args] = [...prefix, 'node', '--version'];
+    const version = spawnSync(node, args, { encoding: 'utf8' }).stdout;
+    const runner = version?.startsWith('v26.')
+      ? ['npm', 'run', 'e2e', '--', '--suite', 'full']
+      : ['npx', '--yes', '--package=node@26', '--package=' + npm, '-c', 'npm run e2e -- --suite full'];
+    const [command, ...params] = [...prefix, ...runner];
+    check('e2e', 'tests/e2e', command, params);
     const artifacts = join(source, 'tests/e2e/artifacts');
     if (existsSync(artifacts)) renameSync(artifacts, join(run, 'artifacts'));
   }
