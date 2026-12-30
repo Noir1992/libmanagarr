@@ -11,20 +11,22 @@ import { AppSettingsService } from './services/app-settings.service';
 import { AuthService } from './services/auth.service';
 import { detectBrowserLanguage } from './utils/browser-language-utils';
 
+export const dialogDismissalProvider = provideAppInitializer(() => {
+  inject(MatDialog).afterOpened.subscribe((dialog) => {
+    // Material couples backdrop dismissal and Escape. Leave dialogs with their own close guards alone.
+    if (dialog.disableClose) return;
+    dialog.disableClose = true;
+    dialog.keydownEvents().subscribe((event) => {
+      if (event.key !== 'Escape' || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      event.preventDefault();
+      dialog.close();
+    });
+  });
+});
+
 export const appConfig: ApplicationConfig = {
   providers: [
-    provideAppInitializer(() => {
-      inject(MatDialog).afterOpened.subscribe((dialog) => {
-        // Material couples backdrop dismissal and Escape. Leave dialogs with their own close guards alone.
-        if (dialog.disableClose) return;
-        dialog.disableClose = true;
-        dialog.keydownEvents().subscribe((event) => {
-          if (event.key !== 'Escape' || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-          event.preventDefault();
-          dialog.close();
-        });
-      });
-    }),
+    dialogDismissalProvider,
     provideBrowserGlobalErrorListeners(),
     provideHttpClient(withXhr(), withInterceptors([csrfTokenInterceptor, authSessionInterceptor])),
     provideRouter(appRoutes),
