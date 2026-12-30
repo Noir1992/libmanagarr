@@ -41,7 +41,7 @@
 }
 <mat-dialog-content>
   @if (missingEpisodes.length) {
-    <p role="alert">{{ i18n.t('queue.missingEpisodes', { ids: missingEpisodes.join(', ') }) }}</p>
+    <p class="picker-message" role="alert">{{ i18n.t('queue.missingEpisodes', { ids: missingEpisodes.join(', ') }) }}</p>
   }
   @if (data.episodeFiles; as files) {
     <div class="episode-plan" role="status">
@@ -76,7 +76,7 @@
         </button>
       }
     } @empty {
-      <p role="status">{{ i18n.t('queue.noMatches') }}</p>
+      <p class="picker-message" role="status">{{ i18n.t('queue.noMatches') }}</p>
     }
     @if (filtered().length > limit()) {
       <button type="button" class="choice" (click)="limit.set(limit() + 100)">{{ i18n.t('queue.more') }}</button>

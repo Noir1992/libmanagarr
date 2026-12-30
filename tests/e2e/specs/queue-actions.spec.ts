@@ -849,12 +849,32 @@ test('a failed delayed download unlocks the row without restoring its selection'
 });
 
 test.describe('Android touch scrolling', () => {
-  test.use({ userAgent: 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36' });
+  test.use({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    userAgent: 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36',
+  });
 
   test('allows native swipes starting on a queue title', async ({ page }) => {
     await setup(page);
     const title = page.locator('.queue-media-title').first();
     await expect(title).toBeVisible();
-    await expect(title).toHaveCSS('touch-action', 'auto');
+    await title.evaluate((element) => element.scrollIntoView({ block: 'center', inline: 'center' }));
+    const scroll = page.locator('.queue-scroll').first();
+    const before = await scroll.evaluate((element) => element.scrollLeft);
+    const box = (await title.boundingBox())!;
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    const touch = await page.context().newCDPSession(page);
+    try {
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+      for (let offset = 10; offset <= 90; offset += 10) {
+        await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x - offset, y }] });
+      }
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await expect.poll(() => scroll.evaluate((element) => element.scrollLeft)).toBeGreaterThan(before);
+    } finally {
+      await touch.detach();
+    }
   });
 });
