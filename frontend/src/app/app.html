@@ -6,7 +6,7 @@
 >
   @if (showShell()) {
     <ng-template #navigationHeader let-expanded>
-      <span class="app-logo" [attr.title]="navigationTooltip()">
+      <span class="app-logo" matTooltipPosition="right" [matTooltip]="navigationTooltip()">
         <img src="icons/logo_libmanagarr.svg" alt="LibManagarr" width="26" height="26" />
         @if (updateAvailable()) {
           <mat-icon class="material-symbols-outlined download-badge logo-update" aria-hidden="true">download</mat-icon>
@@ -64,15 +64,21 @@
             [routerLinkActiveOptions]="{ exact: item.path === '/library' }"
             class="navigation-item"
             [attr.aria-label]="linkLabel"
-            [attr.title]="navigationOpen() ? null : linkLabel"
+            matTooltipPosition="right"
+            [matTooltip]="navigationOpen() ? null : linkLabel"
             (click)="closeNavigation()"
           >
             <mat-icon class="material-symbols-outlined">{{ item.icon }}</mat-icon>
             <span class="navigation-label">{{ item.label }}</span>
             @if (item.badge) {
-              <span class="navigation-count" [class.is-stale]="item.stale" [attr.title]="item.countLabel" aria-hidden="true">{{
-                item.badge
-              }}</span>
+              <span
+                class="navigation-count"
+                [class.is-stale]="item.stale"
+                matTooltipPosition="right"
+                [matTooltip]="navigationOpen() ? item.countLabel : null"
+                aria-hidden="true"
+                >{{ item.badge }}</span
+              >
             }
           </a>
           @if (item.path === '/symlinks') {
@@ -86,7 +92,8 @@
           ariaCurrentWhenActive="page"
           class="navigation-item navigation-settings"
           [attr.aria-label]="settingsLabel()"
-          [attr.title]="navigationOpen() ? null : settingsLabel()"
+          matTooltipPosition="right"
+          [matTooltip]="navigationOpen() ? null : settingsLabel()"
           (click)="closeNavigation()"
         >
           <mat-icon class="material-symbols-outlined">settings</mat-icon>
@@ -96,7 +103,8 @@
           type="button"
           class="navigation-item navigation-logout"
           [attr.aria-label]="logoutLabel()"
-          [attr.title]="navigationOpen() ? null : logoutLabel()"
+          matTooltipPosition="right"
+          [matTooltip]="navigationOpen() ? null : logoutLabel()"
           [disabled]="logoutBusy()"
           (click)="logoutAsync()"
         >
@@ -112,7 +120,8 @@
           ariaCurrentWhenActive="page"
           class="navigation-item navigation-version"
           [attr.aria-label]="releasesLabel()"
-          [title]="versionHint"
+          matTooltipPosition="right"
+          [matTooltip]="versionHint"
           (click)="closeNavigation()"
         >
           <mat-icon class="material-symbols-outlined" [class.download-badge]="updateAvailable()">{{
@@ -139,7 +148,7 @@
       mat-icon-button
       class="scroll-to-top"
       [attr.aria-label]="scrollToTopLabel()"
-      [title]="scrollToTopLabel()"
+      [matTooltip]="scrollToTopLabel()"
       (click)="scrollToTop()"
     >
       <span class="material-symbols-outlined" aria-hidden="true">keyboard_arrow_up</span>

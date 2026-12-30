@@ -232,13 +232,17 @@ describe('TrendChartWidget', () => {
     expect(emitted).toHaveLength(1);
   });
 
-  it('keeps the original 12px point offset and dismisses on leave even after a click', () => {
+  it('places an opaque tooltip below the point within the viewport and dismisses on leave even after a click', () => {
     fixture.detectChanges();
     const svg = mockChartBounds();
     svg.dispatchEvent(new MouseEvent('mousemove', { clientX: 240, clientY: 280 }));
     fixture.detectChanges();
     const tooltip = fixture.nativeElement.querySelector('.trend-tooltip') as HTMLElement;
-    expect(tooltip.style.left).toBe('262px');
+    expect(getComputedStyle(tooltip).backgroundColor).not.toMatch(/rgba\(|\//);
+    tooltip.style.setProperty('--point-x', window.innerWidth + 'px');
+    expect(tooltip.getBoundingClientRect().right).toBeLessThanOrEqual(window.innerWidth - 5);
+    tooltip.style.setProperty('--point-x', '0px');
+    expect(tooltip.getBoundingClientRect().left).toBeGreaterThanOrEqual(5);
     expect(tooltip.style.top).toBe('72px');
     expect(tooltip.closest('.trend-chart-wrap')).toBeTruthy();
     svg.dispatchEvent(new PointerEvent('click', { pointerType: 'touch', clientX: 240, clientY: 280 }));

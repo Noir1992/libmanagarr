@@ -1,3 +1,4 @@
+import { MatTooltip } from '@angular/material/tooltip';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -29,7 +30,7 @@ const CHART_PADDING: Readonly<{ top: number; right: number; bottom: number; left
 
 @Component({
   selector: 'app-trend-chart-widget',
-  imports: [MatIconButton, MatIconModule, MatMenuModule],
+  imports: [MatTooltip, MatIconButton, MatIconModule, MatMenuModule],
   templateUrl: './trend-chart.widget.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './trend-chart.widget.scss',

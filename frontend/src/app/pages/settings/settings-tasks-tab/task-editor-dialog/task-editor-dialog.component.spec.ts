@@ -120,7 +120,7 @@ describe('TaskEditorDialogComponent', () => {
   it('should close without saving when canceled', () => {
     fixture.detectChanges();
 
-    fixture.componentInstance['cancel']();
+    fixture.nativeElement.querySelector('.close-button').click();
 
     expect(settingsServiceSpy.save).not.toHaveBeenCalled();
     expect(dialogRefSpy.close).toHaveBeenCalledWith(false);

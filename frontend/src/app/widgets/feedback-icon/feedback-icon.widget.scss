@@ -20,6 +20,10 @@
     animation-name: fade-out;
   }
 
+  &.inline .feedback-icon.error {
+    pointer-events: auto;
+  }
+
   &.inline {
     display: flex;
     align-items: center;

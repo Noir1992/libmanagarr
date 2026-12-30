@@ -1,14 +1,14 @@
 <article class="calendar-entry-card" [attr.data-type]="typeAttr()" [class.is-past]="isPast()">
   <div class="calendar-entry-card-top">
     <mat-icon class="material-symbols-outlined calendar-entry-card-type-icon" aria-hidden="true">{{ typeIcon() }}</mat-icon>
-    <span class="calendar-entry-card-title" [title]="entry().title">{{ entry().title }}</span>
+    <span class="calendar-entry-card-title" [matTooltip]="entry().title">{{ entry().title }}</span>
     @if (episodeCode(); as code) {
       <span class="calendar-entry-card-code">{{ code }}</span>
     }
   </div>
 
   @if (entry().episodeTitle) {
-    <div class="calendar-entry-card-episode" [title]="entry().episodeTitle">{{ entry().episodeTitle }}</div>
+    <div class="calendar-entry-card-episode" [matTooltip]="entry().episodeTitle">{{ entry().episodeTitle }}</div>
   }
 
   <div class="calendar-entry-card-status" [attr.data-status]="status()">

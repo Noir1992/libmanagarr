@@ -51,7 +51,7 @@ describe('QueueImportPickerComponent', () => {
     choose(0);
     expect(root.querySelector<HTMLButtonElement>('.primary-button')!.disabled).toBe(true);
     choose(1);
-    root.querySelector<HTMLButtonElement>('.cancel-button')!.click();
+    root.querySelector<HTMLButtonElement>('.close-button')!.click();
     expect(selected).toEqual([1]);
     expect(close).toHaveBeenCalledTimes(1);
     expect(close.mock.calls[0][0]).toBeFalsy();
@@ -87,7 +87,7 @@ describe('QueueImportPickerComponent', () => {
     expect(apply.disabled).toBe(true);
     apply.click();
     expect(close).not.toHaveBeenCalled();
-    root.querySelector<HTMLButtonElement>('.cancel-button')!.click();
+    root.querySelector<HTMLButtonElement>('.close-button')!.click();
     expect(close.mock.calls[0][0]).toBeUndefined();
     expect(selected).toEqual([11, 12]);
   });

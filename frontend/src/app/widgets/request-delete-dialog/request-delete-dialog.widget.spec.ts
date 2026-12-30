@@ -46,7 +46,7 @@ describe('RequestDeleteDialogWidget', () => {
   it('closes without a result when the user cancels', () => {
     fixture.detectChanges();
 
-    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.request-dialog-cancel')!.click();
+    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.close-button')!.click();
 
     expect(dialogRefSpy.close).toHaveBeenCalledExactlyOnceWith();
   });

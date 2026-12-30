@@ -1,3 +1,4 @@
+import { MatTooltip } from '@angular/material/tooltip';
 import { AppSettingsService } from '../../services/app-settings.service';
 import {
   ChangeDetectionStrategy,
@@ -57,6 +58,7 @@ type StoredNumberRangeValue = {
     '[class.page-filter--bubbles-below]': 'bubblesBelow()',
   },
   imports: [
+    MatTooltip,
     NgTemplateOutlet,
     MatInput,
     MatSelectModule,

@@ -1,3 +1,5 @@
+import { MatTooltip } from '@angular/material/tooltip';
+import { tooltipMessage } from './testing/tooltip-message';
 import { SymlinkService } from './services/symlink.service';
 import { SymlinkLiveService } from './services/symlink-live.service';
 import { AuthService } from './services/auth.service';
@@ -121,6 +123,8 @@ describe('App', () => {
     expect(links).toHaveLength(3);
     links.forEach((link, index) => {
       const icon = link.querySelector('mat-icon')!.getBoundingClientRect();
+      expect(tooltipMessage(link.querySelector('.navigation-count'))).toBe('');
+      expect(tooltipMessage(link)).toBe(link.getAttribute('aria-label'));
       const count = badge(link);
       expect(count.height).toBeLessThan(expandedHeights[index]);
       expect(count.left).toBeLessThan(icon.right);
@@ -143,15 +147,15 @@ describe('App', () => {
     const badge = () => link.querySelector('.navigation-count');
 
     expect(logo.querySelector('.logo-info')?.textContent?.trim()).toBe('info');
-    expect(logo.title).toBe('1 pending symlink suggestion');
+    expect(tooltipMessage(logo)).toBe('1 pending symlink suggestion');
     expect(badge()?.textContent?.trim()).toBe('1');
-    expect(root.querySelector('.navigation-toggle')?.getAttribute('aria-label')).toContain(logo.title);
+    expect(root.querySelector('.navigation-toggle')?.getAttribute('aria-label')).toContain(tooltipMessage(logo));
 
     pending.set(1234);
     TestBed.inject(QueueLiveService).snapshot.set({ count: 2, stale: false });
     await fixture.whenStable();
     expect(logo.querySelectorAll('.logo-info')).toHaveLength(1);
-    expect(logo.title).toBe('2 queue items\n1234 pending symlink suggestions');
+    expect(tooltipMessage(logo)).toBe('2 queue items\n1234 pending symlink suggestions');
     expect(badge()?.textContent?.trim()).toBe('999+');
     expect(link.getAttribute('aria-label')).toContain('1234 pending symlink suggestions');
 
@@ -160,10 +164,11 @@ describe('App', () => {
     await fixture.whenStable();
     expect(badge()).toBeNull();
     expect(logo.querySelector('.logo-info')).toBeNull();
-    expect(logo.title).toBe('');
+    expect(tooltipMessage(logo)).toBe('');
   });
 
   it.each([false, true])('uses singular request and queue labels for one item (stale=%s)', async (stale) => {
+    stubNarrowViewport(false);
     TestBed.inject(RequestLiveService).snapshot.set({
       generation: 'one',
       revision: 1,
@@ -175,15 +180,20 @@ describe('App', () => {
     const fixture = TestBed.createComponent(App);
     await fixture.whenStable();
     const root: HTMLElement = fixture.nativeElement;
+    const triggers = fixture.debugElement.queryAll(By.css('.app-logo, .navigation-item, .navigation-count'));
+    for (const trigger of triggers) {
+      expect(trigger.injector.get(MatTooltip).position).toBe('right');
+    }
     const suffix = stale ? ' (out of date)' : '';
     const request = '1 pending request' + suffix;
     const queue = '1 queue item' + suffix;
-    expect(root.querySelector<HTMLElement>('.app-logo')?.title).toBe(request + '\n' + queue);
-    expect(root.querySelector<HTMLElement>('a[href="/requests"] .navigation-count')?.title).toBe(request);
-    expect(root.querySelector<HTMLElement>('a[href="/queue"] .navigation-count')?.title).toBe(queue);
+    expect(tooltipMessage(root.querySelector<HTMLElement>('.app-logo'))).toBe(request + '\n' + queue);
+    expect(tooltipMessage(root.querySelector<HTMLElement>('a[href="/requests"] .navigation-count'))).toBe(request);
+    expect(tooltipMessage(root.querySelector<HTMLElement>('a[href="/queue"] .navigation-count'))).toBe(queue);
   });
 
   it('marks the queue entry and the logo for a queue alone', async () => {
+    stubNarrowViewport(false);
     TestBed.inject(QueueLiveService).snapshot.set({ count: 1234, stale: false });
     const fixture = TestBed.createComponent(App);
     await fixture.whenStable();
@@ -193,11 +203,11 @@ describe('App', () => {
 
     expect(root.querySelector('a[href="/queue"] .navigation-count')?.textContent?.trim()).toBe('999+');
     expect(root.querySelector('a[href="/queue"]')?.getAttribute('aria-label')).toContain('1234 queue items');
-    expect(root.querySelector('a[href="/queue"] .navigation-count')?.getAttribute('title')).toContain('1234 queue items');
+    expect(tooltipMessage(root.querySelector('a[href="/queue"] .navigation-count'))).toContain('1234 queue items');
     expect(root.querySelector('a[href="/requests"] .navigation-count')).toBeNull();
     // The single mark on the logo stands for whichever count is up, so its hint names this one.
     expect(logo.querySelector('.logo-info')?.textContent?.trim()).toBe('info');
-    expect(logo.title).toContain('1234 queue items');
+    expect(tooltipMessage(logo)).toContain('1234 queue items');
     expect(toggle.getAttribute('aria-label')).toContain('1234 queue items');
   });
 
@@ -209,7 +219,7 @@ describe('App', () => {
 
     expect(root.querySelector('a[href="/queue"] .navigation-count')?.classList.contains('is-stale')).toBe(true);
     expect(root.querySelector('.logo-info')?.classList.contains('is-stale')).toBe(true);
-    expect(root.querySelector<HTMLElement>('.app-logo')?.title).toContain('3 queue items (out of date)');
+    expect(tooltipMessage(root.querySelector<HTMLElement>('.app-logo'))).toContain('3 queue items (out of date)');
   });
 
   it('leaves the queue mark away while the queue is empty', async () => {
@@ -220,7 +230,7 @@ describe('App', () => {
 
     expect(root.querySelector('a[href="/queue"] .navigation-count')).toBeNull();
     expect(root.querySelector('.logo-info')).toBeNull();
-    expect(root.querySelector<HTMLElement>('.app-logo')?.title).toBe('');
+    expect(tooltipMessage(root.querySelector<HTMLElement>('.app-logo'))).toBe('');
   });
 
   it('combines live activity and release dots in the tab icon and restores the logo on sign-out', async () => {
@@ -319,9 +329,9 @@ describe('App', () => {
       const toggle = root.querySelector<HTMLButtonElement>('.navigation-toggle')!;
       const logo = root.querySelector<HTMLElement>('.app-logo')!;
       const i18n = TestBed.inject(AppI18nService);
-      expect(logo.title.includes(i18n.t('releases.updateAvailable'))).toBe(update);
-      expect(logo.title.includes('4 pending requests')).toBe(pending > 0);
-      expect(logo.title.includes('2 queue items')).toBe(queue > 0);
+      expect(tooltipMessage(logo).includes(i18n.t('releases.updateAvailable'))).toBe(update);
+      expect(tooltipMessage(logo).includes('4 pending requests')).toBe(pending > 0);
+      expect(tooltipMessage(logo).includes('2 queue items')).toBe(queue > 0);
       expect(toggle.getAttribute('aria-label')?.includes(i18n.t('releases.updateAvailable'))).toBe(update);
       expect(root.querySelector('.logo-info')?.hasAttribute('title') ?? false).toBe(false);
       expect(logo.querySelectorAll('.logo-info')).toHaveLength(pending > 0 || queue > 0 ? 1 : 0);
@@ -431,7 +441,7 @@ describe('App', () => {
       expect(link.querySelector('mat-icon')?.checkVisibility()).toBe(true);
       expect(link.querySelector('.navigation-label')?.checkVisibility()).toBe(false);
       expect(link.getAttribute('aria-label')).toBeTruthy();
-      expect(link.getAttribute('title')).toBeTruthy();
+      expect(tooltipMessage(link)).toBeTruthy();
     }
   });
 

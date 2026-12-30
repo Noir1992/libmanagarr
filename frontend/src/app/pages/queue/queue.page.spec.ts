@@ -13,7 +13,7 @@ import { AppSettingsService } from '../../services/app-settings.service';
 import { QueueApiService } from '../../services/queue-api.service';
 import { QueueRefreshService } from '../../services/queue-refresh.service';
 import { InfoIconWidget } from '../../widgets/info-icon/info-icon.widget';
-import { QueueDialogData } from './queue-action-dialog/queue-action-dialog.component';
+import { QueueActionDialogComponent, QueueDialogData } from './queue-action-dialog/queue-action-dialog.component';
 import { entry, instance, sonarr } from './testing/queue.fixtures';
 import { QueuePage } from './queue.page';
 import { queueComparator } from './queue-sort';
@@ -159,6 +159,17 @@ describe('QueuePage', () => {
     TestBed.inject(QueueRefreshService).receive(['queue']);
     fixture.detectChanges();
   }
+
+  it('blocks dismissal only while sending the queue command', async () => {
+    await render([sonarr([entry()])]);
+    table('Sonarr').querySelector<HTMLButtonElement>('tbody .remove')!.click();
+    const { closePredicate } = open.mock.calls[0][1];
+    const dialog = Object.create(QueueActionDialogComponent.prototype) as QueueActionDialogComponent;
+    dialog.sending = true;
+    expect(closePredicate(undefined, {}, dialog)).toBe(false);
+    dialog.sending = false;
+    expect(closePredicate(undefined, {}, dialog)).toBe(true);
+  });
 
   it('links each media ID to its library instance and omits the link for unmatched releases', async () => {
     await render([

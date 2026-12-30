@@ -37,7 +37,7 @@
             <div class="card">
               <div class="card-content">
                 <div class="trend-overview-item-label">{{ totalStorageLabel() }}</div>
-                <div class="trend-overview-item-value" [title]="fileSize.exact(stats()!.totalSizeBytes)">
+                <div class="trend-overview-item-value" [matTooltip]="fileSize.exact(stats()!.totalSizeBytes)">
                   {{ formatBytes(stats()!.totalSizeBytes) }}
                 </div>
               </div>
@@ -131,7 +131,7 @@
                       <td
                         mat-cell
                         *matCellDef="let entry"
-                        [title]="entry.isSizeDeltaKnown === false ? null : fileSize.exact(entry.deltaSizeBytes)"
+                        [matTooltip]="entry.isSizeDeltaKnown === false ? null : fileSize.exact(entry.deltaSizeBytes)"
                       >
                         @if (entry.isSizeDeltaKnown === false) {
                           {{ unknownSizeLabel() }}

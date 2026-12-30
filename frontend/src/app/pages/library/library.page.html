@@ -54,7 +54,7 @@
             mat-icon-button
             class="view-toggle-button"
             [attr.aria-label]="viewToggleLabel()"
-            [title]="viewMode() === 'table' ? viewGridLabel() : viewListLabel()"
+            [matTooltip]="viewMode() === 'table' ? viewGridLabel() : viewListLabel()"
             (click)="toggleViewMode()"
           >
             <span class="material-symbols-outlined" aria-hidden="true">{{ viewMode() === 'table' ? 'grid_view' : 'view_list' }}</span>
@@ -86,7 +86,7 @@
                             class="instance-link"
                             target="_blank"
                             rel="noopener"
-                            [title]="instanceLinkLabel(table.instanceName)"
+                            [matTooltip]="instanceLinkLabel(table.instanceName)"
                             [attr.aria-label]="instanceLinkLabel(table.instanceName)"
                             (click)="$event.stopPropagation()"
                           >
@@ -137,7 +137,7 @@
                             class="instance-link"
                             target="_blank"
                             rel="noopener"
-                            [title]="instanceLinkLabel(table.instanceName)"
+                            [matTooltip]="instanceLinkLabel(table.instanceName)"
                             [attr.aria-label]="instanceLinkLabel(table.instanceName)"
                             (click)="$event.stopPropagation()"
                           >
@@ -151,7 +151,7 @@
                           <span
                             class="availability-count"
                             [attr.data-tone]="count.tone"
-                            [title]="count.monitoringLabel"
+                            [matTooltip]="count.monitoringLabel"
                             [attr.aria-label]="count.available + '/' + count.total + ', ' + count.monitoringLabel"
                           >
                             {{ count.available }}/{{ count.total }}
@@ -190,7 +190,7 @@
                           <span
                             class="availability-count"
                             [attr.data-tone]="count.tone"
-                            [title]="count.monitoringLabel"
+                            [matTooltip]="count.monitoringLabel"
                             [attr.aria-label]="count.available + '/' + count.total + ', ' + count.monitoringLabel"
                           >
                             {{ count.available }}/{{ count.total }}

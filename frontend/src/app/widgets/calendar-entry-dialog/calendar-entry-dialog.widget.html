@@ -1,5 +1,5 @@
 <div class="detail-header">
-  <h2 mat-dialog-title class="dialog-title calendar-entry-dialog-title" [title]="data.entry.title">{{ data.entry.title }}</h2>
+  <h2 mat-dialog-title class="dialog-title calendar-entry-dialog-title" [matTooltip]="data.entry.title">{{ data.entry.title }}</h2>
   <button type="button" mat-icon-button class="close-button" (click)="close()" [attr.aria-label]="closeLabel()">
     <span class="material-symbols-outlined" aria-hidden="true">close</span>
   </button>
@@ -55,7 +55,7 @@
             [href]="url"
             target="_blank"
             rel="noopener"
-            [title]="instanceLinkLabel()"
+            [matTooltip]="instanceLinkLabel()"
             [attr.aria-label]="instanceLinkLabel()"
           >
             <span class="material-symbols-outlined" aria-hidden="true">link</span>

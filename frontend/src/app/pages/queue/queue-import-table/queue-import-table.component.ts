@@ -165,6 +165,7 @@ export class QueueImportTableComponent {
     const initial = Array.isArray(current) ? current : [current];
     const selected = !distribute && files.every((file) => this.matches(file, field, initial)) ? initial : [];
     const picker = this.dialog.open<QueueImportPickerComponent, QueuePickerData, number[]>(QueueImportPickerComponent, {
+      autoFocus: 'input:enabled, button.choice:enabled, .picker-message',
       width: '31rem',
       maxWidth: '94vw',
       maxHeight: '90dvh',
@@ -198,6 +199,7 @@ export class QueueImportTableComponent {
   private editText(files: FileChoice[]): void {
     const first = files[0].edit.releaseGroup;
     const picker = this.dialog.open<QueueImportPickerComponent, QueuePickerData, string>(QueueImportPickerComponent, {
+      autoFocus: 'input:enabled',
       width: '31rem',
       maxWidth: '94vw',
       maxHeight: '90dvh',

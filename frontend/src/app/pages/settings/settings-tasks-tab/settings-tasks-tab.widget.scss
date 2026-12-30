@@ -35,3 +35,9 @@ th.mat-column-actions {
     font-size: var(--mat-icon-button-icon-size);
   }
 }
+.task-success {
+  color: var(--theme-success-color);
+}
+.task-failed {
+  color: var(--theme-danger-color);
+}

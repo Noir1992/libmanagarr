@@ -1,3 +1,4 @@
+import { MatTooltip } from '@angular/material/tooltip';
 import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnDestroy, OnInit, signal, WritableSignal } from '@angular/core';
 import { RouterLink } from '@angular/router';
@@ -79,6 +80,7 @@ interface QueueTable {
 @Component({
   selector: 'app-queue-page',
   imports: [
+    MatTooltip,
     NgTemplateOutlet,
     RouterLink,
     MatButtonModule,
@@ -202,6 +204,7 @@ export class QueuePage implements OnInit, OnDestroy {
       .filter((group) => group.queueIds.length);
     if (!selections.length) return;
     this.dialog.open<QueueActionDialogComponent, QueueDialogData>(QueueActionDialogComponent, {
+      closePredicate: (_result, _config, component) => component instanceof QueueActionDialogComponent && !component.sending,
       width: action === 'cancel' ? '34rem' : '74rem',
       maxWidth: '96vw',
       maxHeight: '96dvh',

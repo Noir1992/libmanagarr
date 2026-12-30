@@ -12,6 +12,7 @@ test('E10: task editor persists a schedule and a manual disabled task synchroniz
   const row = page.getByRole('row').filter({ hasText: 'Update Sonarr/Radarr data' });
   await row.getByRole('button', { name: 'Edit', exact: true }).click();
   const dialog = page.getByRole('dialog');
+  await expect(dialog.locator('#task-schedule-mode')).toBeFocused();
   await dialog.getByLabel('Interval value*', { exact: true }).fill('0');
   await dialog.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(dialog.getByText('Enter a value within the allowed range.', { exact: true })).toBeVisible();
@@ -25,7 +26,9 @@ test('E10: task editor persists a schedule and a manual disabled task synchroniz
   await row.getByRole('button', { name: 'Edit', exact: true }).click();
   await expect(dialog.getByLabel('Interval value*', { exact: true })).toHaveValue('24');
   await expect(dialog.getByRole('switch', { name: 'Enabled', exact: true })).toBeChecked();
-  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await page.mouse.click(2, 2);
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(dialog).toBeHidden();
   await expect(row.getByRole('switch', { name: 'Enabled', exact: true })).toBeChecked();
   const disabled = page.waitForResponse(

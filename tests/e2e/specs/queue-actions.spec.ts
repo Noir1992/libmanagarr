@@ -1,6 +1,15 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 
 test.use({ hasTouch: true, serviceWorkers: 'block' });
+
+async function expectActionTooltip(button: Locator, label: string) {
+  await button.hover();
+  const tooltip = button.page().locator('.mat-mdc-tooltip-surface');
+  await expect(tooltip).toBeVisible();
+  await expect(tooltip).toHaveText(label);
+  await button.page().mouse.move(0, 0);
+  await expect(tooltip).toBeHidden();
+}
 
 function pack(instanceId: string, title: string) {
   return {
@@ -436,6 +445,7 @@ test('bulk editing updates only the selected files and distributes episodes in f
   await dialog.getByRole('checkbox', { name: 'second.mkv' }).check();
   await bulk.click();
   await page.getByRole('option', { name: 'Quality', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Quality', exact: true }).locator('button.choice').first()).toBeFocused();
   await page.getByRole('button', { name: 'WEBDL-1080p' }).click();
   await expect(dialog.getByText('WEBDL-1080p')).toHaveCount(2);
   await expect(bulk).toHaveText('Edit selected files…');
@@ -505,6 +515,7 @@ test('movie import checks only selected files with their latest assignments', as
   await dialog.getByRole('checkbox', { name: 'sample.mkv' }).uncheck();
   await file.getByRole('button', { name: /Movie/ }).click();
   const movie = page.getByRole('dialog', { name: 'Movie', exact: true });
+  await expect(movie.getByRole('searchbox')).toBeFocused();
   await movie.getByRole('searchbox').fill('alpha');
   await movie.getByRole('button', { name: 'Alpha (2020)' }).press('Enter');
   await expect(file.getByText('Alpha (2020)')).toBeVisible();
@@ -520,6 +531,7 @@ test('movie import checks only selected files with their latest assignments', as
   await expect(file.locator('.badges .badge')).toHaveText(['English', 'German']);
   await file.getByRole('button', { name: /Release Group/ }).click();
   const group = page.getByRole('dialog', { name: 'Release Group', exact: true });
+  await expect(group.getByRole('textbox', { name: 'Release Group' })).toBeFocused();
   await group.getByRole('textbox', { name: 'Release Group' }).fill('  Example  ');
   await group.getByRole('button', { name: 'Apply' }).click();
   await expect(file.getByRole('button', { name: 'Release Group · Example' })).toBeVisible();
@@ -651,8 +663,8 @@ test('removal lists file names and sends the selected client and blocklist optio
   const remove = row.getByRole('button', { name: 'Remove from queue' });
   await expect(edit).toHaveText('edit');
   await expect(remove).toHaveText('cancel');
-  await expect(edit).toHaveAttribute('title', 'Adjust for import');
-  await expect(remove).toHaveAttribute('title', 'Remove from queue');
+  await expectActionTooltip(edit, 'Adjust for import');
+  await expectActionTooltip(remove, 'Remove from queue');
   await remove.click();
   const dialog = page.getByRole('dialog', { name: 'Remove from Queue (first)' });
   await expect(dialog.getByText('Are you sure you want to remove the following items from the Queue?')).toBeVisible();
@@ -761,7 +773,7 @@ test('delayed rows start the selected release directly and switch back to edit o
   const start = row.getByRole('button', { name: 'Download now' });
   const edit = row.getByRole('button', { name: 'Adjust for import' });
   await expect(start).toHaveText('download');
-  await expect(start).toHaveAttribute('title', 'Download now');
+  await expectActionTooltip(start, 'Download now');
   await expect(edit).toHaveCount(0);
   const remove = row.getByRole('button', { name: 'Remove from queue' });
   const selected = row.getByRole('checkbox');
@@ -834,4 +846,35 @@ test('a failed delayed download unlocks the row without restoring its selection'
   await expect(row.getByRole('checkbox')).not.toBeChecked();
   await expect(all).toBeEnabled();
   await expect(all).not.toBeChecked();
+});
+
+test.describe('Android touch scrolling', () => {
+  test.use({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    userAgent: 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36',
+  });
+
+  test('allows native swipes starting on a queue title', async ({ page }) => {
+    await setup(page);
+    const title = page.locator('.queue-media-title').first();
+    await expect(title).toBeVisible();
+    await title.evaluate((element) => element.scrollIntoView({ block: 'center', inline: 'center' }));
+    const scroll = page.locator('.queue-scroll').first();
+    const before = await scroll.evaluate((element) => element.scrollLeft);
+    const box = (await title.boundingBox())!;
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    const touch = await page.context().newCDPSession(page);
+    try {
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+      for (let offset = 10; offset <= 90; offset += 10) {
+        await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x - offset, y }] });
+      }
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await expect.poll(() => scroll.evaluate((element) => element.scrollLeft)).toBeGreaterThan(before);
+    } finally {
+      await touch.detach();
+    }
+  });
 });

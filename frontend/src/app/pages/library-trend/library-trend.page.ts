@@ -1,3 +1,4 @@
+import { MatTooltip } from '@angular/material/tooltip';
 import { persistMatSort, restoreMatSort, sortByColumn, SortValue } from '../../utils/table-sort-utils';
 import { CdkVirtualScrollViewport, ScrollingModule } from '@angular/cdk/scrolling';
 import { AppDatePipe } from '../../pipes/app-date.pipe';
@@ -52,6 +53,7 @@ const CHART_PADDING: Readonly<{ top: number; right: number; bottom: number; left
 @Component({
   selector: 'app-library-trend-page',
   imports: [
+    MatTooltip,
     AppDatePipe,
     LoadingErrorSectionWidget,
     LoadingSectionWidget,

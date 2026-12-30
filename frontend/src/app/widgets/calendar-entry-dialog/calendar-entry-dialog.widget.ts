@@ -1,3 +1,4 @@
+import { MatTooltip } from '@angular/material/tooltip';
 import { ChangeDetectionStrategy, Component, computed, inject, Signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
@@ -27,7 +28,7 @@ export interface CalendarEntryDialogData {
 
 @Component({
   selector: 'app-calendar-entry-dialog',
-  imports: [MatButtonModule, MatDialogModule, MatIcon],
+  imports: [MatTooltip, MatButtonModule, MatDialogModule, MatIcon],
   templateUrl: './calendar-entry-dialog.widget.html',
   styleUrl: './calendar-entry-dialog.widget.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

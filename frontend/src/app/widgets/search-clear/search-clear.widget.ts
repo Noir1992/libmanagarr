@@ -1,10 +1,11 @@
+import { MatTooltip } from '@angular/material/tooltip';
 import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { AppI18nService } from '../../services/app-i18n.service';
 
 @Component({
   selector: 'app-search-clear',
-  imports: [MatButtonModule],
+  imports: [MatTooltip, MatButtonModule],
   templateUrl: './search-clear.widget.html',
   styleUrl: './search-clear.widget.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

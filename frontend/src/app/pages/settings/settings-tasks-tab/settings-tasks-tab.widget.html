@@ -34,7 +34,12 @@
       <td mat-cell *matCellDef="let row">
         @if (row.lastAttempt; as attempt) {
           {{ attempt.startedAt | appDate: 'medium' }}
-          <div>{{ i18n.t(attempt.succeeded ? 'settings.tasks.success' : 'settings.tasks.failed') }} · {{ attempt.durationMs }} ms</div>
+          <div>
+            <span [class.task-success]="attempt.succeeded" [class.task-failed]="!attempt.succeeded">{{
+              i18n.t(attempt.succeeded ? 'settings.tasks.success' : 'settings.tasks.failed')
+            }}</span>
+            · {{ formatDuration(attempt.durationMs) }}
+          </div>
         } @else if (isTaskDateValue(row.lastRunAt)) {
           {{ row.lastRunAt | appDate: 'medium' }}
         } @else {

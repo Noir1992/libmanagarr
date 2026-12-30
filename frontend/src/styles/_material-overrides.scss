@@ -640,3 +640,8 @@ button.danger-button.mat-mdc-unelevated-button {
     background-color: var(--theme-input-hover);
   }
 }
+.mat-mdc-dialog-container app-dialog-header .mat-mdc-dialog-title {
+  flex: 1;
+  min-width: 0;
+  padding-inline-end: var(--theme-default-gap-small);
+}

@@ -421,4 +421,58 @@ describe('LogsPage', () => {
     expect(compiled.querySelector('.loading-error-state-message')?.textContent).toContain('Could not load logs.');
     expect(compiled.querySelector('app-page-filter')).not.toBeNull();
   });
+  it('keeps focus and distinct duplicate rows through unchanged and growing refreshes', async () => {
+    const entry: LogEntry = {
+      timestamp: '2026-05-26T08:15:00Z',
+      level: 'Information',
+      source: 'Cleanup Task',
+      message: 'Cleanup completed.',
+    };
+    const root = await renderLogs([{ ...entry }]);
+    const cells = root.querySelectorAll<HTMLTableCellElement>('tbody tr td:first-child');
+    cells[1].focus();
+    const page = fixture.componentInstance;
+    const initial = page['logsState']();
+    async function refresh(entries: LogEntry[]) {
+      const done = page['refreshLogsAsync'](true);
+      httpTestingController.expectOne((req) => req.url === '/api/logs/').flush(entries);
+      await done;
+      fixture.detectChanges();
+      await fixture.whenStable();
+    }
+    await refresh([{ ...entry }, { ...entry }]);
+    expect(page['logsState']()).toBe(initial);
+    expect(document.activeElement).toBe(cells[1]);
+    await refresh([{ ...entry, timestamp: '2026-05-26T08:16:00Z' }, { ...entry }, { ...entry }]);
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(root.querySelectorAll('tbody tr')).toHaveLength(3);
+    });
+    expect(document.activeElement).toBe(root.querySelectorAll('tbody tr td:first-child')[2]);
+    expect(page['logsState']()[1]).toBe(initial[0]);
+    expect(page['logsState']()[2]).toBe(initial[1]);
+    await refresh([{ ...entry, message: 'Changed' }, { ...entry }]);
+    expect(page['logsState']()[0].message).toBe('Changed');
+  });
+
+  it('refreshes quietly, keeps entries on temporary errors and stops on destroy', async () => {
+    const timer = vi.spyOn(window, 'setInterval');
+    const clear = vi.spyOn(window, 'clearInterval');
+    await renderLogs();
+    const index = timer.mock.calls.findIndex(([, delay]) => delay === 5000);
+    const tick = timer.mock.calls[index][0] as () => void;
+    tick();
+    tick();
+    const request = httpTestingController.expectOne((req) => req.url === '/api/logs/');
+    expect(fixture.componentInstance['loading']()).toBe(false);
+    request.flush(null, { status: 503, statusText: 'Unavailable' });
+    await vi.waitFor(() => expect(fixture.componentInstance['refreshing']).toBe(false));
+    expect(fixture.componentInstance['logsState']()).toHaveLength(1);
+    tick();
+    httpTestingController.expectOne((req) => req.url === '/api/logs/').flush([]);
+    await vi.waitFor(() => expect(fixture.componentInstance['refreshing']).toBe(false));
+    expect(fixture.componentInstance['logsState']()).toHaveLength(0);
+    fixture.destroy();
+    expect(clear).toHaveBeenCalledWith(timer.mock.results[index].value);
+  });
 });

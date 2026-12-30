@@ -1,3 +1,5 @@
+import { DialogHeaderWidget } from '../dialog-header.widget';
+import { MatTooltip } from '@angular/material/tooltip';
 import { ChangeDetectionStrategy, Component, computed, inject, Signal, signal, WritableSignal } from '@angular/core';
 import { FormControl, NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -13,14 +15,23 @@ export interface RequestEditDialogData {
   readonly options: SeerrRequestEditOptions;
 }
 
+function isSeasonLocked(season: SeerrSeasonOption): boolean {
+  return season.state === 'processing' || season.state === 'available';
+}
+
 @Component({
   selector: 'app-request-edit-dialog',
-  imports: [ReactiveFormsModule, MatButtonModule, MatDialogModule, MatSelectModule, MatSlideToggleModule],
+  imports: [DialogHeaderWidget, MatTooltip, ReactiveFormsModule, MatButtonModule, MatDialogModule, MatSelectModule, MatSlideToggleModule],
   templateUrl: './request-edit-dialog.widget.html',
   styleUrl: './request-edit-dialog.widget.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class RequestEditDialogWidget {
+  static initialFocus(options: SeerrRequestEditOptions): string {
+    if (options.seasons.some((season) => !isSeasonLocked(season))) return '.request-fields button:enabled';
+    return options.qualityProfiles.length || options.rootFolders.length ? '.request-fields mat-select' : 'first-tabbable';
+  }
+
   protected readonly i18n: AppI18nService = inject(AppI18nService);
   private readonly dialogRef: MatDialogRef<RequestEditDialogWidget> = inject(MatDialogRef<RequestEditDialogWidget>);
   readonly data: RequestEditDialogData = inject(MAT_DIALOG_DATA);
@@ -34,7 +45,7 @@ export class RequestEditDialogWidget {
     (season: SeerrSeasonOption): FormControl<boolean> =>
       this.formBuilder.control({
         value: season.state === 'pending',
-        disabled: this.isSeasonLocked(season),
+        disabled: isSeasonLocked(season),
       }),
   );
 
@@ -53,7 +64,6 @@ export class RequestEditDialogWidget {
   protected readonly episodeColumnLabel: Signal<string> = computed((): string => this.i18n.t('common.episodeCount'));
   protected readonly statusColumnLabel: Signal<string> = computed((): string => this.i18n.t('requests.status'));
   protected readonly saveLabel: Signal<string> = computed((): string => this.i18n.t('requests.edit.saveAndApprove'));
-  protected readonly cancelLabel: Signal<string> = computed((): string => this.i18n.t('common.cancel'));
 
   protected readonly canSave: WritableSignal<boolean> = signal<boolean>(false);
 
@@ -86,13 +96,7 @@ export class RequestEditDialogWidget {
     }
   }
 
-  protected isSeasonLocked(season: SeerrSeasonOption): boolean {
-    return season.state === 'processing' || season.state === 'available';
-  }
-
-  protected cancel(): void {
-    this.dialogRef.close();
-  }
+  protected readonly isSeasonLocked = isSeasonLocked;
 
   protected save(): void {
     const { profileId, rootFolder } = this.form.getRawValue();

@@ -2,7 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import type { MockInstance } from 'vitest';
 import { FormControl } from '@angular/forms';
 import { MatSelect } from '@angular/material/select';
-import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
+import { MAT_DIALOG_DATA, MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { By } from '@angular/platform-browser';
 import { SeerrRequestEditOptions } from '../../interfaces/requests/seerr-request-edit-options';
 import { RequestEditDialogWidget } from './request-edit-dialog.widget';
@@ -61,6 +61,23 @@ function toggleButtonsOf(element: HTMLElement): HTMLButtonElement[] {
 }
 
 describe('RequestEditDialogWidget', () => {
+  it.each([
+    [movieOptions, '#request-edit-profile'],
+    [tvOptions, 'mat-slide-toggle button:enabled'],
+    [{ ...movieOptions, qualityProfiles: [], rootFolders: [], seasons: [] }, '.close-button'],
+    [{ ...tvOptions, qualityProfiles: [], rootFolders: [], seasons: tvOptions.seasons.slice(-1) }, '.close-button'],
+  ] satisfies [SeerrRequestEditOptions, string][])('focuses an available edit control or Close for case %#', async (options, selector) => {
+    const ref = TestBed.inject(MatDialog).open(RequestEditDialogWidget, {
+      data: { title: 'Example', options },
+      autoFocus: RequestEditDialogWidget.initialFocus(options),
+    });
+    try {
+      await vi.waitFor(() => expect(document.activeElement?.matches(selector)).toBe(true));
+    } finally {
+      ref.close();
+    }
+  });
+
   it('renders profile and root folder selects without a server field or unchanged option', () => {
     const { fixture } = createDialog('Sample Movie', movieOptions);
     fixture.detectChanges();
@@ -260,7 +277,7 @@ describe('RequestEditDialogWidget', () => {
     const { fixture, dialogRefSpy } = createDialog('Sample Movie', movieOptions);
     fixture.detectChanges();
 
-    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.request-dialog-cancel')!.click();
+    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.close-button')!.click();
     expect(dialogRefSpy.close).toHaveBeenCalledExactlyOnceWith();
   });
 });

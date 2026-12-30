@@ -66,6 +66,20 @@ function taskSortValue(row: ScheduledTaskRow, column: string): SortValue {
   styleUrl: './settings-tasks-tab.widget.scss',
 })
 export class SettingsTasksTabWidget implements OnInit, CanDeactivateWithPendingChanges {
+  protected formatDuration(ms: number): string {
+    const units = [
+      [Math.floor(ms / 3600000), 'h'],
+      [Math.floor(ms / 60000) % 60, 'min'],
+      [Math.floor(ms / 1000) % 60, 's'],
+      [ms % 1000, 'ms'],
+    ] as const;
+    return (
+      units
+        .filter(([value]) => value > 0)
+        .map(([value, unit]) => value + ' ' + unit)
+        .join(' ') || '0 ms'
+    );
+  }
   private readonly settings = inject(AppSettingsService);
   protected readonly i18n: AppI18nService = inject(AppI18nService);
   protected readonly taskService: ScheduledTaskService = inject(ScheduledTaskService);

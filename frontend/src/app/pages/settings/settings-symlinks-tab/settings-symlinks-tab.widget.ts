@@ -1,3 +1,4 @@
+import { MatTooltip } from '@angular/material/tooltip';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, OnDestroy, OnInit, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -16,7 +17,7 @@ import { controlPathFromValidationKey } from './settings-symlinks-tab.util';
 
 @Component({
   selector: 'app-settings-symlinks-tab-widget',
-  imports: [ReactiveFormsModule, MatSlideToggleModule, MatIconModule, MatButtonModule, MatInputModule, FeedbackIconWidget],
+  imports: [MatTooltip, ReactiveFormsModule, MatSlideToggleModule, MatIconModule, MatButtonModule, MatInputModule, FeedbackIconWidget],
   templateUrl: './settings-symlinks-tab.widget.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './settings-symlinks-tab.widget.scss',

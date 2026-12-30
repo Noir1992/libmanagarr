@@ -1,5 +1,5 @@
 <div class="detail-header">
-  <h2 mat-dialog-title [title]="data.title">{{ data.title }}</h2>
+  <h2 mat-dialog-title [matTooltip]="data.title">{{ data.title }}</h2>
   <button type="button" mat-icon-button class="close-button" (click)="close()" [attr.aria-label]="closeLabel()">
     <span class="material-symbols-outlined" aria-hidden="true">close</span>
   </button>
@@ -15,7 +15,7 @@
       <div class="detail-row">
         <dt>{{ row.label }}</dt>
         <dd
-          [attr.title]="row.key === 'library.details.size' ? fileSize.exact(sizeBytes()) : null"
+          [matTooltip]="row.key === 'library.details.size' ? fileSize.exact(sizeBytes()) : null"
           [class.score-reached]="row.key === 'common.column.score' && scoreTone() === 'reached'"
           [class.score-below]="row.key === 'common.column.score' && scoreTone() === 'below'"
           [class.tone-success]="row.tone === 'success'"
@@ -30,7 +30,7 @@
               [href]="data.url"
               target="_blank"
               rel="noopener"
-              [title]="instanceLinkLabel(row.value)"
+              [matTooltip]="instanceLinkLabel(row.value)"
               [attr.aria-label]="instanceLinkLabel(row.value)"
             >
               <span class="material-symbols-outlined" aria-hidden="true">link</span>

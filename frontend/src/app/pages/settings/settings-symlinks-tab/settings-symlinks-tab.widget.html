@@ -47,6 +47,7 @@
                   formControlName="mediaRoot"
                   placeholder="/media"
                   aria-describedby="symlink-structure-hint"
+                  [matTooltip]="fieldError() ?? (feedbackField() === 'mediaRoot' && feedbackState() === 'error' ? feedback() : null)"
                   [class.has-error]="fieldError() !== null"
                   [attr.aria-invalid]="fieldError() !== null"
                   (blur)="saveAsync()"
@@ -55,7 +56,6 @@
                 <app-feedback-icon
                   [state]="feedbackField() === 'mediaRoot' ? (isBusy() ? 'loading' : feedbackState()) : null"
                   variant="overlay"
-                  [tooltipText]="fieldError() ?? feedback()"
                 />
               </div>
               <button

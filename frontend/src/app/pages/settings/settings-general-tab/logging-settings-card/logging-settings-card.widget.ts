@@ -1,3 +1,4 @@
+import { MatTooltip } from '@angular/material/tooltip';
 import { Component, computed, effect, inject, OnDestroy, Signal, signal, WritableSignal, ChangeDetectionStrategy } from '@angular/core';
 import { FormControl, FormGroup, NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatInput } from '@angular/material/input';
@@ -32,7 +33,7 @@ const LOG_LEVELS: readonly AppLogLevel[] = ['Debug', 'Information', 'Warning', '
 
 @Component({
   selector: 'app-settings-logging-card-widget',
-  imports: [ReactiveFormsModule, MatSelectModule, FeedbackIconWidget, InfoIconWidget, MatInput],
+  imports: [MatTooltip, ReactiveFormsModule, MatSelectModule, FeedbackIconWidget, InfoIconWidget, MatInput],
   templateUrl: './logging-settings-card.widget.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './logging-settings-card.widget.scss',

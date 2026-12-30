@@ -1,9 +1,9 @@
 <div class="series-dialog">
   <div class="series-dialog-header">
-    <h2 class="series-dialog-title" [title]="data.title">
+    <h2 class="series-dialog-title" [matTooltip]="data.title">
       {{ data.title }}
     </h2>
-    <button mat-icon-button class="close-button" (click)="close()" [title]="closeButtonLabel()">
+    <button mat-icon-button class="close-button" (click)="close()" [attr.aria-label]="closeButtonLabel()" [matTooltip]="closeButtonLabel()">
       <span class="material-symbols-outlined">close</span>
     </button>
   </div>
@@ -18,7 +18,7 @@
           <div class="series-dialog-info-row">
             <dt class="series-dialog-info-label">{{ row.label }}</dt>
             <dd
-              [attr.title]="row.key === 'library.details.totalSize' ? fileSize.exact(data.size) : null"
+              [matTooltip]="row.key === 'library.details.totalSize' ? fileSize.exact(data.size) : null"
               class="series-dialog-info-value"
               [class.tone-success]="row.tone === 'success'"
               [class.tone-warning]="row.tone === 'warning'"
@@ -32,7 +32,7 @@
                   [href]="data.url"
                   target="_blank"
                   rel="noopener"
-                  [title]="instanceLinkLabel(row.value)"
+                  [matTooltip]="instanceLinkLabel(row.value)"
                   [attr.aria-label]="instanceLinkLabel(row.value)"
                 >
                   <span class="material-symbols-outlined" aria-hidden="true">link</span>
@@ -54,7 +54,7 @@
           <span class="series-dialog-season-label">
             {{ seasonTitle(season.number) }}
 
-            <span class="series-dialog-count" [attr.data-tone]="season.tone" [title]="season.monitoringLabel">
+            <span class="series-dialog-count" [attr.data-tone]="season.tone" [matTooltip]="season.monitoringLabel">
               {{ season.available }}/{{ season.total }}
             </span>
           </span>

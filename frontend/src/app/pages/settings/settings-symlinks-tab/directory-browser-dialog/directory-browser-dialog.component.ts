@@ -1,3 +1,5 @@
+import { DialogHeaderWidget } from '../../../../widgets/dialog-header.widget';
+import { MatTooltip } from '@angular/material/tooltip';
 import { ChangeDetectionStrategy, Component, inject, OnInit, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { MatButtonModule } from '@angular/material/button';
@@ -10,7 +12,7 @@ import { SymlinkService } from '../../../../services/symlink.service';
 
 @Component({
   selector: 'app-directory-browser-dialog',
-  imports: [MatDialogModule, MatButtonModule, MatIconModule],
+  imports: [DialogHeaderWidget, MatTooltip, MatDialogModule, MatButtonModule, MatIconModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './directory-browser-dialog.component.html',
   styleUrl: './directory-browser-dialog.component.scss',

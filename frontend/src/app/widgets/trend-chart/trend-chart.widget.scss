@@ -92,12 +92,17 @@
 }
 
 .trend-tooltip {
+  box-sizing: border-box;
+  width: max-content;
+  overflow-wrap: anywhere;
+  translate: clamp(6px, calc(var(--point-x) - 50%), calc(100vw - 100% - 6px)) min(0px, calc(100dvh - var(--point-y) - 100% - 18px));
   position: fixed;
+  left: 0;
   z-index: 10;
-  max-width: 20rem;
+  max-width: min(20rem, 100vw - 12px);
   padding: 0.75rem 0.9rem;
   border-radius: var(--theme-border-radius);
-  background: var(--theme-surface);
+  background: rgb(from var(--theme-surface) r g b / 1);
   box-shadow: var(--theme-elevated-shadow);
   border: 1px solid var(--theme-border-color);
   color: var(--theme-text);
@@ -191,11 +196,7 @@
 .trend-date {
   font-weight: 600;
 }
-// Keep wide tables on screen without changing the chart's anchor or mouse events.
 .trend-table {
-  box-sizing: border-box;
-  translate: min(0px, calc(100vw - var(--point-x) - 100% - 18px)) min(0px, calc(100dvh - var(--point-y) - 100% - 18px));
-  width: max-content;
   max-width: min(32rem, 100vw - 12px);
   max-height: min(65dvh, 28rem);
   overflow: auto;

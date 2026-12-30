@@ -49,8 +49,8 @@
                       }
                     </span>
                   }
-                  <span class="instance-name" [title]="instance.name">{{ instance.name }}</span>
-                  <span class="instance-url" [title]="instance.baseUrl">{{ instance.baseUrl }}</span>
+                  <span class="instance-name" [matTooltip]="instance.name">{{ instance.name }}</span>
+                  <span class="instance-url" [matTooltip]="instance.baseUrl">{{ instance.baseUrl }}</span>
                 </span>
                 <span class="webhook-status" [class.enabled]="enabled">
                   <span class="material-symbols-outlined" aria-hidden="true">webhook</span>

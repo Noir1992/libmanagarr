@@ -1,4 +1,6 @@
-<h2 mat-dialog-title class="dialog-title">{{ t(existing ? 'symlinks.edit' : 'symlinks.create') }}</h2>
+<app-dialog-header [disabled]="saving()">
+  <h2 mat-dialog-title class="dialog-title">{{ t(existing ? 'symlinks.edit' : 'symlinks.create') }}</h2>
+</app-dialog-header>
 <mat-dialog-content class="dialog-content" [attr.aria-busy]="previewLoading()">
   <div class="selection">
     <section class="selection-group">
@@ -9,6 +11,7 @@
         <div class="field-control-wrap">
           <mat-select
             panelClass="symlink-choice-panel"
+            cdkFocusInitial
             id="symlink-movie"
             aria-labelledby="symlink-movie-label"
             [hideSingleSelectionIndicator]="true"
@@ -139,7 +142,6 @@
   }
 </mat-dialog-content>
 <mat-dialog-actions align="end">
-  <button type="button" mat-stroked-button class="secondary-button" mat-dialog-close [disabled]="saving()">{{ t('common.cancel') }}</button>
   <button type="button" mat-stroked-button class="secondary-button" (click)="save()" [disabled]="busy() || plan()?.runnable !== true">
     {{ t(plan()?.adoptsExisting ? 'symlinks.confirm.adoptRun' : 'symlinks.save') }}
   </button>

@@ -1,3 +1,4 @@
+import { DialogHeaderWidget } from '../../../../widgets/dialog-header.widget';
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, effect, inject, Signal, signal, WritableSignal, ChangeDetectionStrategy } from '@angular/core';
 import { FormControl, FormGroup, NonNullableFormBuilder, ReactiveFormsModule, ValidatorFn, Validators } from '@angular/forms';
@@ -36,6 +37,7 @@ type TaskFormValue = {
 @Component({
   selector: 'app-task-editor-dialog',
   imports: [
+    DialogHeaderWidget,
     ReactiveFormsModule,
     MatDialogModule,
     MatButtonModule,
@@ -81,7 +83,6 @@ export class TaskEditorDialogComponent {
   protected readonly taskEveryNDaysInfoMessage: Signal<string> = computed((): string => this.i18n.t('settings.tasks.everyNDays.info'));
   protected readonly saveLabel: Signal<string> = computed((): string => this.i18n.t('settings.tasks.save'));
   protected readonly savingLabel: Signal<string> = computed((): string => this.i18n.t('settings.tasks.saving'));
-  protected readonly cancelLabel: Signal<string> = computed((): string => this.i18n.t('settings.tasks.cancel'));
   protected readonly taskScheduleModeLabels: Signal<Record<SettingsScheduleMode, string>> = computed(() => ({
     Interval: this.i18n.t('settings.tasks.scheduleMode.interval'),
     DailyAtTime: this.i18n.t('settings.tasks.scheduleMode.dailyAtTime'),
@@ -152,10 +153,6 @@ export class TaskEditorDialogComponent {
     }
 
     return this.i18n.t('settings.tasks.validation.invalid');
-  }
-
-  protected cancel(): void {
-    this.dialogRef.close(false);
   }
 
   protected saveDisabled(): boolean {

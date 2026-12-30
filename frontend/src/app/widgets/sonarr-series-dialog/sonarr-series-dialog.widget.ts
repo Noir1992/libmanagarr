@@ -1,3 +1,4 @@
+import { MatTooltip } from '@angular/material/tooltip';
 import { AppDatePipe } from '../../pipes/app-date.pipe';
 import { AppSettingsService } from '../../services/app-settings.service';
 import { ChangeDetectionStrategy, Component, computed, inject, LOCALE_ID, signal, Signal, WritableSignal } from '@angular/core';
@@ -17,7 +18,7 @@ import { DownloadActivityWidget } from '../download-activity/download-activity.w
 
 @Component({
   selector: 'app-sonarr-series-dialog',
-  imports: [AppDatePipe, MatDialogModule, MatIconButton, DownloadActivityWidget],
+  imports: [MatTooltip, AppDatePipe, MatDialogModule, MatIconButton, DownloadActivityWidget],
   templateUrl: './sonarr-series-dialog.widget.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './sonarr-series-dialog.widget.scss',

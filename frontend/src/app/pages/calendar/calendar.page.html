@@ -179,7 +179,7 @@
                           }}</mat-icon>
                         }
                         <span class="calendar-month-time">{{ row.timeText }}</span>
-                        <span class="calendar-month-title" [title]="row.entry.title">{{ row.entry.title }}</span>
+                        <span class="calendar-month-title" [matTooltip]="row.entry.title">{{ row.entry.title }}</span>
                       </button>
                     }
                     @if (cell.hiddenCount > 0) {
@@ -231,7 +231,7 @@
                           aria-hidden="true"
                           >{{ row.typeAttr === 'movie' ? 'movie' : 'live_tv' }}</mat-icon
                         >
-                        <span class="calendar-agenda-title" [title]="row.title">{{ row.title }}</span>
+                        <span class="calendar-agenda-title" [matTooltip]="row.title">{{ row.title }}</span>
                         <span class="calendar-agenda-release">
                           @if (row.releaseTypeIcon; as icon) {
                             <mat-icon class="material-symbols-outlined calendar-agenda-release-icon" aria-hidden="true">{{

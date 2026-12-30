@@ -1,3 +1,4 @@
+import { tooltipMessage } from '../../testing/tooltip-message';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { FeedbackIconWidget } from './feedback-icon.widget';
 
@@ -31,7 +32,15 @@ describe('FeedbackIconWidget', () => {
     expect(icon?.classList.contains('success')).toBe(true);
   });
 
-  it('should render an error icon with title', () => {
+  it.each(['overlay', 'overlay-space'])('keeps %s errors transparent to clicks', (variant) => {
+    fixture = TestBed.createComponent(FeedbackIconWidget);
+    fixture.componentRef.setInput('state', 'error');
+    fixture.componentRef.setInput('variant', variant);
+    fixture.detectChanges();
+    expect(getComputedStyle(fixture.nativeElement.querySelector('.error')).pointerEvents).toBe('none');
+  });
+
+  it('shows an inline error tooltip', () => {
     fixture = TestBed.createComponent(FeedbackIconWidget);
     fixture.componentRef.setInput('state', 'error');
     fixture.componentRef.setInput('variant', 'inline');
@@ -40,6 +49,7 @@ describe('FeedbackIconWidget', () => {
 
     const icon: HTMLElement | null = fixture.nativeElement.querySelector('mat-icon');
     expect(icon?.textContent?.trim()).toBe('warning');
-    expect(icon?.getAttribute('title')).toBe('Oops');
+    expect(tooltipMessage(icon)).toBe('Oops');
+    expect(getComputedStyle(icon!).pointerEvents).toBe('auto');
   });
 });

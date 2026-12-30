@@ -199,7 +199,7 @@
           {{ chooseFileLabel() }}
         </button>
         @if (selectedFile(); as file) {
-          <span class="backup-file-name" [title]="file.name">{{ file.name }}</span>
+          <span class="backup-file-name" [matTooltip]="file.name">{{ file.name }}</span>
         }
       </div>
 
@@ -276,7 +276,10 @@
 
           <div class="preview-row">
             <dt>{{ previewSizeLabel() }}</dt>
-            <dd id="backup-preview-size" [title]="fileSize.exact(entry.archiveBytes) + ' / ' + fileSize.exact(entry.uncompressedBytes)">
+            <dd
+              id="backup-preview-size"
+              [matTooltip]="fileSize.exact(entry.archiveBytes) + ' / ' + fileSize.exact(entry.uncompressedBytes)"
+            >
               {{ sizeLabelOf(entry) }}
             </dd>
           </div>

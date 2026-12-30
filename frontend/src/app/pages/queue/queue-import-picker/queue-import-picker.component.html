@@ -1,4 +1,6 @@
-<h2 mat-dialog-title class="dialog-title">{{ data.label }}</h2>
+<app-dialog-header>
+  <h2 mat-dialog-title class="dialog-title">{{ data.label }}</h2>
+</app-dialog-header>
 @if (data.text !== undefined) {
   <div class="filters">
     <input
@@ -39,7 +41,7 @@
 }
 <mat-dialog-content>
   @if (missingEpisodes.length) {
-    <p role="alert">{{ i18n.t('queue.missingEpisodes', { ids: missingEpisodes.join(', ') }) }}</p>
+    <p class="picker-message" role="alert">{{ i18n.t('queue.missingEpisodes', { ids: missingEpisodes.join(', ') }) }}</p>
   }
   @if (data.episodeFiles; as files) {
     <div class="episode-plan" role="status">
@@ -74,7 +76,7 @@
         </button>
       }
     } @empty {
-      <p role="status">{{ i18n.t('queue.noMatches') }}</p>
+      <p class="picker-message" role="status">{{ i18n.t('queue.noMatches') }}</p>
     }
     @if (filtered().length > limit()) {
       <button type="button" class="choice" (click)="limit.set(limit() + 100)">{{ i18n.t('queue.more') }}</button>
@@ -82,7 +84,6 @@
   }
 </mat-dialog-content>
 <mat-dialog-actions align="end">
-  <button type="button" mat-button class="cancel-button" [mat-dialog-close]="undefined">{{ i18n.t('common.cancel') }}</button>
   @if (data.text !== undefined) {
     <button type="button" mat-flat-button class="primary-button" [mat-dialog-close]="textValue().trim()">
       {{ i18n.t('queue.apply') }}

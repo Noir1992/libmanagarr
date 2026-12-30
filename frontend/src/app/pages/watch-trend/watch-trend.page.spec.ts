@@ -115,7 +115,7 @@ describe('WatchTrendPage', () => {
       await fixture.whenStable();
       const dialog = document.querySelector('mat-dialog-container')!;
       expect(dialog.textContent).toContain('Permanently delete');
-      dialog.querySelector<HTMLButtonElement>(value ? '.danger-button' : '.secondary-button')!.click();
+      dialog.querySelector<HTMLButtonElement>(value ? '.danger-button' : '.close-button')!.click();
       await vi.waitFor(() => expect(dialog.isConnected).toBe(false));
     }
     await confirm(false);
@@ -412,7 +412,7 @@ describe('WatchTrendPage', () => {
       fixture.detectChanges();
       const popup = host.querySelector<HTMLElement>('.trend-tooltip')!;
       // The single sample is centered at x=504. The total (25%) is at y=234.
-      expect(popup.style.left).toBe('526px');
+      expect(popup.style.getPropertyValue('--point-x')).toBe('514px');
       expect(popup.style.top).toBe('266px');
       expect(popup.querySelectorAll('tbody tr')).toHaveLength(3);
     }

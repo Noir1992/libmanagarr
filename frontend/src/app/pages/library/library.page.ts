@@ -1,3 +1,4 @@
+import { MatTooltip } from '@angular/material/tooltip';
 import { MediaTitlesService } from '../../services/media-titles.service';
 import { SymlinkLiveService } from '../../services/symlink-live.service';
 import { DownloadActivityWidget } from '../../widgets/download-activity/download-activity.widget';
@@ -108,6 +109,7 @@ function dateSortValue(date: string | null | undefined): number | null {
 @Component({
   selector: 'app-library-page',
   imports: [
+    MatTooltip,
     SearchClearWidget,
     DownloadActivityWidget,
     MatIconButton,
