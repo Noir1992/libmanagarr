@@ -7,10 +7,12 @@
 
   <div [formGroup]="scheduledTasksForm">
     <div class="task-grid" formGroupName="task">
-      <div class="field task-toggle">
-        <label for="task-enabled">{{ taskEnabledLabel() }}</label>
-        <mat-slide-toggle formControlName="enabled" id="task-enabled" [aria-label]="taskEnabledLabel()"></mat-slide-toggle>
-      </div>
+      @if (task.canDisable) {
+        <div class="field task-toggle">
+          <label for="task-enabled">{{ taskEnabledLabel() }}</label>
+          <mat-slide-toggle formControlName="enabled" id="task-enabled" [aria-label]="taskEnabledLabel()"></mat-slide-toggle>
+        </div>
+      }
 
       <div class="field">
         <div class="field-label-row">

@@ -28,6 +28,7 @@ describe('TaskEditorDialogComponent', () => {
           useValue: {
             taskKey: 'thirdTask',
             revision: 3,
+            canDisable: true,
             canRunManually: true,
             enabled: true,
             readOnly: false,
@@ -69,9 +70,21 @@ describe('TaskEditorDialogComponent', () => {
     fixture = TestBed.createComponent(TaskEditorDialogComponent);
   });
 
+  it('hides the switch and keeps the task enabled when saving a new schedule', async () => {
+    TestBed.inject(MAT_DIALOG_DATA).canDisable = false;
+    const view = TestBed.createComponent(TaskEditorDialogComponent);
+    view.detectChanges();
+    expect(view.nativeElement.querySelector('mat-slide-toggle')).toBeNull();
+    expect(view.nativeElement.querySelector('label[for="task-enabled"]')).toBeNull();
+    view.componentInstance['taskForm'].controls.intervalValue.setValue(6);
+    await view.componentInstance['save']();
+    expect(settingsServiceSpy.save).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ enabled: true, intervalValue: 6 }));
+  });
+
   it('should only save when the user clicks save', async () => {
     fixture.detectChanges();
 
+    expect(fixture.nativeElement.querySelector('#task-enabled')).not.toBeNull();
     fixture.componentInstance['taskForm'].controls.intervalValue.setValue(3);
     expect(settingsServiceSpy.save).not.toHaveBeenCalled();
 

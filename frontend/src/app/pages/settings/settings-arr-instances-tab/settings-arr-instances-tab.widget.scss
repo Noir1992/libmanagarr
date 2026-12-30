@@ -27,6 +27,31 @@ button.add {
 article {
   min-width: 0;
   display: grid;
+  position: relative;
+
+  &:has(app-info-icon) {
+    --warning-size: 1.5rem;
+
+    .webhook-status {
+      align-self: end;
+      padding-inline-end: calc(var(--warning-size) + var(--theme-default-gap-small));
+    }
+
+    .badge {
+      line-height: var(--warning-size);
+      padding-block: 0;
+    }
+  }
+
+  app-info-icon {
+    position: absolute;
+    inset-block-end: calc(var(--theme-default-gap) + 1px);
+    inset-inline-end: calc(var(--theme-default-gap) + 1px);
+    display: grid;
+    place-items: center;
+    width: var(--warning-size);
+    height: var(--warning-size);
+  }
 }
 .instance-card {
   cursor: pointer;

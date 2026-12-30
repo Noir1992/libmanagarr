@@ -24,15 +24,15 @@ public sealed class ArrNotificationClient(HttpClient client)
         }
         catch (HttpRequestException)
         {
-            throw new ApiProblemException(502, "ARR unavailable", "The ARR instance could not be reached.");
+            throw new ApiProblemException(502, "ARR unavailable", "The ARR instance could not be reached.", WebhookIssueReason.InstanceUnreachable);
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested)
         {
-            throw new ApiProblemException(502, "ARR unavailable", "The ARR notification request timed out.");
+            throw new ApiProblemException(502, "ARR unavailable", "The ARR notification request timed out.", WebhookIssueReason.InstanceUnreachable);
         }
         catch (System.Text.Json.JsonException)
         {
-            throw new ApiProblemException(502, "Invalid ARR response", "The ARR instance returned an invalid notification response.");
+            throw new ApiProblemException(502, "Invalid ARR response", "The ARR instance returned an invalid notification response.", WebhookIssueReason.RequestRejected);
         }
     }
 
@@ -97,7 +97,7 @@ public sealed class ArrNotificationClient(HttpClient client)
             detail = detail.Replace(Uri.EscapeDataString(secret), "[redacted]", StringComparison.Ordinal);
         }
         if (detail.Length > 2000) detail = detail[..2000] + "…";
-        return new ApiProblemException(502, "ARR notification request failed", detail);
+        return new ApiProblemException(502, "ARR notification request failed", detail, WebhookIssueReason.RequestRejected);
     }
 
     private static string? Text(JsonElement element, string property) =>

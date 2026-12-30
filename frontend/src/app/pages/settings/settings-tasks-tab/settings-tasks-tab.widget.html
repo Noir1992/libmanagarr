@@ -57,7 +57,7 @@
     <ng-container matColumnDef="enabled">
       <th mat-header-cell *matHeaderCellDef mat-sort-header>{{ taskEnabledColumnLabel() }}</th>
       <td mat-cell *matCellDef="let row">
-        @if (!row.readOnly) {
+        @if (!row.readOnly && row.canDisable) {
           <mat-slide-toggle
             [checked]="row.enabled"
             [disabled]="taskService.states()[row.taskKey]?.saving"

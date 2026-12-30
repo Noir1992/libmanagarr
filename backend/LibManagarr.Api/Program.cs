@@ -64,6 +64,8 @@ static async Task<int> RunHostAsync(string[] args, ApplicationRestart restart)
     builder.Services.AddScoped<ArrDownloadQueueService>();
     builder.Services.AddHttpClient<ArrQueueClient>(client => client.Timeout = TimeSpan.FromSeconds(20));
     builder.Services.AddHostedService<ArrDownloadQueueBackgroundService>();
+    builder.Services.AddSingleton<IWebhookIssueStore, SqliteWebhookIssueStore>();
+    builder.Services.AddSingleton<WebhookCheck>();
     builder.Services.AddSingleton<ArrWebhookOperations>();
     builder.Services.AddScoped<ArrWebhookService>();
     builder.Services.AddHttpClient<ArrNotificationClient>(client => client.Timeout = TimeSpan.FromSeconds(20));

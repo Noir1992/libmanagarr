@@ -17,6 +17,7 @@ public sealed class ArrNotificationClientTests
             """, "POST", "", Callback("http://localhost:18080"));
 
         Assert.Equal(502, error.StatusCode);
+        Assert.Equal(WebhookIssueReason.RequestRejected, error.WebhookReason);
         Assert.Contains("ARR instance “My Sonarr” rejected creating the webhook (HTTP 400 BadRequest)", error.Detail);
         Assert.Contains("Url: Unable to send test message: Connection refused (localhost:18080)", error.Detail);
         Assert.Contains("Name: Already exists", error.Detail);

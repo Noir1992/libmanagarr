@@ -371,7 +371,7 @@ public sealed class ArrDownloadQueueServiceTests : IDisposable
             reads++;
             return Json("""{"totalRecords":0,"records":[]}""");
         }));
-        ArrWebhookService webhooks = new(settings, new(http), new(), clock);
+        ArrWebhookService webhooks = new(settings, new(http), new(), clock, new TestWebhookIssues().Check);
         ArrDownloadQueueService service = new(settings, downloads, new(http), queue, NullLogger<ArrDownloadQueueService>.Instance, webhooks);
         await service.CheckAsync(default);
         clock.Advance(TimeSpan.FromSeconds(30));

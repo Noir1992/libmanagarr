@@ -18,6 +18,7 @@ function createScheduledTasksResponse(): ScheduledTasks {
     {
       taskKey: 'arrDataSync',
       revision: 0,
+      canDisable: true,
       canRunManually: true,
       enabled: false,
       readOnly: false,
@@ -33,6 +34,7 @@ function createScheduledTasksResponse(): ScheduledTasks {
     {
       taskKey: 'cleanup',
       revision: 0,
+      canDisable: true,
       canRunManually: false,
       enabled: true,
       readOnly: true,
@@ -200,6 +202,7 @@ describe('SettingsPage', () => {
     activatedRouteStub.setQueryParams({ tab: 'arr-instances' });
     const instancesRequest: TestRequest = await requestWhenDispatched('/api/settings/instances');
     instancesRequest.flush(createInstancesResponse());
+    (await requestWhenDispatched('/api/settings/webhook-issues')).flush([]);
     const seerrRequest: TestRequest = await requestWhenDispatched('/api/settings/seerr');
     seerrRequest.flush(null, { status: 204, statusText: 'No Content' });
 
@@ -267,6 +270,7 @@ describe('SettingsPage', () => {
     fixture.componentInstance['handleTabSelectionChange'](1);
     const instancesRequest: TestRequest = await requestWhenDispatched('/api/settings/instances');
     instancesRequest.flush(createInstancesResponse());
+    (await requestWhenDispatched('/api/settings/webhook-issues')).flush([]);
     const seerrRequest: TestRequest = await requestWhenDispatched('/api/settings/seerr');
     seerrRequest.flush(null, { status: 204, statusText: 'No Content' });
 

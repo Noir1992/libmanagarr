@@ -218,6 +218,21 @@ public sealed class BackupArchiveTests : IDisposable
     }
 
     [Fact]
+    public async Task RestoreAcceptsAnArchiveWithoutWebhookIssues()
+    {
+        Execute(paths.DatabasePath, 3, "DROP TABLE IF EXISTS webhook_issues");
+        var upload = ExportToUploadFile();
+        // Restore normally runs in a new process, without pooled connections to the old file.
+        SqliteConnection.ClearAllPools();
+        var preview = await imports.ValidateAsync(upload, BackupPassword, 7, "session-hash", default);
+        await imports.PrepareRestoreAsync(preview.ImportId, 7, "session-hash", "restore-before-webhooks", default);
+        RestoreBootstrapper bootstrap = new(paths, journals, NullLogger<RestoreBootstrapper>.Instance);
+        Assert.Equal(RestoreBootstrapOutcome.Applied, bootstrap.Run(default));
+        var store = new SqliteWebhookIssueStore(paths, new BackupOperationCoordinator(clock));
+        Assert.Empty(await store.GetAllAsync(default));
+    }
+
+    [Fact]
     public async Task Restore_TakesTheSignInProtectionLimitsFromTheArchive()
     {
         await File.WriteAllTextAsync(paths.SettingsFilePath,

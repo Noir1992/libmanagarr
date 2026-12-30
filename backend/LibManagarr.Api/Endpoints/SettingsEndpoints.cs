@@ -17,6 +17,7 @@ public static class SettingsEndpoints
         group.MapGet("/general", GetGeneralSettingsAsync);
         group.MapGet("/instances", GetInstancesSettingsAsync);
         group.MapGet("/logging", GetLoggingSettingsAsync);
+        group.MapWebhookIssueEndpoints();
         group.MapScheduledTaskEndpoints();
         group.MapSymlinkEndpoints();
         group.MapPut("/", SaveSettingsAsync);

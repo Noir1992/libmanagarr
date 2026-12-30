@@ -58,6 +58,30 @@ test('E19: browser webhook setup, live library activity, retries and explicit re
   expect(sonarrAgents).toHaveLength(1);
   expect(radarrAgents).toHaveLength(1);
   expect(sonarrAgents[0].implementation).toBe('Webhook');
+  const agent = sonarrAgents[0];
+  const base = process.env.E2E_SONARR_URL ?? 'http://sonarr:8989';
+  const notification = base + '/api/v3/notification/' + agent.id;
+  const headers = { 'X-Api-Key': apiKey };
+  expect((await request.put(notification, { headers, data: { ...agent, onGrab: false } })).ok()).toBe(true);
+  await mutation(request, 'post', '/api/settings/tasks/webhookCheck/run', null);
+  const issues = await request.get('/api/settings/webhook-issues');
+  expect(await issues.json()).toEqual([
+    expect.objectContaining({
+      kind: 'Sonarr',
+      instanceId: instances.sonarrInstances[0].id,
+      reason: 'ConfigurationMismatch',
+      detail: 'EnableEvent:onGrab',
+    }),
+  ]);
+  await page.reload();
+  const warning = instanceSection(page, 'Sonarr').getByRole('button', { name: /Enable the event “onGrab”/ });
+  await warning.click();
+  await expect(page.locator('.cdk-overlay-pane .info-popover')).toContainText('Enable the event “onGrab”');
+  await expect(editor).toBeHidden();
+  await page.keyboard.press('Escape');
+  expect((await request.put(notification, { headers, data: agent })).ok()).toBe(true);
+  await mutation(request, 'post', '/api/settings/tasks/webhookCheck/run', null);
+  expect(await (await request.get('/api/settings/webhook-issues')).json()).toEqual([]);
   const tokens = { sonarr: secret(sonarrAgents[0]), radarr: secret(radarrAgents[0]) };
   let streams = 0;
   const symlinkReads: string[] = [];

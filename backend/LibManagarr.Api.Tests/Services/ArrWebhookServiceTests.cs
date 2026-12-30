@@ -146,6 +146,66 @@ public sealed class ArrWebhookServiceTests
         Assert.False((await h.Service.GetAsync(ArrApplicationKind.Sonarr, "instance", null, default)).Configured);
     }
 
+    [Theory]
+    [InlineData(ArrApplicationKind.Sonarr)]
+    [InlineData(ArrApplicationKind.Radarr)]
+    public async Task CheckDetectsConfigurationChangesBeforeSendingATest(ArrApplicationKind kind)
+    {
+        Harness h = new(kind);
+        await h.Service.ConfigureAsync(kind, "instance", new("http://app"), default);
+        var original = h.Remote.Agents.Single();
+        async Task ExpectMismatch(string detail, Action<JsonObject> change)
+        {
+            var agent = original.DeepClone().AsObject();
+            change(agent);
+            h.Remote.Agents[0] = agent;
+            await h.Service.CheckAsync(kind, "instance", default);
+            Assert.Equal(WebhookIssueReason.ConfigurationMismatch, Assert.Single(h.Issues.Items).Reason);
+            Assert.Equal(detail, Assert.Single(h.Issues.Items).Detail);
+            Assert.False((await h.Service.GetAsync(kind, "instance", null, default)).Configured);
+        }
+
+        await ExpectMismatch("CallbackUrl", agent => agent["fields"]![0]!["value"] = "http://other");
+        await ExpectMismatch("Method", agent => agent["fields"]![1]!["value"] = 2);
+        await ExpectMismatch("Authentication", agent => agent["fields"]![2]!["value"]![0]!["value"] = "foreign");
+        await ExpectMismatch("Headers", agent => agent["fields"]![2]!["value"]!.AsArray().Add(new JsonObject()));
+        await ExpectMismatch("EnableEvent:onDownload", agent => agent["onDownload"] = false);
+        await ExpectMismatch("DisableEvent:onHealthIssue", agent => agent["onHealthIssue"] = true);
+        await ExpectMismatch("EnableEvent:onGrab", agent => agent.Remove("onGrab"));
+        await ExpectMismatch("Tags", agent => agent["tags"] = new JsonArray(1));
+        await ExpectMismatch("Method,EnableEvent:onGrab", agent =>
+        {
+            agent["fields"]![1]!["value"] = 2;
+            agent["onGrab"] = false;
+        });
+        await ExpectMismatch("ExtraEvents", agent => agent["onUnknownSensitiveName"] = true);
+        await ExpectMismatch("Conflict", agent =>
+        {
+            var foreign = agent.DeepClone();
+            foreign["id"] = 2;
+            foreign["fields"]![2]!["value"]![0]!["value"] = "foreign";
+            h.Remote.Agents.Add(foreign.AsObject());
+        });
+        h.Remote.Agents.RemoveAt(1);
+        await ExpectMismatch("Duplicate", agent =>
+        {
+            var duplicate = agent.DeepClone();
+            duplicate["id"] = 2;
+            h.Remote.Agents.Add(duplicate.AsObject());
+        });
+        Assert.Equal(1, h.Remote.VerifiedTests);
+        Assert.Equal(0, h.Remote.Updates);
+        Assert.Equal(0, h.Remote.Deletes);
+
+        h.Remote.Agents.RemoveAt(1);
+        h.Remote.Agents[0]["name"] = "Renamed";
+        h.Remote.Agents[0]["supportsOnUpgrade"] = false;
+        h.Remote.Agents[0]["onUpgrade"] = false;
+        await h.Service.CheckAsync(kind, "instance", default);
+        Assert.Equal(2, h.Remote.VerifiedTests);
+        Assert.Empty(h.Issues.Items);
+    }
+
     [Fact]
     public async Task StatusDetectsManualMethodAndEventChangesWithoutWritingAnything()
     {
@@ -200,10 +260,106 @@ public sealed class ArrWebhookServiceTests
     public void CallbackValidationRejectsInvalidAddresses(string value) =>
         Assert.Equal(400, Assert.Throws<ApiProblemException>(() => ArrWebhookService.CallbackUrl(value, "id")).StatusCode);
 
+    [Theory]
+    [InlineData(ArrApplicationKind.Sonarr)]
+    [InlineData(ArrApplicationKind.Radarr)]
+    public async Task CheckReportsFailuresWithoutEditingAndClearsAfterRecovery(ArrApplicationKind kind)
+    {
+        Harness h = new(kind);
+        await h.Service.ConfigureAsync(kind, "instance", new("http://app"), default);
+        async Task Expect(WebhookIssueReason reason)
+        {
+            await h.Service.CheckAsync(kind, "instance", default);
+            Assert.Equal(reason, Assert.Single(h.Issues.Items).Reason);
+        }
+        h.Remote.Unreachable = true;
+        await Expect(WebhookIssueReason.InstanceUnreachable);
+        h.Remote.Unreachable = false;
+        h.Remote.FailTests = true;
+        await Expect(WebhookIssueReason.RequestRejected);
+        h.Remote.FailTests = false;
+        h.Remote.SuppressReceipt = true;
+        await Expect(WebhookIssueReason.CallbackNotReceived);
+        h.Remote.SuppressReceipt = false;
+        await h.Service.CheckAsync(kind, "instance", default);
+        Assert.Empty(h.Issues.Items);
+        Assert.Equal(0, h.Remote.Updates);
+        h.Remote.Agents.Clear();
+        await Expect(WebhookIssueReason.WebhookMissing);
+        await h.Service.ConfigureAsync(kind, "instance", new("http://app"), default);
+        Assert.Empty(h.Issues.Items);
+        h.Remote.Agents.Clear();
+        await Expect(WebhookIssueReason.WebhookMissing);
+        await h.Service.DeleteAsync(kind, "instance", default);
+        Assert.Empty(h.Issues.Items);
+    }
+
+    [Fact]
+    public async Task HandlerContinuesAfterBrokenAgentAndSkipsUnconfiguredConnections()
+    {
+        Harness h = new(ArrApplicationKind.Radarr);
+        await h.Service.ConfigureAsync(ArrApplicationKind.Radarr, "instance", new("http://app"), default);
+        var settings = h.Settings.Value;
+        settings.SonarrInstances.Add(new() { Id = "missing", BaseUrl = "http://arr.invalid/proxy", ApiKey = "test-key", WebhookAgentId = 91 });
+        settings.RadarrInstances.Add(new() { Id = "ignored" });
+        settings.Seerr = new() { Id = "ignored" };
+        using HttpClient http = new(h.Remote);
+        SeerrWebhookService seerr = new(h.Settings, new(http), new(), new(), h.Issues.Check);
+        WebhookCheckTaskHandler handler = new(h.Settings, h.Service, seerr, h.Issues);
+        var reads = h.Remote.Reads;
+        await handler.ExecuteAsync(default);
+        Assert.Equal(reads + 2, h.Remote.Reads);
+        Assert.Equal(2, h.Remote.VerifiedTests);
+        Assert.Equal("missing", Assert.Single(h.Issues.Items).InstanceId);
+        settings.SonarrInstances.Clear();
+        settings.RadarrInstances.Clear();
+        await handler.ExecuteAsync(default);
+        Assert.Empty(h.Issues.Items);
+        Assert.Equal(reads + 2, h.Remote.Reads);
+    }
+
+    [Theory]
+    [InlineData(ArrApplicationKind.Sonarr, "url", true)]
+    [InlineData(ArrApplicationKind.Radarr, "key", false)]
+    [InlineData(ArrApplicationKind.Radarr, "source", true)]
+    [InlineData(ArrApplicationKind.Sonarr, "agent", false)]
+    [InlineData(ArrApplicationKind.Radarr, "removed", true)]
+    public async Task CheckDiscardsResultsWhenConnectionChangesDuringTest(ArrApplicationKind kind, string edit, bool fails)
+    {
+        Harness h = new(kind);
+        await h.Service.ConfigureAsync(kind, "instance", new("http://app"), default);
+        var now = DateTimeOffset.UtcNow;
+        WebhookIssue existing = new(kind, "instance", WebhookIssueReason.WebhookMissing, null, now, now);
+        if (!fails) await h.Issues.SaveAsync(existing, default);
+
+        // A settings edit must be able to finish while the remote test is still pending.
+        ISettingsService settings = h.Settings;
+        h.Remote.DuringTest = token => settings.UpdateAsync(value =>
+        {
+            var instances = kind == ArrApplicationKind.Sonarr ? value.SonarrInstances : value.RadarrInstances;
+            var instance = instances.Single();
+            switch (edit)
+            {
+                case "url": instance.BaseUrl = "http://replacement.invalid"; break;
+                case "key": instance.ApiKey = "replacement-key"; break;
+                case "source": instance.SnapshotSourceId = Guid.NewGuid(); break;
+                case "agent": instance.WebhookAgentId++; break;
+                case "removed": instances.Clear(); break;
+            }
+        }, token);
+        h.Remote.FailTests = fails;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        await h.Service.CheckAsync(kind, "instance", timeout.Token);
+
+        if (fails) Assert.Empty(h.Issues.Items);
+        else Assert.Equal(existing, Assert.Single(h.Issues.Items));
+    }
+
     private sealed class Harness
     {
         public SettingsStub Settings { get; }
         public RemoteStub Remote { get; }
+        public TestWebhookIssues Issues { get; } = new();
         public ArrWebhookService Service { get; }
         public Harness(ArrApplicationKind kind)
         {
@@ -213,7 +369,7 @@ public sealed class ArrWebhookServiceTests
             Settings = new(value);
             ArrWebhookOperations operations = new();
             Remote = new(kind, Settings, operations);
-            Service = new(Settings, new ArrNotificationClient(new HttpClient(Remote)), operations, TimeProvider.System);
+            Service = new(Settings, new ArrNotificationClient(new HttpClient(Remote)), operations, TimeProvider.System, Issues.Check);
         }
     }
 
@@ -233,6 +389,7 @@ public sealed class ArrWebhookServiceTests
         public int Updates { get; private set; }
         public int VerifiedTests { get; private set; }
         public bool TokenPersistedBeforeCreate { get; private set; }
+        public Func<CancellationToken, Task>? DuringTest { get; set; }
         public bool FailTests { get; set; }
         public bool SuppressReceipt { get; set; }
         public bool Unreachable { get; set; }
@@ -250,6 +407,7 @@ public sealed class ArrWebhookServiceTests
             if (path == "schema") return Json(new JsonArray(Schema));
             if (path == "test")
             {
+                if (DuringTest is not null) await DuringTest(cancellationToken);
                 if (FailTests) return new(HttpStatusCode.BadRequest);
                 string challenge = body!["fields"]!.AsArray().OfType<JsonObject>().Single(field => field["name"]!.GetValue<string>() == "headers")
                     ["value"]!.AsArray().OfType<JsonObject>().Single(pair => pair["key"]!.GetValue<string>() == ArrWebhookOperations.VerificationHeader)["value"]!.GetValue<string>();

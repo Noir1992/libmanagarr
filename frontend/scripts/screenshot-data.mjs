@@ -296,20 +296,21 @@ const webhook = {
   duplicates: 0,
   callbackUrl: 'https://libmanagarr.example.org/api/webhooks',
 };
-const tasks = ['arrDataSync', 'cleanup', 'releaseCheck', 'symlinkHealthCheck', 'watchDataSync'].map((taskKey, i) => ({
+const tasks = ['arrDataSync', 'cleanup', 'releaseCheck', 'symlinkHealthCheck', 'watchDataSync', 'webhookCheck'].map((taskKey, i) => ({
   taskKey,
   revision: 1,
   canRunManually: true,
+  canDisable: taskKey !== 'webhookCheck',
   enabled: true,
   readOnly: false,
   scheduleMode: 'Interval',
   intervalUnit: 'Hour',
-  intervalValue: [1, 24, 12, 6, 1][i],
+  intervalValue: [1, 24, 12, 6, 1, 24][i],
   timeHour: 0,
   timeMinute: 0,
   everyNDays: 1,
   lastRunAt: at(-0.1 - i),
-  nextRunAt: at([1, 24, 12, 6, 1][i] - i - 0.1),
+  nextRunAt: at([1, 24, 12, 6, 1, 24][i] - i - 0.1),
 }));
 const logs = [
   'Library synchronization completed',
@@ -362,6 +363,7 @@ export const responses = {
   'settings/seerr/webhook': webhook,
   'settings/logging': { path: '/config/logs', retentionDays: 14, minimumLevel: 'Information' },
   'settings/tasks': tasks,
+  'settings/webhook-issues': [],
   'playback/servers': [
     {
       id: 'home',

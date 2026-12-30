@@ -15,6 +15,7 @@ describe('SettingsTasksTabWidget', () => {
   const task = (taskKey: string, readOnly = false): ScheduledTaskSettings => ({
     taskKey,
     revision: 0,
+    canDisable: true,
     canRunManually: true,
     enabled: true,
     readOnly,
@@ -29,12 +30,14 @@ describe('SettingsTasksTabWidget', () => {
   });
   let service: Pick<ScheduledTaskService, 'tasks' | 'states' | 'loading' | 'loadError' | 'load' | 'save' | 'run'>;
   let dialog: Record<'open', MockInstance>;
+  const tasks = signal<ScheduledTaskSettings[]>([]);
   const states = signal<Record<string, ScheduledTaskState>>({});
 
   beforeEach(async () => {
     states.set({});
+    tasks.set([task('arrDataSync'), task('cleanup', true), task('thirdTask')]);
     service = {
-      tasks: signal([task('arrDataSync'), task('cleanup', true), task('thirdTask')]),
+      tasks,
       states,
       loading: signal(false),
       loadError: signal(null),
@@ -72,6 +75,17 @@ describe('SettingsTasksTabWidget', () => {
     }).compileComponents();
     fixture = TestBed.createComponent(SettingsTasksTabWidget);
     await fixture.whenStable();
+  });
+
+  it('hides the webhook toggle while keeping the task editable', async () => {
+    const row = { ...task('webhookCheck'), canDisable: false };
+    tasks.set([row]);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(fixture.nativeElement.querySelector('mat-slide-toggle')).toBeNull();
+    expect(fixture.nativeElement.querySelectorAll('.task-actions > button')).toHaveLength(2);
+    await fixture.componentInstance['toggleTaskEnabledAsync'](row, false);
+    expect(service.save).not.toHaveBeenCalled();
   });
 
   it('renders all server tasks with a readable fallback and server capabilities', () => {
