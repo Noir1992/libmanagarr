@@ -1,6 +1,9 @@
-# LibManagarr
+# <img src="frontend/public/icons/logo_libmanagarr.svg" alt="LibManagarr logo" width="20"> LibManagarr
 
----
+LibManagarr is a self-hosted dashboard for your media library. Browse movies and series across
+multiple Sonarr and Radarr instances, manage downloads and link movies to series specials.
+Connect Seerr to manage requests and Jellyfin to explore watch history. LibManagarr runs in a single
+Docker container alongside your existing services.
 
 <table align="center">
   <tr>
@@ -25,13 +28,10 @@
   </tr>
 </table>
 
-LibManagarr is a companion web app for your existing *arr stack. It reads their libraries through the public APIs and adds
-the cross-instance features they don't offer themselves — all in one small container, no changes to
-Sonarr or Radarr required.
-
->## AI disclosure
+> [!NOTE]
+> **AI disclosure**
 >
->This project uses AI to speedup development. Generated code is always checked by a human and is never trusted blindly!
+> This project is developed with the help of AI to speed up development. A lot of human effort, thought and care goes into every feature. All features are manually tested before release.
 
 ---
 
@@ -425,7 +425,13 @@ Each pair shows dark mode on the left and light mode on the right.
 - ***Calendar*** — upcoming episode and movie releases (week / month / agenda views) with release-type
   filters and missing/partial status against your libraries.
 - ***Requests*** — view, approve, decline and edit requests through a Seerr integration.
-- ***Managed media symlinks*** — offer Radarr movies as specials of Sonarr series using relative
+- ***Download queue*** — track downloads, resolve import assignments and manage partial imports.
+- ***Jellyfin watch history*** — explore viewing trends by media type and user across selected libraries.
+- ***Live updates*** — receive changes through webhooks and keep open tabs up to date with server-sent events.
+- ***Scheduled tasks*** — configure recurring syncs and run tasks on demand.
+- ***Authentication*** — protect the admin account with optional two-factor authentication and recovery codes.
+- ***Logs*** — review application activity and troubleshoot failed operations.
+- ***[Managed media symlinks](docs/symlinks.md)*** — offer Radarr movies as specials of Sonarr series using relative
   symbolic links. Automatic matching, health checks, upgrades when Radarr replaces a file, and
   crash-safe create/edit/delete with full audit trail.
 - ***Backup & restore*** — encrypted (AES-256-GCM) export/import of settings and database as a single
@@ -462,26 +468,24 @@ services:
 The UI is then available at `http://localhost:8080`. During the first start an admin account has to be created.
 
 The container runs as the non-root user `app` (UID 1654) by default. Use the `user:` option to change this. Pick the
-same UID/GID as your Sonarr/Radarr containers (required for the symlink feature to write into your media library) and
-make sure the mounted `/config` and `/app/data` directories are writable for that user, e.g. 
-`chown -R 568:568 ./libmanagarr-config ./libmanagarr-data`.
+same UID/GID as Sonarr and Radarr if they share ownership of the media folders. Make sure the
+mounted `/config` and `/app/data` directories are writable by the selected user. See the
+[symlink guide](docs/symlinks.md) for media permissions and mount examples.
 
-### Webhook setup
+### Connect your services
 
-Enable **Webhooks** to show the **Webhook Base URL**. It defaults to the saved address or the
-address you opened in your browser. Use an HTTP(S) address reachable from the instance, including
-any reverse proxy path, for example `https://example.org/libmanagarr`. LibManagarr adds the event
-path automatically. Saving with webhooks enabled tests delivery, even when only the name changed.
-See [webhooks behind a reverse proxy](docs/reverse-proxy.md#webhooks) for callback paths and required headers.
+Open **Settings → Connections** to add your instances. Follow the [integration guide](docs/integrations.md)
+to set up synchronization and optional webhooks. If you use a reverse proxy, check the
+[callback routes and headers](docs/reverse-proxy.md#webhooks) before enabling webhooks.
 
 ---
 
 ## Documentation
 
-| Resource                                       | Description                                              |
-| ---------------------------------------------- | -------------------------------------------------------- |
-| [CONTRIBUTING.md](CONTRIBUTING.md)             | Local development, tests, lint, CI and repository layout |
-| [docs/reverse-proxy.md](docs/reverse-proxy.md) | Reverse proxy setup, live updates and webhooks           |
+- [Integrations](docs/integrations.md) — connect Sonarr, Radarr, Seerr and Jellyfin.
+- [Managed symlinks](docs/symlinks.md) — configure storage, create links and troubleshoot playback.
+- [Reverse proxies](docs/reverse-proxy.md) — forward live updates and webhook calls.
+- [Contributing](CONTRIBUTING.md) — develop, test and submit changes.
 
 ---
 

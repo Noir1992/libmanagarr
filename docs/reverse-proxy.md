@@ -74,7 +74,7 @@ request count every 60 seconds. A changing count alone does not confirm webhook 
 ## Webhooks
 
 In **Settings → Connections**, open an instance and enable **Webhooks**. Set **Webhook Base URL**
-to the LibManagarr address that **Radarr, Sonarr or Seerr can reach**. The field uses the saved
+to the LibManagarr address that **the sending service can reach**. The field uses the saved
 address or defaults to the browser's origin. In a container, `localhost` points back to that
 container. Use an HTTP or HTTPS URL without credentials, query parameters or a fragment.
 
@@ -85,6 +85,10 @@ original JSON body, content type and authentication headers intact.
 | ---------------- | ------------------------------------------- | --------------------------------------------------------------------- |
 | Radarr or Sonarr | `/api/integrations/arr-events/{instanceId}` | `X-LibManagarr-Token` and, during tests, `X-LibManagarr-Verification` |
 | Seerr            | `/api/seerr/events`                         | `Authorization`                                                       |
+| Jellyfin         | `/api/playback/events/{id}`                 | `X-LibManagarr-Token`                                                 |
+
+Jellyfin requires the [Webhook plugin](integrations.md#jellyfin). The callback ID
+identifies the configured server. Preserve the generated URL and token header.
 
 For example, with `https://hooks.example.org/libmanagarr` as the base URL, Seerr sends a POST
 to `/libmanagarr/api/seerr/events`. Strip only the `/libmanagarr` prefix before forwarding it
@@ -95,9 +99,10 @@ from that login. LibManagarr checks the webhook credentials itself. Keep the UI 
 routes protected. Avoid redirects and make sure proxy authentication leaves Seerr's
 `Authorization` header unchanged.
 
-**Test** checks whether LibManagarr can reach the instance with its API key. **Create** and
-**Save** also test delivery in the opposite direction whenever webhooks are enabled. Saving
+**Test** checks whether LibManagarr can reach the instance with its API key. For Sonarr, Radarr and Seerr,
+**Create** and **Save** also test delivery in the opposite direction whenever webhooks are enabled. Saving
 a changed webhook base URL updates the destination in the external system.
+For Jellyfin, verify delivery with a playback event from a selected user.
 
 ## Troubleshooting
 
