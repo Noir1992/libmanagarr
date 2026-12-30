@@ -1,3 +1,4 @@
+import { MatTooltip } from '@angular/material/tooltip';
 import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
@@ -33,7 +34,7 @@ const NAVIGATION_OPEN_STORAGE_KEY: string = 'navigation:open';
 
 @Component({
   selector: 'app-root',
-  imports: [NgTemplateOutlet, RouterLink, RouterLinkActive, RouterOutlet, MatButtonModule, MatIconModule, PullToRefreshWidget],
+  imports: [MatTooltip, NgTemplateOutlet, RouterLink, RouterLinkActive, RouterOutlet, MatButtonModule, MatIconModule, PullToRefreshWidget],
   templateUrl: './app.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './app.scss',

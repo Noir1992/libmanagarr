@@ -1,3 +1,4 @@
+import { DialogHeaderWidget } from '../../../widgets/dialog-header.widget';
 import { ChangeDetectionStrategy, Component, inject, OnInit, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialogModule, MatDialogRef, MAT_DIALOG_DATA } from '@angular/material/dialog';
@@ -22,7 +23,7 @@ export interface ConfirmSymlinkDialogData {
  */
 @Component({
   selector: 'app-confirm-symlink-dialog',
-  imports: [MatDialogModule, MatButtonModule, MatIconModule, FeedbackIconWidget],
+  imports: [DialogHeaderWidget, MatDialogModule, MatButtonModule, MatIconModule, FeedbackIconWidget],
   templateUrl: './confirm-symlink-dialog.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './confirm-symlink-dialog.component.scss',
@@ -80,10 +81,6 @@ export class ConfirmSymlinkDialogComponent implements OnInit {
       this.error.set(error instanceof Error ? error.message : this.t('symlinks.confirm.refused'));
       this.busy.set(false);
     }
-  }
-
-  protected close(): void {
-    this.dialogRef.close();
   }
 
   private async loadPreview(): Promise<void> {

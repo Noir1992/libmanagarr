@@ -110,7 +110,7 @@ describe('QueueActionDialogComponent', () => {
     expect(button().disabled).toBe(true);
     selectFile();
     expect(button().disabled).toBe(false);
-    button('.cancel-button').click();
+    button('.close-button').click();
     expect(dialog.close).toHaveBeenCalledOnce();
     expect(api.check).not.toHaveBeenCalled();
     expect(api.confirm).not.toHaveBeenCalled();
@@ -335,7 +335,7 @@ describe('QueueActionDialogComponent', () => {
     api.status.mockReturnValueOnce(of(running));
     await render();
     const start = button();
-    expect(start.previousElementSibling).toBe(button('.cancel-button'));
+    expect(button('.close-button').closest('.dialog-header')).toBeTruthy();
     expect(start.disabled).toBe(false);
     start.click();
     await settle();

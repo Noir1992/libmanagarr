@@ -1,3 +1,4 @@
+import { DialogHeaderWidget } from '../../../widgets/dialog-header.widget';
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -19,7 +20,7 @@ export interface RejectSymlinkDialogData {
  */
 @Component({
   selector: 'app-reject-symlink-dialog',
-  imports: [ReactiveFormsModule, MatDialogModule, MatButtonModule, MatInputModule],
+  imports: [DialogHeaderWidget, ReactiveFormsModule, MatDialogModule, MatButtonModule, MatInputModule],
   templateUrl: './reject-symlink-dialog.component.html',
   styleUrl: './reject-symlink-dialog.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -42,9 +43,5 @@ export class RejectSymlinkDialogComponent {
 
   protected reject(): void {
     this.dialogRef.close(this.form.controls.detail.value.trim());
-  }
-
-  protected cancel(): void {
-    this.dialogRef.close();
   }
 }

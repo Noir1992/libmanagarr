@@ -1,3 +1,4 @@
+import { tooltipMessage } from '../../testing/tooltip-message';
 import { page } from 'vitest/browser';
 import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
 import { signal } from '@angular/core';
@@ -183,9 +184,9 @@ describe('Library table appearance', () => {
 
   it('renders availability and monitoring counts on series and season rows and uses the series target for episode scores', async () => {
     expect(cell('.mat-column-affectedSeasons .availability-count').textContent?.trim()).toBe('1/2');
-    expect(cell('.mat-column-affectedSeasons .availability-count').title).toBe('Monitored: 1/2');
+    expect(tooltipMessage(cell('.mat-column-affectedSeasons .availability-count'))).toBe('Monitored: 1/2');
     expect(cell('.mat-column-affectedEpisodes .availability-count').textContent?.trim()).toBe('1/3');
-    expect(cell('.mat-column-affectedEpisodes .availability-count').title).toBe('Monitored: 2/3');
+    expect(tooltipMessage(cell('.mat-column-affectedEpisodes .availability-count'))).toBe('Monitored: 2/3');
     cell('app-sonarr-table .series-row').click();
     fixture.detectChanges();
     await fixture.whenStable();
@@ -201,7 +202,7 @@ describe('Library table appearance', () => {
     const badges = element.querySelectorAll<HTMLElement>('app-sonarr-table .detail-table .availability-count');
     expect(Array.from(badges).map((badge) => badge.textContent?.trim())).toEqual(['1/2', '0/1']);
     expect(Array.from(badges).map((badge) => badge.dataset['tone'])).toEqual(['danger', 'warning']);
-    expect(badges[1].title).toContain('No');
+    expect(tooltipMessage(badges[1])).toContain('No');
     cell('app-sonarr-table .detail-table .clickable-row').click();
     fixture.detectChanges();
     await fixture.whenStable();

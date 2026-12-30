@@ -260,7 +260,7 @@ describe('RequestEditDialogWidget', () => {
     const { fixture, dialogRefSpy } = createDialog('Sample Movie', movieOptions);
     fixture.detectChanges();
 
-    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.request-dialog-cancel')!.click();
+    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.close-button')!.click();
     expect(dialogRefSpy.close).toHaveBeenCalledExactlyOnceWith();
   });
 });

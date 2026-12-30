@@ -19,7 +19,7 @@ test('E08: cancelling preserves a request and confirmation deletes it in real Se
   await page.getByRole('button', { name: 'All', exact: true }).click();
   await expect(page.getByText('Declined', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Delete', exact: true }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
   await page.reload();
   await expect(page.getByText('Inception', { exact: true })).toBeVisible();
   const upstream = async () => {

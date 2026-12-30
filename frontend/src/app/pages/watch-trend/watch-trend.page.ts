@@ -1,3 +1,4 @@
+import { DialogHeaderWidget } from '../../widgets/dialog-header.widget';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { expandTimeline, WatchTimeline } from './watch-timeline';
@@ -27,6 +28,7 @@ interface PlaybackHistoryStatus {
 @Component({
   selector: 'app-watch-trend-page',
   imports: [
+    DialogHeaderWidget,
     MatButtonModule,
     MatDialogModule,
     NoArrInstancesConfiguredSectionWidget,

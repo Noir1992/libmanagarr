@@ -12,7 +12,9 @@
     } @else if (state() === 'success') {
       <mat-icon class="material-symbols-outlined feedback-icon success" aria-hidden="true"> check </mat-icon>
     } @else if (state() === 'error') {
-      <mat-icon class="material-symbols-outlined feedback-icon error" [title]="tooltipText() ?? ''" aria-hidden="true"> warning </mat-icon>
+      <mat-icon class="material-symbols-outlined feedback-icon error" [matTooltip]="tooltipText() ?? ''" aria-hidden="true">
+        warning
+      </mat-icon>
     }
   </span>
 }

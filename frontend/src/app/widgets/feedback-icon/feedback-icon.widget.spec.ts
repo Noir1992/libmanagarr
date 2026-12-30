@@ -1,3 +1,4 @@
+import { tooltipMessage } from '../../testing/tooltip-message';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { FeedbackIconWidget } from './feedback-icon.widget';
 
@@ -40,6 +41,6 @@ describe('FeedbackIconWidget', () => {
 
     const icon: HTMLElement | null = fixture.nativeElement.querySelector('mat-icon');
     expect(icon?.textContent?.trim()).toBe('warning');
-    expect(icon?.getAttribute('title')).toBe('Oops');
+    expect(tooltipMessage(icon)).toBe('Oops');
   });
 });

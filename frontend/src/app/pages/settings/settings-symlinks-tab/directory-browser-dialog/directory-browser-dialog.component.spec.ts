@@ -83,10 +83,10 @@ describe('DirectoryBrowserDialogComponent', () => {
     );
   });
 
-  it('returns no directory when Cancel is clicked', async () => {
+  it('returns no directory when the close button is clicked', async () => {
     await settle();
-    (fixture.nativeElement.querySelector('mat-dialog-actions button') as HTMLButtonElement).click();
-    expect(close).toHaveBeenCalledExactlyOnceWith(undefined);
+    (fixture.nativeElement.querySelector('.close-button') as HTMLButtonElement).click();
+    expect(close).toHaveBeenCalledExactlyOnceWith();
   });
 
   it('opens filesystem locations when the configured directory is unavailable', async () => {

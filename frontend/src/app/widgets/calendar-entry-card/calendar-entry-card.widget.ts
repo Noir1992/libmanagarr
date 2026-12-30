@@ -1,3 +1,4 @@
+import { MatTooltip } from '@angular/material/tooltip';
 import { AppSettingsService } from '../../services/app-settings.service';
 import { ChangeDetectionStrategy, Component, computed, inject, input, InputSignal, Signal } from '@angular/core';
 import { MatIcon } from '@angular/material/icon';
@@ -17,7 +18,7 @@ import {
 
 @Component({
   selector: 'app-calendar-entry-card',
-  imports: [MatIcon],
+  imports: [MatTooltip, MatIcon],
   templateUrl: './calendar-entry-card.widget.html',
   styleUrl: './calendar-entry-card.widget.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

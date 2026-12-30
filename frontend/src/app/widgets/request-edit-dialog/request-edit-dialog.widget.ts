@@ -1,3 +1,5 @@
+import { DialogHeaderWidget } from '../dialog-header.widget';
+import { MatTooltip } from '@angular/material/tooltip';
 import { ChangeDetectionStrategy, Component, computed, inject, Signal, signal, WritableSignal } from '@angular/core';
 import { FormControl, NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -15,7 +17,7 @@ export interface RequestEditDialogData {
 
 @Component({
   selector: 'app-request-edit-dialog',
-  imports: [ReactiveFormsModule, MatButtonModule, MatDialogModule, MatSelectModule, MatSlideToggleModule],
+  imports: [DialogHeaderWidget, MatTooltip, ReactiveFormsModule, MatButtonModule, MatDialogModule, MatSelectModule, MatSlideToggleModule],
   templateUrl: './request-edit-dialog.widget.html',
   styleUrl: './request-edit-dialog.widget.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -53,7 +55,6 @@ export class RequestEditDialogWidget {
   protected readonly episodeColumnLabel: Signal<string> = computed((): string => this.i18n.t('common.episodeCount'));
   protected readonly statusColumnLabel: Signal<string> = computed((): string => this.i18n.t('requests.status'));
   protected readonly saveLabel: Signal<string> = computed((): string => this.i18n.t('requests.edit.saveAndApprove'));
-  protected readonly cancelLabel: Signal<string> = computed((): string => this.i18n.t('common.cancel'));
 
   protected readonly canSave: WritableSignal<boolean> = signal<boolean>(false);
 
@@ -88,10 +89,6 @@ export class RequestEditDialogWidget {
 
   protected isSeasonLocked(season: SeerrSeasonOption): boolean {
     return season.state === 'processing' || season.state === 'available';
-  }
-
-  protected cancel(): void {
-    this.dialogRef.close();
   }
 
   protected save(): void {

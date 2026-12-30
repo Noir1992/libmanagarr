@@ -42,7 +42,7 @@ describe('RequestDeclineDialogWidget', () => {
     // The popup shares the standard dialog structure, so it has no own header bar and no close icon.
     expect(element.querySelector('mat-dialog-content .field')).not.toBeNull();
     expect(element.querySelector('mat-dialog-actions .request-dialog-confirm')).not.toBeNull();
-    expect(element.querySelectorAll('mat-dialog-actions button')).toHaveLength(2);
+    expect(element.querySelectorAll('mat-dialog-actions button')).toHaveLength(1);
     expect(element.querySelector('mat-icon-button')).toBeNull();
   });
 
@@ -66,7 +66,7 @@ describe('RequestDeclineDialogWidget', () => {
   it('closes without a result when the user cancels', () => {
     fixture.detectChanges();
 
-    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.request-dialog-cancel')!.click();
+    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.close-button')!.click();
 
     expect(dialogRefSpy.close).toHaveBeenCalledExactlyOnceWith();
   });

@@ -1,4 +1,6 @@
-<h2 mat-dialog-title class="dialog-title">{{ t('symlinks.reject.title') }}</h2>
+<app-dialog-header>
+  <h2 mat-dialog-title class="dialog-title">{{ t('symlinks.reject.title') }}</h2>
+</app-dialog-header>
 
 <mat-dialog-content class="dialog-content">
   <p class="reject-pair">
@@ -17,6 +19,5 @@
 </mat-dialog-content>
 
 <mat-dialog-actions align="end">
-  <button type="button" mat-stroked-button class="secondary-button" (click)="cancel()">{{ t('common.cancel') }}</button>
   <button type="button" mat-stroked-button class="secondary-button" (click)="reject()">{{ t('symlinks.reject.run') }}</button>
 </mat-dialog-actions>

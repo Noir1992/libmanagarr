@@ -1,3 +1,4 @@
+import { MatTooltip } from '@angular/material/tooltip';
 import { Component, EventEmitter, Input, Output, ChangeDetectionStrategy } from '@angular/core';
 import { MatIcon } from '@angular/material/icon';
 import { StatisticsChartExpandedItem, StatisticsChartItem } from '../../interfaces/codec-statistic/statistics-chart-item';
@@ -5,7 +6,7 @@ import { MediaFilesTreeWidget } from '../media-files-tree/media-files-tree.widge
 
 @Component({
   selector: 'app-statistics-chart-rows',
-  imports: [MatIcon, MediaFilesTreeWidget],
+  imports: [MatTooltip, MatIcon, MediaFilesTreeWidget],
   templateUrl: './statistics-chart-rows.widget.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './statistics-chart-rows.widget.scss',

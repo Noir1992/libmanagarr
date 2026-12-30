@@ -13,7 +13,7 @@
     [attr.aria-expanded]="expanded()"
     [attr.aria-controls]="storagePrefix() + '-filter-editor'"
     [attr.aria-label]="filterTitle()"
-    [title]="filterTitle()"
+    [matTooltip]="filterTitle()"
     (click)="expanded.set(!expanded())"
   >
     <span class="material-symbols-outlined" aria-hidden="true">filter_list</span>
@@ -75,7 +75,7 @@
           type="button"
           class="filter-bubble-mode"
           [attr.aria-label]="changeModeLabel(filter)"
-          [title]="changeModeLabel(filter)"
+          [matTooltip]="changeModeLabel(filter)"
           (click)="onPolarityChanged(filter, !filter.exclude)"
         >
           <span aria-hidden="true">{{ filter.exclude ? '−' : '+' }}</span>
@@ -90,7 +90,7 @@
         type="button"
         class="filter-bubble-remove"
         [attr.aria-label]="removeFilterLabel(filter)"
-        [title]="removeFilterLabel(filter)"
+        [matTooltip]="removeFilterLabel(filter)"
         (click)="removeFilter(filter)"
       >
         <span class="material-symbols-outlined" aria-hidden="true">close</span>

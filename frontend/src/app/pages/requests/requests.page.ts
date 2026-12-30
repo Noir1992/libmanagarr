@@ -1,3 +1,4 @@
+import { MatTooltip } from '@angular/material/tooltip';
 import { AppDatePipe } from '../../pipes/app-date.pipe';
 import { ChangeDetectionStrategy, Component, computed, inject, OnInit, OnDestroy, Signal, signal, WritableSignal } from '@angular/core';
 import { MatIcon } from '@angular/material/icon';
@@ -42,7 +43,16 @@ const FILTERABLE_STATUSES: readonly Exclude<SeerrRequestStatus, 'unknown'>[] = [
 
 @Component({
   selector: 'app-requests-page',
-  imports: [AppDatePipe, MatIcon, SortControlWidget, RouterLink, LoadingErrorSectionWidget, LoadingSectionWidget, NoDataSectionWidget],
+  imports: [
+    MatTooltip,
+    AppDatePipe,
+    MatIcon,
+    SortControlWidget,
+    RouterLink,
+    LoadingErrorSectionWidget,
+    LoadingSectionWidget,
+    NoDataSectionWidget,
+  ],
   templateUrl: './requests.page.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './requests.page.scss',

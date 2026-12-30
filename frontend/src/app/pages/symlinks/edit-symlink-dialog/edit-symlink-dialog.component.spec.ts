@@ -351,7 +351,9 @@ describe('EditSymlinkDialogComponent', () => {
       expect(service.previewLink).toHaveBeenCalledTimes(2);
       expect((overlay.querySelector('mat-dialog-actions button:last-child') as HTMLButtonElement).disabled).toBe(false);
       expect(
-        Array.from(overlay.querySelectorAll('mat-dialog-actions button')).some((value) => value.textContent?.trim() === 'Check preview'),
+        Array.from(overlay.querySelectorAll('.close-button, mat-dialog-actions button')).some(
+          (value) => value.textContent?.trim() === 'Check preview',
+        ),
       ).toBe(false);
       expect(service.previewLink).toHaveBeenCalledWith({
         radarrInstanceId: 'radarr',

@@ -113,7 +113,7 @@
                     type="button"
                     class="requests-action-button requests-action-approve"
                     [disabled]="runningAction()"
-                    [title]="approveLabel()"
+                    [matTooltip]="approveLabel()"
                     [attr.aria-label]="approveLabel()"
                     (click)="approveAsync(request)"
                   >
@@ -123,7 +123,7 @@
                     type="button"
                     class="requests-action-button requests-action-decline"
                     [disabled]="runningAction()"
-                    [title]="declineLabel()"
+                    [matTooltip]="declineLabel()"
                     [attr.aria-label]="declineLabel()"
                     (click)="declineWithDialogAsync(request)"
                   >
@@ -133,7 +133,7 @@
                     type="button"
                     class="requests-action-button requests-action-edit"
                     [disabled]="runningAction()"
-                    [title]="editLabel()"
+                    [matTooltip]="editLabel()"
                     [attr.aria-label]="editLabel()"
                     (click)="editWithDialogAsync(request)"
                   >
@@ -144,7 +144,7 @@
                     type="button"
                     class="requests-action-button requests-action-delete"
                     [disabled]="runningAction()"
-                    [title]="deleteLabel()"
+                    [matTooltip]="deleteLabel()"
                     [attr.aria-label]="deleteLabel()"
                     (click)="deleteWithDialogAsync(request)"
                   >
@@ -160,7 +160,7 @@
           <button
             type="button"
             class="requests-pagination-button"
-            [title]="previousLabel()"
+            [matTooltip]="previousLabel()"
             [attr.aria-label]="previousLabel()"
             [disabled]="!canGoPrevious()"
             (click)="previousPage()"
@@ -173,7 +173,7 @@
           <button
             type="button"
             class="requests-pagination-button"
-            [title]="nextLabel()"
+            [matTooltip]="nextLabel()"
             [attr.aria-label]="nextLabel()"
             [disabled]="!canGoNext()"
             (click)="nextPage()"

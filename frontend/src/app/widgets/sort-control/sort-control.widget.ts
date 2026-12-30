@@ -1,3 +1,4 @@
+import { MatTooltip } from '@angular/material/tooltip';
 import { ChangeDetectionStrategy, Component, computed, inject, input, InputSignal, output, OutputEmitterRef, Signal } from '@angular/core';
 import { MatIconButton } from '@angular/material/button';
 import { MatMenuModule } from '@angular/material/menu';
@@ -12,7 +13,7 @@ export type SortFieldOption<T extends string = LibrarySortField> = {
 
 @Component({
   selector: 'app-sort-control',
-  imports: [MatIconButton, MatMenuModule],
+  imports: [MatTooltip, MatIconButton, MatMenuModule],
   templateUrl: './sort-control.widget.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './sort-control.widget.scss',

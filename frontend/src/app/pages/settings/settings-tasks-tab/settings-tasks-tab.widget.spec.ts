@@ -184,4 +184,14 @@ describe('SettingsTasksTabWidget', () => {
     expect(actions.querySelectorAll('button:enabled')).toHaveLength(2);
     expect(actions.textContent).toContain('Task conflict');
   });
+  it.each([
+    [true, 0, '0 ms'],
+    [false, 1200, '1 s 200 ms'],
+    [true, 3661000, '1 h 1 min 1 s'],
+  ] as const)('shows attempt status %s and duration %d', (succeeded, durationMs, label) => {
+    tasks.set([{ ...task('cleanup'), lastAttempt: { startedAt: '2026-01-01T10:00:00Z', succeeded, durationMs } }]);
+    fixture.detectChanges();
+    const status = fixture.nativeElement.querySelector(succeeded ? '.task-success' : '.task-failed');
+    expect(status.parentElement.textContent).toContain(label);
+  });
 });

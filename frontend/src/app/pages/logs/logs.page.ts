@@ -5,7 +5,18 @@ import { MatMenuModule } from '@angular/material/menu';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { openErrorToast, openSuccessToast } from '../../utils/feedback-toast-utils';
 import { ScrollingModule } from '@angular/cdk/scrolling';
-import { ChangeDetectionStrategy, Component, computed, effect, inject, OnInit, signal, Signal, WritableSignal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  DestroyRef,
+  effect,
+  inject,
+  OnInit,
+  signal,
+  Signal,
+  WritableSignal,
+} from '@angular/core';
 import { MatSortModule, Sort } from '@angular/material/sort';
 import { MatTableModule } from '@angular/material/table';
 import { MatInputModule } from '@angular/material/input';
@@ -154,6 +165,9 @@ export class LogsPage implements OnInit {
   /* Runtime state */
   protected cellText = '';
   protected rowText = '';
+  private readonly destroyRef = inject(DestroyRef);
+  private requestId = 0;
+  private refreshing = false;
   private filtersReady: boolean = false;
   private skipInitialRefreshEffect: boolean = true;
 
@@ -161,6 +175,12 @@ export class LogsPage implements OnInit {
   ngOnInit(): void {
     this.initializeDefaultDates();
     void this.initializeAsync();
+    const timer = window.setInterval(() => {
+      if (this.initialLoadComplete() && !this.loadSettingsError() && !this.refreshing && !document.hidden) {
+        void this.refreshLogsAsync(true);
+      }
+    }, 5000);
+    this.destroyRef.onDestroy(() => window.clearInterval(timer));
   }
 
   /* Handlers */
@@ -220,23 +240,33 @@ export class LogsPage implements OnInit {
     this.logSearch.set((event.target as HTMLInputElement).value);
   }
 
-  protected async refreshLogsAsync(): Promise<void> {
-    this.loading.set(true);
-    this.loadError.set(null);
+  protected async refreshLogsAsync(background = false): Promise<void> {
+    const id = ++this.requestId;
+    this.refreshing = true;
+    if (!background) {
+      this.loading.set(true);
+      this.loadError.set(null);
+    }
 
     try {
       const startDateTime: string = this.selectedStartDate()?.toISOString() ?? this.buildTodayStart();
       const endDateTime: string = this.selectedEndDate()?.toISOString() ?? this.buildTodayEnd();
       const levels = this.selectedLevels().length > 0 ? this.selectedLevels() : LOG_LEVELS;
       const entries: readonly LogEntry[] = await this.appLogsService.loadLogs(startDateTime, endDateTime, levels);
+      if (id !== this.requestId) return;
+      this.loadError.set(null);
       this.logsState.set(entries);
     } catch (error) {
+      if (id !== this.requestId || (background && this.logsState().length)) return;
       this.loadError.set(
         error instanceof Error && error.message.trim().length > 0 ? error.message.trim() : this.i18n.t('settings.logs.loadError'),
       );
       this.logsState.set([]);
     } finally {
-      this.loading.set(false);
+      if (id === this.requestId) {
+        this.refreshing = false;
+        this.loading.set(false);
+      }
     }
   }
 

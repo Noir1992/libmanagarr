@@ -42,7 +42,7 @@ describe('RejectSymlinkDialogComponent', () => {
   let dialogRef: Record<'close', MockInstance>;
 
   function actions(): HTMLButtonElement[] {
-    return Array.from(element.querySelectorAll<HTMLButtonElement>('mat-dialog-actions button'));
+    return Array.from(element.querySelectorAll<HTMLButtonElement>('.close-button, mat-dialog-actions button'));
   }
 
   function typeReason(text: string): void {

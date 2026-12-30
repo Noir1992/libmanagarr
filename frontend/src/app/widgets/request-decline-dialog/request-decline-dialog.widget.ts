@@ -1,3 +1,5 @@
+import { DialogHeaderWidget } from '../dialog-header.widget';
+import { MatTooltip } from '@angular/material/tooltip';
 import { ChangeDetectionStrategy, Component, computed, inject, Signal } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -11,7 +13,7 @@ export interface RequestDeclineDialogData {
 
 @Component({
   selector: 'app-request-decline-dialog',
-  imports: [ReactiveFormsModule, MatButtonModule, MatDialogModule, MatInputModule],
+  imports: [DialogHeaderWidget, MatTooltip, ReactiveFormsModule, MatButtonModule, MatDialogModule, MatInputModule],
   templateUrl: './request-decline-dialog.widget.html',
   styleUrl: './request-decline-dialog.widget.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -25,11 +27,6 @@ export class RequestDeclineDialogWidget {
   protected readonly titleLabel: Signal<string> = computed((): string => this.i18n.t('requests.decline.title'));
   protected readonly reasonLabel: Signal<string> = computed((): string => this.i18n.t('requests.decline.reason'));
   protected readonly confirmLabel: Signal<string> = computed((): string => this.i18n.t('requests.action.decline'));
-  protected readonly cancelLabel: Signal<string> = computed((): string => this.i18n.t('common.cancel'));
-
-  protected cancel(): void {
-    this.dialogRef.close();
-  }
 
   protected confirm(): void {
     this.dialogRef.close(this.form.controls.reason.value.trim());

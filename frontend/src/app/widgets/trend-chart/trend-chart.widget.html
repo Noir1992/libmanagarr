@@ -7,7 +7,7 @@
           mat-icon-button
           type="button"
           [attr.aria-label]="zoomLabels().previous"
-          [title]="zoomLabels().previous"
+          [matTooltip]="zoomLabels().previous"
           [disabled]="viewport().start <= 0"
           (click)="pan(-1)"
         >
@@ -17,7 +17,7 @@
           mat-icon-button
           type="button"
           [attr.aria-label]="zoomLabels().zoomIn"
-          [title]="zoomLabels().zoomIn"
+          [matTooltip]="zoomLabels().zoomIn"
           [disabled]="!canZoomIn()"
           (click)="changeZoom(2)"
         >
@@ -27,7 +27,7 @@
           mat-icon-button
           type="button"
           [attr.aria-label]="zoomLabels().zoomOut"
-          [title]="zoomLabels().zoomOut"
+          [matTooltip]="zoomLabels().zoomOut"
           [disabled]="!zoomed()"
           (click)="changeZoom(0.5)"
         >
@@ -37,7 +37,7 @@
           mat-icon-button
           type="button"
           [attr.aria-label]="zoomLabels().reset"
-          [title]="zoomLabels().reset"
+          [matTooltip]="zoomLabels().reset"
           [disabled]="!zoomed()"
           (click)="resetZoom()"
         >
@@ -47,7 +47,7 @@
           mat-icon-button
           type="button"
           [attr.aria-label]="zoomLabels().next"
-          [title]="zoomLabels().next"
+          [matTooltip]="zoomLabels().next"
           [disabled]="viewport().end >= 1"
           (click)="pan(1)"
         >
@@ -61,7 +61,7 @@
             [class.filtered]="table.lines.length !== paths().length"
             [matMenuTriggerFor]="lineMenu"
             [attr.aria-label]="table.filterLabel"
-            [title]="table.filterLabel"
+            [matTooltip]="table.filterLabel"
           >
             <mat-icon fontSet="material-symbols-outlined">filter_list</mat-icon>
           </button>
@@ -193,7 +193,6 @@
               [class.trend-table]="chartModel.table"
               [style.--point-x]="tooltip.x + 'px'"
               [style.--point-y]="tooltip.y + 'px'"
-              [style.left.px]="tooltip.x + 12"
               [style.top.px]="tooltip.y + 12"
             >
               @if (chartModel.table; as table) {

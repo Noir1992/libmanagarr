@@ -1,3 +1,4 @@
+import { DialogHeaderWidget } from '../../../widgets/dialog-header.widget';
 import { ChangeDetectionStrategy, Component, computed, inject, linkedSignal, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -22,7 +23,7 @@ export interface QueuePickerData {
 
 @Component({
   selector: 'app-queue-import-picker',
-  imports: [FormsModule, MatButtonModule, MatCheckbox, MatDialogModule, MatInput, MatSelectModule, SearchClearWidget],
+  imports: [DialogHeaderWidget, FormsModule, MatButtonModule, MatCheckbox, MatDialogModule, MatInput, MatSelectModule, SearchClearWidget],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './queue-import-picker.component.html',
   styleUrl: './queue-import-picker.component.scss',

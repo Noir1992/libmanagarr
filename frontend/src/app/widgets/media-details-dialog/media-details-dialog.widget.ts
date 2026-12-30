@@ -1,3 +1,4 @@
+import { MatTooltip } from '@angular/material/tooltip';
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { MatIconButton } from '@angular/material/button';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
@@ -13,7 +14,7 @@ import { DownloadActivityWidget } from '../download-activity/download-activity.w
 
 @Component({
   selector: 'app-media-details-dialog',
-  imports: [MatDialogModule, MatIconButton, DownloadActivityWidget],
+  imports: [MatTooltip, MatDialogModule, MatIconButton, DownloadActivityWidget],
   templateUrl: './media-details-dialog.widget.html',
   styleUrl: './media-details-dialog.widget.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

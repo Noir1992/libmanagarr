@@ -1,4 +1,6 @@
-<h2 mat-dialog-title class="dialog-title">{{ data.label }}</h2>
+<app-dialog-header>
+  <h2 mat-dialog-title class="dialog-title">{{ data.label }}</h2>
+</app-dialog-header>
 @if (data.text !== undefined) {
   <div class="filters">
     <input
@@ -82,7 +84,6 @@
   }
 </mat-dialog-content>
 <mat-dialog-actions align="end">
-  <button type="button" mat-button class="cancel-button" [mat-dialog-close]="undefined">{{ i18n.t('common.cancel') }}</button>
   @if (data.text !== undefined) {
     <button type="button" mat-flat-button class="primary-button" [mat-dialog-close]="textValue().trim()">
       {{ i18n.t('queue.apply') }}

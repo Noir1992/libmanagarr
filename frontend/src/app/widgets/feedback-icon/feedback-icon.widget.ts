@@ -1,3 +1,4 @@
+import { MatTooltip } from '@angular/material/tooltip';
 import { Component, input, InputSignal, ChangeDetectionStrategy } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 
@@ -6,7 +7,7 @@ type FeedbackIconVariant = 'overlay' | 'overlay-space' | 'inline';
 
 @Component({
   selector: 'app-feedback-icon',
-  imports: [MatIconModule],
+  imports: [MatTooltip, MatIconModule],
   templateUrl: './feedback-icon.widget.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './feedback-icon.widget.scss',

@@ -16,7 +16,7 @@
       target="_blank"
       rel="noopener"
       class="text-link"
-      [title]="item().title"
+      [matTooltip]="item().title"
       (click)="$event.stopPropagation()"
       (mousedown)="$event.stopPropagation()"
       (mouseup)="$event.stopPropagation()"
@@ -35,7 +35,7 @@
   <div class="media-card-details">
     @for (row of item().detailRows; track row.label) {
       <div class="media-card-detail-row">
-        <span class="media-card-detail-row-label" [title]="row.label">{{ row.label }}</span>
+        <span class="media-card-detail-row-label" [matTooltip]="row.label">{{ row.label }}</span>
         <span
           class="media-card-detail-row-value"
           [class.tone-success]="row.tone === 'success'"

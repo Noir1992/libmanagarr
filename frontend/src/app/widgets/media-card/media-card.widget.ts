@@ -1,3 +1,4 @@
+import { MatTooltip } from '@angular/material/tooltip';
 import { ChangeDetectionStrategy, Component, computed, inject, input, InputSignal, Signal, signal, WritableSignal } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import { MediaGridItem } from '../../interfaces/general/media-grid-item';
@@ -7,7 +8,7 @@ import { DownloadActivityWidget } from '../download-activity/download-activity.w
 
 @Component({
   selector: 'app-media-card',
-  imports: [DownloadActivityWidget],
+  imports: [MatTooltip, DownloadActivityWidget],
   templateUrl: './media-card.widget.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './media-card.widget.scss',

@@ -1,3 +1,4 @@
+import { MatTooltip } from '@angular/material/tooltip';
 import {
   afterRenderEffect,
   ChangeDetectionStrategy,
@@ -166,6 +167,7 @@ function readStoredHiddenReleaseTypes(): ReadonlySet<CalendarReleaseType> {
 @Component({
   selector: 'app-calendar-page',
   imports: [
+    MatTooltip,
     MatIcon,
     MatSortModule,
     MatTableModule,

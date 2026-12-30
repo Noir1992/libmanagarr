@@ -1,3 +1,5 @@
+import { DialogHeaderWidget } from '../dialog-header.widget';
+import { MatTooltip } from '@angular/material/tooltip';
 import { ChangeDetectionStrategy, Component, computed, inject, Signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
@@ -9,7 +11,7 @@ export interface RequestDeleteDialogData {
 
 @Component({
   selector: 'app-request-delete-dialog',
-  imports: [MatButtonModule, MatDialogModule],
+  imports: [DialogHeaderWidget, MatTooltip, MatButtonModule, MatDialogModule],
   templateUrl: './request-delete-dialog.widget.html',
   styleUrl: './request-delete-dialog.widget.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -22,11 +24,6 @@ export class RequestDeleteDialogWidget {
   protected readonly titleLabel: Signal<string> = computed((): string => this.i18n.t('requests.delete.title'));
   protected readonly confirmText: Signal<string> = computed((): string => this.i18n.t('requests.delete.confirm'));
   protected readonly confirmLabel: Signal<string> = computed((): string => this.i18n.t('requests.action.delete'));
-  protected readonly cancelLabel: Signal<string> = computed((): string => this.i18n.t('common.cancel'));
-
-  protected cancel(): void {
-    this.dialogRef.close();
-  }
 
   protected confirm(): void {
     this.dialogRef.close(true);

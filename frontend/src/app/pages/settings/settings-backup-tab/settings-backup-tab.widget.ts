@@ -1,3 +1,4 @@
+import { MatTooltip } from '@angular/material/tooltip';
 import { FileSizeService } from '../../../services/file-size.service';
 import {
   ChangeDetectionStrategy,
@@ -109,7 +110,16 @@ interface FeedbackSlot {
  */
 @Component({
   selector: 'app-settings-backup-tab-widget',
-  imports: [ReactiveFormsModule, MatButtonModule, MatInput, AuthWaitHintWidget, InfoIconWidget, FeedbackIconWidget, AppDatePipe],
+  imports: [
+    MatTooltip,
+    ReactiveFormsModule,
+    MatButtonModule,
+    MatInput,
+    AuthWaitHintWidget,
+    InfoIconWidget,
+    FeedbackIconWidget,
+    AppDatePipe,
+  ],
   templateUrl: './settings-backup-tab.widget.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './settings-backup-tab.widget.scss',

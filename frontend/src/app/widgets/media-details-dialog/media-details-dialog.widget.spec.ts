@@ -1,3 +1,4 @@
+import { tooltipMessage } from '../../testing/tooltip-message';
 import { formatAppDate } from '../../utils/format-app-date';
 import { SizeUnitSystem } from '../../interfaces/general/size-unit-system';
 import { signal } from '@angular/core';
@@ -181,11 +182,11 @@ describe('Media detail dialogs', () => {
         .find((row) => row.querySelector('dt')?.textContent?.trim() === 'File size')!
         .querySelector('dd')!;
     expect(size().textContent?.trim()).toBe('1,07 GB');
-    expect(size().title).toBe('1.073.741.824 B');
+    expect(tooltipMessage(size())).toBe('1.073.741.824 B');
     sizeUnitSystem.set('Binary');
     fixture.detectChanges();
     expect(size().textContent?.trim()).toBe('1 GiB');
-    expect(size().title).toBe('1.073.741.824 B');
+    expect(tooltipMessage(size())).toBe('1.073.741.824 B');
   });
 
   it('renders the poster above the details when posterUrl is set', async () => {

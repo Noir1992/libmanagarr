@@ -1,3 +1,4 @@
+import { MatTooltip } from '@angular/material/tooltip';
 import { Component, computed, EventEmitter, HostListener, inject, Input, Output, Signal, ChangeDetectionStrategy } from '@angular/core';
 import { MatIconButton } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
@@ -17,7 +18,7 @@ type DisplayTreeNode = {
 
 @Component({
   selector: 'app-media-files-tree',
-  imports: [MatIconButton],
+  imports: [MatTooltip, MatIconButton],
   templateUrl: './media-files-tree.widget.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './media-files-tree.widget.scss',

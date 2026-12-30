@@ -108,7 +108,7 @@ describe('ConfirmSymlinkDialogComponent', () => {
   }
 
   function actionButtons(): HTMLButtonElement[] {
-    return Array.from(element.querySelectorAll<HTMLButtonElement>('mat-dialog-actions button'));
+    return Array.from(element.querySelectorAll<HTMLButtonElement>('.close-button, mat-dialog-actions button'));
   }
 
   beforeEach(async () => {

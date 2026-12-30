@@ -35,7 +35,7 @@ describe('ForgotPasswordDialogComponent', () => {
   });
 
   it('should close the dialog when the close button is clicked', () => {
-    (fixture.nativeElement.querySelector('mat-dialog-actions button') as HTMLButtonElement).click();
+    (fixture.nativeElement.querySelector('.close-button') as HTMLButtonElement).click();
 
     expect(dialogRefSpy.close).toHaveBeenCalledTimes(1);
   });

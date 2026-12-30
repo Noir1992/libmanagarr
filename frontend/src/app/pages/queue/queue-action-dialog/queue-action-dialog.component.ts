@@ -1,3 +1,4 @@
+import { DialogHeaderWidget } from '../../../widgets/dialog-header.widget';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, DestroyRef, inject, OnInit, viewChild } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
@@ -46,7 +47,9 @@ function issue(error: unknown): QueueIssue {
 
 @Component({
   selector: 'app-queue-action-dialog',
+  host: { '(keydown.escape)': '!sending && !$event.defaultPrevented && dialog.close()' },
   imports: [
+    DialogHeaderWidget,
     MatDialogModule,
     MatButtonModule,
     MatSelectModule,
@@ -65,7 +68,7 @@ export class QueueActionDialogComponent implements OnInit {
   protected readonly importing = this.data.action === 'import';
   protected readonly episode = episodeCode;
   private readonly api = inject(QueueApiService);
-  private readonly dialog = inject(MatDialogRef<QueueActionDialogComponent>);
+  protected readonly dialog = inject(MatDialogRef<QueueActionDialogComponent>);
   private readonly changes = inject(ChangeDetectorRef);
   protected sending = false;
   protected removeFromClient = true;
@@ -269,7 +272,7 @@ export class QueueActionDialogComponent implements OnInit {
       if (this.data.lifetime.destroyed || this.dialog.getState() !== MatDialogState.OPEN) return;
     }
     const chosenCount = this.importing && this.importGroup ? this.importGroup.files.length : 0;
-    this.submitted = this.running = this.sending = this.dialog.disableClose = true;
+    this.submitted = this.running = this.sending = true;
     const monitors: Promise<boolean>[] = [];
     await Promise.all(
       this.sections.map(async (section) => {
@@ -284,7 +287,7 @@ export class QueueActionDialogComponent implements OnInit {
       }),
     );
     // The session monitor continues polling after the dialog or the page closes.
-    this.sending = this.dialog.disableClose = false;
+    this.sending = false;
     this.changes.markForCheck();
     const results = await Promise.all(monitors);
     if (this.data.lifetime.destroyed || this.dialog.getState() !== MatDialogState.OPEN) return;

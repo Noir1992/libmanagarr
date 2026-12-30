@@ -1,4 +1,6 @@
-<h2 mat-dialog-title>{{ t('settings.symlinks.browse') }}</h2>
+<app-dialog-header>
+  <h2 mat-dialog-title>{{ t('settings.symlinks.browse') }}</h2>
+</app-dialog-header>
 <mat-dialog-content [attr.aria-busy]="loading()">
   <p class="hint">{{ t('settings.symlinks.browser.hint') }}</p>
   <nav class="browser-nav">
@@ -7,7 +9,7 @@
       mat-stroked-button
       class="secondary-button navigation-icon-button"
       [attr.aria-label]="t('settings.symlinks.browser.home')"
-      [title]="t('settings.symlinks.browser.home')"
+      [matTooltip]="t('settings.symlinks.browser.home')"
       [disabled]="loading()"
       (click)="load(null)"
     >
@@ -18,7 +20,7 @@
       mat-stroked-button
       class="secondary-button navigation-icon-button"
       [attr.aria-label]="t('settings.symlinks.browser.up')"
-      [title]="t('settings.symlinks.browser.up')"
+      [matTooltip]="t('settings.symlinks.browser.up')"
       [disabled]="loading() || !listing()?.parentPath"
       (click)="load(listing()?.parentPath ?? null)"
     >
@@ -47,9 +49,6 @@
   }
 </mat-dialog-content>
 <mat-dialog-actions align="end">
-  <button type="button" mat-button class="cancel-button" [mat-dialog-close]="undefined">
-    {{ t('settings.symlinks.browser.cancel') }}
-  </button>
   <button
     type="button"
     mat-stroked-button

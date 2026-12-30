@@ -1,3 +1,4 @@
+import { tooltipMessage } from '../../testing/tooltip-message';
 import { Component, ChangeDetectionStrategy } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
@@ -147,7 +148,7 @@ describe('MediaCardWidget', () => {
       host.item.detailRows = [{ label: 'A very long detail label', value: 'Value' }];
       fixture.detectChanges();
       const label = fixture.nativeElement.querySelector('.media-card-detail-row-label');
-      expect(label.getAttribute('title')).toBe('A very long detail label');
+      expect(tooltipMessage(label)).toBe('A very long detail label');
     });
 
     it('applies the matching tone class to the value of each row', () => {

@@ -1,3 +1,4 @@
+import { tooltipMessage } from '../../testing/tooltip-message';
 import { TestBed } from '@angular/core/testing';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { MediaGridItem } from '../../interfaces/general/media-grid-item';
@@ -479,7 +480,7 @@ describe('SonarrSeriesDialogWidget season headers', () => {
       const count = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('.series-dialog-count')!;
       expect(count.textContent?.trim()).toBe(expected);
       expect(count.dataset['tone']).toBe(tone);
-      expect(count.title).toBe(`Monitored: ${monitoring}`);
+      expect(tooltipMessage(count)).toBe(`Monitored: ${monitoring}`);
     });
   }
 });

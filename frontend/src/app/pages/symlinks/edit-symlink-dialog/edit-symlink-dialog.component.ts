@@ -1,3 +1,4 @@
+import { DialogHeaderWidget } from '../../../widgets/dialog-header.widget';
 import { SearchClearWidget } from '../../../widgets/search-clear/search-clear.widget';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnInit, signal } from '@angular/core';
 import { disabled, form, FormField } from '@angular/forms/signals';
@@ -26,7 +27,7 @@ function groupByInstance<T extends { instanceId: string; instanceName: string }>
 
 @Component({
   selector: 'app-edit-symlink-dialog',
-  imports: [SearchClearWidget, FormField, MatButtonModule, MatDialogModule, MatInputModule, MatSelectModule],
+  imports: [DialogHeaderWidget, SearchClearWidget, FormField, MatButtonModule, MatDialogModule, MatInputModule, MatSelectModule],
   templateUrl: './edit-symlink-dialog.component.html',
   styleUrl: './edit-symlink-dialog.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

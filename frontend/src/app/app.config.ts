@@ -1,3 +1,4 @@
+import { MatDialog } from '@angular/material/dialog';
 import { ApplicationConfig, inject, isDevMode, LOCALE_ID, provideAppInitializer, provideBrowserGlobalErrorListeners } from '@angular/core';
 import { provideHttpClient, withInterceptors, withXhr } from '@angular/common/http';
 import { provideRouter } from '@angular/router';
@@ -12,6 +13,18 @@ import { detectBrowserLanguage } from './utils/browser-language-utils';
 
 export const appConfig: ApplicationConfig = {
   providers: [
+    provideAppInitializer(() => {
+      inject(MatDialog).afterOpened.subscribe((dialog) => {
+        // Material couples backdrop dismissal and Escape. Leave dialogs with their own close guards alone.
+        if (dialog.disableClose) return;
+        dialog.disableClose = true;
+        dialog.keydownEvents().subscribe((event) => {
+          if (event.key !== 'Escape' || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+          event.preventDefault();
+          dialog.close();
+        });
+      });
+    }),
     provideBrowserGlobalErrorListeners(),
     provideHttpClient(withXhr(), withInterceptors([csrfTokenInterceptor, authSessionInterceptor])),
     provideRouter(appRoutes),
