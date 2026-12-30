@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 # ---- Stage 1: build the Angular frontend -------------------------------------------
-FROM node:22 AS frontend-build
+FROM node:26 AS frontend-build
 WORKDIR /build
 # npm 10 (bundled) crashes with "Exit handler never called!" on large trees; the repo pins npm 11.
 RUN npm install -g npm@11.12.1 --ignore-scripts
