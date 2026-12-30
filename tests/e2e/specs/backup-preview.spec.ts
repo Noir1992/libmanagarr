@@ -11,7 +11,8 @@ test('E11: encrypted backup validates the archive password and discard preserves
   const file = await exportBackup(page);
   await selectArchive(page, file);
   expect((await validateArchive(page, 'Incorrect-archive-password!')).ok()).toBe(false);
-  await expect(page.getByText('The backup password is incorrect.', { exact: true })).toBeVisible();
+  const passwordError = page.getByRole('tabpanel', { name: 'Backup' }).getByText('The backup password is incorrect.', { exact: true });
+  await expect(passwordError).toBeVisible();
   expect(await (await page.request.get('/api/settings/instances')).json()).toEqual(before);
   expect((await validateArchive(page)).ok()).toBe(true);
   await expect(page.getByText('Backup contents', { exact: true })).toBeVisible();
