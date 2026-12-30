@@ -62,7 +62,7 @@ jobs:
           /d:sonar.qualitygate.wait=true
           /d:sonar.cs.opencover.reportsPaths="**/TestResults/**/coverage.opencover.xml"
           /d:sonar.javascript.lcov.reportPaths="frontend/coverage/**/lcov.info"
-          /d:sonar.exclusions="**/node_modules/**,**/bin/**,**/obj/**,frontend/dist/**,frontend/coverage/**,test-data/**"
+          /d:sonar.exclusions="**/node_modules/**,**/bin/**,**/obj/**,frontend/dist/**,frontend/coverage/**,test-data/**,scripts/ci-local.mjs"
           /d:sonar.coverage.exclusions="**/*.spec.ts,tests/**,backend/LibManagarr.Api.Tests/**"
           /d:sonar.cpd.exclusions="frontend/src/app/services/i18n/**"
       - name: Test
