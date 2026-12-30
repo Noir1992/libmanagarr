@@ -318,6 +318,43 @@ public sealed class ArrWebhookServiceTests
         Assert.Equal(reads + 2, h.Remote.Reads);
     }
 
+    [Theory]
+    [InlineData(ArrApplicationKind.Sonarr, "url", true)]
+    [InlineData(ArrApplicationKind.Radarr, "key", false)]
+    [InlineData(ArrApplicationKind.Radarr, "source", true)]
+    [InlineData(ArrApplicationKind.Sonarr, "agent", false)]
+    [InlineData(ArrApplicationKind.Radarr, "removed", true)]
+    public async Task CheckDiscardsResultsWhenConnectionChangesDuringTest(ArrApplicationKind kind, string edit, bool fails)
+    {
+        Harness h = new(kind);
+        await h.Service.ConfigureAsync(kind, "instance", new("http://app"), default);
+        var now = DateTimeOffset.UtcNow;
+        WebhookIssue existing = new(kind, "instance", WebhookIssueReason.WebhookMissing, null, now, now);
+        if (!fails) await h.Issues.SaveAsync(existing, default);
+
+        // A settings edit must be able to finish while the remote test is still pending.
+        ISettingsService settings = h.Settings;
+        h.Remote.DuringTest = token => settings.UpdateAsync(value =>
+        {
+            var instances = kind == ArrApplicationKind.Sonarr ? value.SonarrInstances : value.RadarrInstances;
+            var instance = instances.Single();
+            switch (edit)
+            {
+                case "url": instance.BaseUrl = "http://replacement.invalid"; break;
+                case "key": instance.ApiKey = "replacement-key"; break;
+                case "source": instance.SnapshotSourceId = Guid.NewGuid(); break;
+                case "agent": instance.WebhookAgentId++; break;
+                case "removed": instances.Clear(); break;
+            }
+        }, token);
+        h.Remote.FailTests = fails;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        await h.Service.CheckAsync(kind, "instance", timeout.Token);
+
+        if (fails) Assert.Empty(h.Issues.Items);
+        else Assert.Equal(existing, Assert.Single(h.Issues.Items));
+    }
+
     private sealed class Harness
     {
         public SettingsStub Settings { get; }
@@ -352,6 +389,7 @@ public sealed class ArrWebhookServiceTests
         public int Updates { get; private set; }
         public int VerifiedTests { get; private set; }
         public bool TokenPersistedBeforeCreate { get; private set; }
+        public Func<CancellationToken, Task>? DuringTest { get; set; }
         public bool FailTests { get; set; }
         public bool SuppressReceipt { get; set; }
         public bool Unreachable { get; set; }
@@ -369,6 +407,7 @@ public sealed class ArrWebhookServiceTests
             if (path == "schema") return Json(new JsonArray(Schema));
             if (path == "test")
             {
+                if (DuringTest is not null) await DuringTest(cancellationToken);
                 if (FailTests) return new(HttpStatusCode.BadRequest);
                 string challenge = body!["fields"]!.AsArray().OfType<JsonObject>().Single(field => field["name"]!.GetValue<string>() == "headers")
                     ["value"]!.AsArray().OfType<JsonObject>().Single(pair => pair["key"]!.GetValue<string>() == ArrWebhookOperations.VerificationHeader)["value"]!.GetValue<string>();

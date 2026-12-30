@@ -19,6 +19,12 @@ public sealed class WebhookCheck(IWebhookIssueStore issues, TimeProvider clock, 
 
     public async Task RunAsync(ArrApplicationKind kind, string id, string instanceName, Func<Task<WebhookCheckFailure?>> verify, CancellationToken token)
     {
+        var failure = await EvaluateAsync(verify, token);
+        await ApplyAsync(kind, id, instanceName, failure, token);
+    }
+
+    internal static async Task<WebhookCheckFailure?> EvaluateAsync(Func<Task<WebhookCheckFailure?>> verify, CancellationToken token)
+    {
         WebhookCheckFailure? failure;
         try
         {
@@ -39,6 +45,11 @@ public sealed class WebhookCheck(IWebhookIssueStore issues, TimeProvider clock, 
         }
 
         token.ThrowIfCancellationRequested();
+        return failure;
+    }
+
+    internal async Task ApplyAsync(ArrApplicationKind kind, string id, string instanceName, WebhookCheckFailure? failure, CancellationToken token)
+    {
         if (failure is null)
         {
             await ClearAsync(kind, id, token);

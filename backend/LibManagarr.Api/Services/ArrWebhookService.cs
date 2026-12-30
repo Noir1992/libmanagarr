@@ -48,7 +48,7 @@ public sealed class ArrWebhookService(ISettingsService settings, ArrNotification
         {
             var instance = Instances(await settings.GetSnapshotAsync(token), kind).FirstOrDefault(value => value.Id == id);
             if (instance?.WebhookAgentId is null) return;
-            await check.RunAsync(kind, id, instance.Name, async () =>
+            var result = await WebhookCheck.EvaluateAsync(async () =>
             {
                 var agents = await AgentsAsync(instance, token);
                 var agent = agents.FirstOrDefault(value => IsWebhook(value) && value["id"]?.GetValue<int>() == instance.WebhookAgentId);
@@ -58,6 +58,15 @@ public sealed class ArrWebhookService(ISettingsService settings, ArrNotification
                 await VerifyAsync(kind, instance, agent, token);
                 return null;
             }, token);
+
+            // Settings edits can finish during the remote call. Keep validation and the issue write atomic with respect to those edits.
+            using var lease = await settings.BeginUpdateAsync(token);
+            var current = Instances(await settings.GetSnapshotAsync(token), kind).FirstOrDefault(value => value.Id == id);
+            if (current is null || current.SnapshotSourceId != instance.SnapshotSourceId
+                || current.BaseUrl != instance.BaseUrl || current.ApiKey != instance.ApiKey
+                || current.WebhookAgentId != instance.WebhookAgentId) return;
+
+            await check.ApplyAsync(kind, id, current.Name, result, token);
         }
         finally { operations.Gate.Release(); }
     }
