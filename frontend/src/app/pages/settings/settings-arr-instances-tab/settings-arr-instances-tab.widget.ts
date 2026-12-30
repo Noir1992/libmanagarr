@@ -202,7 +202,7 @@ export class SettingsArrInstancesTabWidget implements OnInit {
     try {
       const last = instances.length === 1;
       const choice = await this.removalChoice(kind, instance, last);
-      if (!choice) return false;
+      if (!choice || this.isSyncing(kind, instance.id)) return false;
       onStart();
       if (choice.removeWebhook && !(await this.removeWebhook(kind, instance.id))) return false;
       if (kind === 'Jellyfin') {

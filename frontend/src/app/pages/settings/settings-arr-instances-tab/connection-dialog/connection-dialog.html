@@ -149,7 +149,7 @@
 <mat-dialog-actions align="end">
   @if (data.actions) {
     <div class="instance-actions">
-      <button type="button" mat-flat-button class="danger-button" [disabled]="!!busy()" (click)="runAction('remove')">
+      <button type="button" mat-flat-button class="danger-button" [disabled]="actionsLocked()" (click)="runAction('remove')">
         <span class="button-content"
           >{{ i18n.t('settings.remove') }}<app-feedback-icon variant="inline" [state]="busy() === 'remove' ? 'loading' : null"
         /></span>
@@ -158,7 +158,7 @@
         type="button"
         mat-stroked-button
         class="secondary-button"
-        [disabled]="!!busy() || !!data.actions.isSyncing?.()"
+        [disabled]="actionsLocked()"
         [matTooltip]="i18n.t(jellyfin ? 'watch.syncAll' : 'settings.sync')"
         (click)="runAction('sync')"
       >

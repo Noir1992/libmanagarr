@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import { provideHttpClient } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
@@ -64,12 +65,26 @@ describe('ConnectionDialog', () => {
     expect(i18n.t('settings.push.confirm')).toBe(save);
   });
 
-  it('blocks sync from an open dialog while a remote sync is active', async () => {
+  it('locks sync, removal and saving when another tab starts a sync', async () => {
     const sync = vi.fn();
-    open({ actions: { sync, remove: vi.fn(), isSyncing: () => true } });
-    expect(root.querySelector<HTMLButtonElement>('.instance-actions .secondary-button')!.disabled).toBe(true);
+    const remove = vi.fn();
+    const running = signal(false);
+    open({ actions: { sync, remove, isSyncing: running } });
+    const buttons = Array.from(root.querySelectorAll<HTMLButtonElement>('.instance-actions button, .save-button'));
+    expect(buttons).toHaveLength(3);
+    expect(buttons.every((button) => !button.disabled)).toBe(true);
+    running.set(true);
+    fixture.detectChanges();
+    expect(buttons.every((button) => button.disabled)).toBe(true);
     await dialog['runAction']('sync');
+    await dialog['runAction']('remove');
+    await dialog['save']();
     expect(sync).not.toHaveBeenCalled();
+    expect(remove).not.toHaveBeenCalled();
+    expect(settings.saveRadarrInstance).not.toHaveBeenCalled();
+    running.set(false);
+    fixture.detectChanges();
+    expect(buttons.every((button) => !button.disabled)).toBe(true);
   });
 
   it('keeps the editor after syncing or cancelling removal and closes after confirmed removal', async () => {

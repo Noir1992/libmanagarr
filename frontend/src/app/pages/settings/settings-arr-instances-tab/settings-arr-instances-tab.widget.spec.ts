@@ -291,6 +291,19 @@ describe('SettingsArrInstancesTabWidget', () => {
     expect(seerr.remove).not.toHaveBeenCalled();
   });
 
+  it('keeps the webhook if a sync starts during removal confirmation', async () => {
+    await render();
+    const choice = new Subject<string>();
+    open.mockReturnValue({ afterClosed: () => choice });
+    const removing = tab['remove'](tab['groups']()[1], 0, onStart);
+    settings.isSyncing.mockReturnValue(true);
+    choice.next('removeAgent');
+    expect(await removing).toBe(false);
+    expect(onStart).not.toHaveBeenCalled();
+    expect(arr.remove).not.toHaveBeenCalled();
+    expect(settings.deleteSonarrInstance).not.toHaveBeenCalled();
+  });
+
   it('uses the locally verified webhook when offline and honours cancel and local-only deletion', async () => {
     arr.get.mockRejectedValue(new Error('Offline'));
     await render();

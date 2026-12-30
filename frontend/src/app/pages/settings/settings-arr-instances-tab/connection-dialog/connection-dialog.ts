@@ -175,9 +175,13 @@ export class ConnectionDialog implements OnInit {
     if (this.canClose()) this.ref.close(this.saved());
   }
 
+  protected actionsLocked(): boolean {
+    return !!this.busy() || !!this.data.actions?.isSyncing?.();
+  }
+
   protected async runAction(action: 'sync' | 'remove'): Promise<void> {
     const actions = this.data.actions;
-    if (!actions || this.busy() || (action === 'sync' && actions.isSyncing?.())) return;
+    if (!actions || this.actionsLocked()) return;
     this.busy.set(action === 'remove' ? 'confirmRemoval' : action);
     try {
       if (action === 'sync') await actions.sync();
@@ -221,7 +225,7 @@ export class ConnectionDialog implements OnInit {
 
   protected canSave(): boolean {
     return (
-      !this.busy() &&
+      !this.actionsLocked() &&
       (this.saved() || (this.form.valid && !this.needsKey())) &&
       (!this.jellyfin || this.jellyfin.valid()) &&
       !(this.jellyfin && this.initiallyEnabled && this.addressChanged()) &&
