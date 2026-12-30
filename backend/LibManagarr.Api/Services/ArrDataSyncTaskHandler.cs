@@ -2,11 +2,15 @@ using LibManagarr.Api.Models;
 
 namespace LibManagarr.Api.Services;
 
-public sealed class ArrDataSyncTaskHandler(
+public sealed partial class ArrDataSyncTaskHandler(
     ISettingsService settingsService,
     ISnapshotSyncService snapshotSyncService,
-    ILogger<ArrDataSyncTaskHandler> logger) : IScheduledTaskHandler
+    ILogger<ArrDataSyncTaskHandler> logger,
+    ActivityRegistry activities) : IScheduledTaskHandler
 {
+    [LoggerMessage(Level = LogLevel.Information, Message = "Skipping active sync for {Kind} instance {InstanceName}.")]
+    private static partial void LogSkippedSync(ILogger logger, ArrApplicationKind kind, string instanceName);
+
     public string TaskKey => "arrDataSync";
 
     public async Task ExecuteAsync(CancellationToken cancellationToken)
@@ -25,14 +29,29 @@ public sealed class ArrDataSyncTaskHandler(
 
     private async Task RunSyncCycleAsync(AppSettings settings, CancellationToken cancellationToken)
     {
-        foreach (ArrInstanceSettings instance in settings.SonarrInstances)
+        var instances = settings.SonarrInstances.Select(instance => (ArrApplicationKind.Sonarr, instance))
+            .Concat(settings.RadarrInstances.Select(instance => (ArrApplicationKind.Radarr, instance)));
+        var pending = new Queue<(ArrApplicationKind Kind, ArrInstanceSettings Instance, ActivityRegistry.ActivityLease Lease)>();
+        try
         {
-            await RunSyncSafelyAsync(ArrApplicationKind.Sonarr, instance, cancellationToken);
-        }
+            foreach (var (kind, instance) in instances)
+            {
+                var lease = activities.TryReserveSync(kind, instance.Id);
+                if (lease is null)
+                    LogSkippedSync(logger, kind, instance.Name);
+                else
+                    pending.Enqueue((kind, instance, lease));
+            }
 
-        foreach (ArrInstanceSettings instance in settings.RadarrInstances)
+            while (pending.TryDequeue(out var item))
+            {
+                using var reservation = item.Lease;
+                await RunSyncSafelyAsync(item.Kind, item.Instance, cancellationToken);
+            }
+        }
+        finally
         {
-            await RunSyncSafelyAsync(ArrApplicationKind.Radarr, instance, cancellationToken);
+            foreach (var item in pending) item.Lease.Dispose();
         }
     }
 

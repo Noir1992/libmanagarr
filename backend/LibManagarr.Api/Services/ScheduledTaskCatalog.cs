@@ -44,7 +44,7 @@ public sealed class ScheduledTaskCatalog(IEnumerable<ScheduledTaskDefinition> de
         services.AddSingleton(new ScheduledTaskDefinition("webhookCheck", false, true, () => new()
         {
             Enabled = true, ScheduleMode = ScheduleMode.Interval, IntervalUnit = ScheduleIntervalUnit.Hour, IntervalValue = 24
-        }, CanDisable: false));
+        }));
         services.AddScoped<IScheduledTaskHandler, WebhookCheckTaskHandler>();
         services.AddScoped<IScheduledTaskHandler, PlaybackService>();
         services.AddScoped<IScheduledTaskHandler, ArrDataSyncTaskHandler>();

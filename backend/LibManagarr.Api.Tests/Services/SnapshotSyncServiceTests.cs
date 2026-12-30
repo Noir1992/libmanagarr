@@ -43,12 +43,16 @@ public sealed class SnapshotSyncServiceTests
             ["/api/v3/history/since"] = Array.Empty<object>()
         });
         using HttpClient client = new(handler);
+        SymlinkChangeHub changes = new();
+        ActivityRegistry registry = new(changes);
         SnapshotSyncService service = new(settings, historyStore, new SonarrClient(client), new RadarrClient(client),
-            new SymlinkMatchingRequests(), NullLogger<SnapshotSyncService>.Instance);
+            new SymlinkMatchingRequests(), NullLogger<SnapshotSyncService>.Instance, registry);
 
         SyncInstanceResult result = await service.SyncAsync(
             new SyncInstanceRequest { Kind = kind, InstanceId = instance.Id }, CancellationToken.None);
 
+        Assert.Empty(registry.GetSnapshot());
+        Assert.Equal(3, changes.Revision);
         Uri historyRequest = Assert.Single(handler.Requests, uri => uri.AbsolutePath == "/api/v3/history/since");
         Assert.NotNull(result.SyncedAt);
         var expected = upgrade ? cursor : result.SyncedAt.Value;
@@ -74,7 +78,7 @@ public sealed class SnapshotSyncServiceTests
         };
         using var client = new HttpClient(scenario.Handler);
         SnapshotSyncService service = new(scenario.Settings, historyStore, new SonarrClient(client), new RadarrClient(client),
-            new SymlinkMatchingRequests(), NullLogger<SnapshotSyncService>.Instance);
+            new SymlinkMatchingRequests(), NullLogger<SnapshotSyncService>.Instance, new(new()));
 
         var error = await Assert.ThrowsAsync<ApiProblemException>(() => targeted
             ? service.SyncSonarrSeriesAsync(source.Id, 11, default)
@@ -115,7 +119,13 @@ public sealed class SnapshotSyncServiceTests
     public async Task DeletionNotifiesAllMatchingOnlyWhenPublishingAFullSnapshot(bool missingBaseline)
     {
         SymlinkMatchingRequests matching = new();
-        var scenario = CreateTargetedScenario(matching);
+        ActivityRegistry activities = new(new());
+        var scenario = CreateTargetedScenario(matching, activities);
+        scenario.Handler.OnHistoryRead = () =>
+        {
+            if (missingBaseline) Assert.Equal("running", Assert.Single(activities.GetSnapshot()).State);
+            else Assert.Empty(activities.GetSnapshot());
+        };
         var settings = scenario.Settings.CurrentSettings;
         if (missingBaseline) settings.SonarrSnapshots.Clear();
         using var stop = new CancellationTokenSource();
@@ -123,6 +133,7 @@ public sealed class SnapshotSyncServiceTests
 
         await scenario.Service.SyncSonarrSeriesAfterDeletionAsync("sonarr-main", 11, settings.SonarrInstances[0].SnapshotSourceId, default);
 
+        Assert.Empty(activities.GetSnapshot());
         if (missingBaseline) await notification.WaitAsync(TimeSpan.FromSeconds(2));
         else
         {
@@ -254,7 +265,7 @@ public sealed class SnapshotSyncServiceTests
                 }))),
             CreateUnusedRadarrClient(),
             new SymlinkMatchingRequests(),
-            NullLogger<SnapshotSyncService>.Instance);
+            NullLogger<SnapshotSyncService>.Instance, new(new()));
 
         SyncInstanceResult result = await service.SyncAsync(
             new SyncInstanceRequest
@@ -365,7 +376,7 @@ public sealed class SnapshotSyncServiceTests
                     }
                 }))),
             new SymlinkMatchingRequests(),
-            NullLogger<SnapshotSyncService>.Instance);
+            NullLogger<SnapshotSyncService>.Instance, new(new()));
 
         SyncInstanceResult result = await service.SyncAsync(
             new SyncInstanceRequest
@@ -514,7 +525,7 @@ public sealed class SnapshotSyncServiceTests
                 }))),
             CreateUnusedRadarrClient(),
             new SymlinkMatchingRequests(),
-            NullLogger<SnapshotSyncService>.Instance);
+            NullLogger<SnapshotSyncService>.Instance, new(new()));
 
         await service.SyncAsync(
             new SyncInstanceRequest
@@ -637,7 +648,7 @@ public sealed class SnapshotSyncServiceTests
                 }))),
             CreateUnusedRadarrClient(),
             new SymlinkMatchingRequests(),
-            NullLogger<SnapshotSyncService>.Instance);
+            NullLogger<SnapshotSyncService>.Instance, new(new()));
 
         await service.SyncAsync(
             new SyncInstanceRequest
@@ -733,7 +744,7 @@ public sealed class SnapshotSyncServiceTests
                 }))),
             CreateUnusedRadarrClient(),
             new SymlinkMatchingRequests(),
-            NullLogger<SnapshotSyncService>.Instance);
+            NullLogger<SnapshotSyncService>.Instance, new(new()));
 
         await service.SyncAsync(
             new SyncInstanceRequest
@@ -968,7 +979,7 @@ public sealed class SnapshotSyncServiceTests
     }
 
     private (SnapshotSyncService Service, InMemorySettingsService Settings, StubHttpMessageHandler Handler,
-        Dictionary<string, object?> Responses) CreateTargetedScenario(SymlinkMatchingRequests? matching = null)
+        Dictionary<string, object?> Responses) CreateTargetedScenario(SymlinkMatchingRequests? matching = null, ActivityRegistry? activities = null)
     {
         DateTimeOffset lastFull = new(2026, 4, 20, 8, 0, 0, TimeSpan.Zero);
         SonarrSeriesSnapshot target = new()
@@ -1027,7 +1038,7 @@ public sealed class SnapshotSyncServiceTests
         StubHttpMessageHandler handler = new(responses);
         InMemorySettingsService saved = new(settings);
         SnapshotSyncService service = new(saved, historyStore, new SonarrClient(new HttpClient(handler)), CreateUnusedRadarrClient(),
-            matching ?? new SymlinkMatchingRequests(), NullLogger<SnapshotSyncService>.Instance);
+            matching ?? new SymlinkMatchingRequests(), NullLogger<SnapshotSyncService>.Instance, activities ?? new(new()));
         return (service, saved, handler, responses);
     }
 

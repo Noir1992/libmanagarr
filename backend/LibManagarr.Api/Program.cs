@@ -102,6 +102,7 @@ static async Task<int> RunHostAsync(string[] args, ApplicationRestart restart)
     builder.Services.AddHostedService<ScheduledTaskBackgroundService>();
     builder.Services.AddSingleton<ISymlinkFileSystem, RealSymlinkFileSystem>();
     builder.Services.AddSingleton<SymlinkChangeHub>();
+    builder.Services.AddSingleton<ActivityRegistry>();
     builder.Services.AddSingleton<SymlinkInspectionCache>();
     builder.Services.AddHostedService<SymlinkInspectionBackgroundService>();
     builder.Services.AddSingleton<ISymlinkStore, SqliteSymlinkStore>();
@@ -322,6 +323,7 @@ static async Task<int> RunHostAsync(string[] args, ApplicationRestart restart)
     app.MapAuthEndpoints();
     app.MapAccountEndpoints();
     app.MapSettingsEndpoints();
+    app.MapGet("/api/activities", (ActivityRegistry activities) => activities.GetSnapshot()).RequireAuthorization();
     app.MapArrEventEndpoints();
     app.MapSeerrEventEndpoints();
     app.MapRequestLiveEndpoints();

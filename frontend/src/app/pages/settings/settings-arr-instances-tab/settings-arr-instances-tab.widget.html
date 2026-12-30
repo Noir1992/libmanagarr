@@ -36,6 +36,19 @@
                 (click)="edit(group, $index)"
               >
                 <span class="instance-heading">
+                  @if (syncState(group.kind, instance.id); as state) {
+                    <span
+                      role="img"
+                      class="sync-status"
+                      [attr.aria-label]="i18n.t(state === 'running' ? 'settings.sync.running' : 'settings.sync.queued')"
+                    >
+                      @if (state === 'running') {
+                        <app-feedback-icon variant="inline" state="loading" />
+                      } @else {
+                        <mat-icon class="material-symbols-outlined">hourglass_empty</mat-icon>
+                      }
+                    </span>
+                  }
                   <span class="instance-name" [title]="instance.name">{{ instance.name }}</span>
                   <span class="instance-url" [title]="instance.baseUrl">{{ instance.baseUrl }}</span>
                 </span>

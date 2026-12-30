@@ -164,6 +164,8 @@ export const i18nFr: Record<TranslationKey, string> = {
   'settings.push.removeWebhook': 'Supprimer le webhook',
   'settings.push.removeInstanceQuestion': 'Supprimer aussi le webhook LibManagarr de cette instance ?',
   'settings.push.instanceOnly': 'Supprimer seulement ici',
+  'settings.push.partialRemoval':
+    'Le webhook a été supprimé, mais la suppression de l’instance a échoué. Vérifiez la liste des connexions actualisée.',
   'settings.push.cleanupFailed': 'Impossible de vérifier ou de supprimer le webhook. L’instance a été conservée.',
   'downloadStatus.title': 'Téléchargement',
   'downloadStatus.queued': 'En attente',
@@ -861,6 +863,9 @@ export const i18nFr: Record<TranslationKey, string> = {
   'settings.symlinksTab.description':
     'Choisissez le dossier multimédia commun et vérifiez la création des liens symboliques dans les dossiers des séries détectés.',
   'settings.sync': 'Synchroniser les données',
+  'settings.sync.running': 'Synchronisation en cours',
+  'settings.sync.queued': 'Synchronisation en attente',
+  'settings.sync.conflict': 'Une synchronisation est déjà en cours ou en attente pour cette instance.',
   'settings.sync.error': "La synchronisation n'a pas pu être effectuée.",
   'settings.syncError': "La synchronisation n'a pas pu être terminée.",
   'settings.tasks.actions': 'Actions',

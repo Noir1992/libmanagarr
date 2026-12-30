@@ -2,13 +2,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { scenarios, parseOptions, selectScenarios, verifyScenarioFiles } from './scenarios.mjs';
 
-test('full contains all 26 scenarios including queue actions, live Seerr requests and every core scenario', () => {
+test('full contains all 27 scenarios including queue actions, live Seerr requests and every core scenario', () => {
   assert.equal(parseOptions([]).suite, 'full');
-  assert.equal(selectScenarios({}).length, 26);
+  assert.equal(selectScenarios({}).length, 27);
   const core = selectScenarios({ suite: 'core' });
   const full = selectScenarios({ suite: 'full' });
   assert.equal(core.length, 13);
-  assert.equal(full.length, 26);
+  assert.equal(full.length, 27);
+  assert.equal(full.find((item) => item.id === 'E23').name, 'live-sync-status');
   assert.deepEqual(full.at(-1), {
     id: 'E22',
     services: [],

@@ -71,7 +71,7 @@ article {
     border-color 180ms ease;
 
   &:disabled {
-    cursor: wait;
+    cursor: default;
   }
   &:hover:not(:disabled),
   &:focus-visible {
@@ -115,4 +115,9 @@ article {
 .enabled .badge {
   color: var(--theme-success-color);
   background: color-mix(in srgb, var(--theme-success-color) 13%, transparent);
+}
+.sync-status {
+  float: inline-end;
+  margin-inline-start: var(--theme-default-gap-small);
+  color: var(--theme-accent);
 }

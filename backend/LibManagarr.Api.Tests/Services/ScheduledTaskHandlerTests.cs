@@ -9,6 +9,21 @@ namespace LibManagarr.Api.Tests.Services;
 public sealed class ScheduledTaskHandlerTests
 {
     [Fact]
+    public async Task ArrCycleReservesAllFreeInstancesBeforeFirstSync()
+    {
+        ReadOnlySettings settings = new(new() { SonarrInstances = [new() { Id = "a" }, new() { Id = "b" }, new() { Id = "c" }] });
+        ActivityRegistry registry = new(new());
+        using var busy = registry.EnqueueSync(ArrApplicationKind.Sonarr, "b");
+        List<int> counts = [];
+        SyncStub sync = new() { OnSync = () => counts.Add(registry.GetSnapshot().Count) };
+        ArrDataSyncTaskHandler handler = new(settings, sync, NullLogger<ArrDataSyncTaskHandler>.Instance, registry);
+        await handler.ExecuteAsync(default);
+        Assert.Equal(["a", "c"], sync.Requests.Select(request => request.InstanceId));
+        Assert.Equal([3, 2], counts);
+        Assert.Equal("b", Assert.Single(registry.GetSnapshot()).InstanceId);
+    }
+
+    [Fact]
     public async Task ArrCycle_ContinuesAfterInstanceFailure_WithoutSavingGeneralSettings()
     {
         ReadOnlySettings settings = new(new()
@@ -17,7 +32,7 @@ public sealed class ScheduledTaskHandlerTests
             RadarrInstances = [new() { Id = "r1" }]
         });
         SyncStub sync = new() { FailFirstInstance = true };
-        ArrDataSyncTaskHandler handler = new(settings, sync, NullLogger<ArrDataSyncTaskHandler>.Instance);
+        ArrDataSyncTaskHandler handler = new(settings, sync, NullLogger<ArrDataSyncTaskHandler>.Instance, new(new()));
         await handler.ExecuteAsync(default);
         Assert.Equal(["s1", "s2", "r1"], sync.Requests.Select(request => request.InstanceId));
         Assert.Equal([ArrApplicationKind.Sonarr, ArrApplicationKind.Sonarr, ArrApplicationKind.Radarr], sync.Requests.Select(request => request.Kind));
@@ -28,11 +43,13 @@ public sealed class ScheduledTaskHandlerTests
     public async Task ArrCycle_PropagatesCancellation_InsteadOfContinuingToOtherInstances()
     {
         ReadOnlySettings settings = new(new() { SonarrInstances = [new() { Id = "s1" }, new() { Id = "s2" }] });
+        ActivityRegistry registry = new(new());
         SyncStub sync = new();
-        ArrDataSyncTaskHandler handler = new(settings, sync, NullLogger<ArrDataSyncTaskHandler>.Instance);
+        ArrDataSyncTaskHandler handler = new(settings, sync, NullLogger<ArrDataSyncTaskHandler>.Instance, registry);
         using CancellationTokenSource cancellation = new();
         await cancellation.CancelAsync();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => handler.ExecuteAsync(cancellation.Token));
+        Assert.Empty(registry.GetSnapshot());
         Assert.Single(sync.Requests);
         Assert.Equal(0, settings.SaveCalls);
     }
@@ -64,7 +81,7 @@ public sealed class ScheduledTaskHandlerTests
         ReadOnlySettings settings = new(new());
         SyncStub sync = new();
         RecordingLogger<ArrDataSyncTaskHandler> log = new();
-        ArrDataSyncTaskHandler handler = new(settings, sync, log);
+        ArrDataSyncTaskHandler handler = new(settings, sync, log, new(new()));
         await handler.ExecuteAsync(default);
         Assert.Empty(sync.Requests);
         (LogLevel level, string message) = Assert.Single(log.Entries);
@@ -84,7 +101,7 @@ public sealed class ScheduledTaskHandlerTests
         ReadOnlySettings settings = new(value);
         SyncStub sync = new();
         RecordingLogger<ArrDataSyncTaskHandler> log = new();
-        ArrDataSyncTaskHandler handler = new(settings, sync, log);
+        ArrDataSyncTaskHandler handler = new(settings, sync, log, new(new()));
         await handler.ExecuteAsync(default);
         Assert.Equal([sonarrOnly ? "s1" : "r1"], sync.Requests.Select(request => request.InstanceId));
         Assert.Empty(log.Entries);
@@ -98,7 +115,7 @@ public sealed class ScheduledTaskHandlerTests
         ReadOnlySettings settings = new(new() { SonarrInstances = [new() { Id = "s1", BaseUrl = "" }] });
         SyncStub sync = new();
         RecordingLogger<ArrDataSyncTaskHandler> log = new();
-        ArrDataSyncTaskHandler handler = new(settings, sync, log);
+        ArrDataSyncTaskHandler handler = new(settings, sync, log, new(new()));
         await handler.ExecuteAsync(default);
         Assert.Equal(["s1"], sync.Requests.Select(request => request.InstanceId));
         Assert.Empty(log.Entries);
@@ -343,10 +360,12 @@ public sealed class ScheduledTaskHandlerTests
         public Task<SyncInstanceResult> SyncSonarrSeriesAsync(string instanceId, int seriesId, CancellationToken token) =>
             throw new NotSupportedException("A scheduled sync must refresh the whole instance.");
 
+        public Action? OnSync { get; init; }
         public bool FailFirstInstance { get; init; }
         public List<SyncInstanceRequest> Requests { get; } = [];
         public Task<SyncInstanceResult> SyncAsync(SyncInstanceRequest request, CancellationToken token)
         {
+            OnSync?.Invoke();
             Requests.Add(request);
             token.ThrowIfCancellationRequested();
             if (FailFirstInstance && Requests.Count == 1) throw new InvalidOperationException("Instance unavailable");

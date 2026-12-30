@@ -42,8 +42,8 @@ public sealed class GeneralSettingsPreservationTests
         StubSettingsService service = new(new AppSettings());
         var general = await SaveGeneral(new() { AccentColor = color }, service);
         var full = await SaveFull(JsonSerializer.Serialize(new { accentColor = color }), service);
-        foreach (var result in new[] { general, full })
-            Assert.Contains("accentColor", Assert.IsType<ValidationProblem>(result.Result).ProblemDetails.Errors.Keys);
+        foreach (var result in new[] { general.Result, full.Result })
+            Assert.Contains("accentColor", Assert.IsType<ValidationProblem>(result).ProblemDetails.Errors.Keys);
         Assert.Null(service.Saved);
     }
 
@@ -216,9 +216,9 @@ public sealed class GeneralSettingsPreservationTests
         ISettingsService service) =>
         Invoke<Results<NoContent, ValidationProblem>>("SaveGeneralSettingsAsync", request, service, CancellationToken.None);
 
-    private static Task<Results<NoContent, ValidationProblem>> SaveFull(string json, ISettingsService service) =>
-        Invoke<Results<NoContent, ValidationProblem>>(
-            "SaveSettingsAsync", JsonSerializer.Deserialize<JsonElement>(json), service, CancellationToken.None);
+    private static Task<Results<NoContent, ValidationProblem, ProblemHttpResult>> SaveFull(string json, ISettingsService service) =>
+        Invoke<Results<NoContent, ValidationProblem, ProblemHttpResult>>(
+            "SaveSettingsAsync", JsonSerializer.Deserialize<JsonElement>(json), service, new ActivityRegistry(new()), CancellationToken.None);
 
     private static Task<T> Invoke<T>(string method, params object[] arguments) =>
         (Task<T>)typeof(SettingsEndpoints).GetMethod(method, BindingFlags.NonPublic | BindingFlags.Static)!.Invoke(null, arguments)!;

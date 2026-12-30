@@ -27,13 +27,14 @@ public sealed class ScheduledTaskStoreTests : IDisposable
         new(Paths, catalog ?? CreateCatalog(), clock, new BackupOperationCoordinator(clock), NullLogger<SqliteScheduledTaskStore>.Instance);
 
     [Fact]
-    public async Task RestartReactivatesWebhookCheckWithExistingSchedule()
+    public async Task RestartKeepsWebhookCheckDisabledWithExistingSchedule()
     {
         await CreateStore().InitializeAsync(default);
         await ExecuteSqlAsync("UPDATE scheduled_tasks SET enabled=0,next_run_at=NULL,interval_value=8 WHERE task_key='webhookCheck'");
         var restored = await CreateStore().GetAsync("webhookCheck", default);
-        Assert.True(restored!.Enabled);
-        Assert.Equal(clock.GetUtcNow().AddHours(8), restored.NextRunAt);
+        Assert.False(restored!.Enabled);
+        Assert.Null(restored.NextRunAt);
+        Assert.Equal(8, restored.IntervalValue);
     }
 
     [Fact]
@@ -77,7 +78,7 @@ public sealed class ScheduledTaskStoreTests : IDisposable
         IReadOnlyList<ScheduledTask> tasks = await service.GetAllAsync(CancellationToken.None);
         Assert.Equal(6, tasks.Count);
         var webhook = tasks.Single(task => task.TaskKey == "webhookCheck");
-        Assert.False(webhook.CanDisable);
+        Assert.True(webhook.CanDisable);
         Assert.True(webhook.CanRunManually);
         Assert.False(webhook.ReadOnly);
         Assert.Equal(clock.GetUtcNow().AddHours(24), webhook.NextRunAt);

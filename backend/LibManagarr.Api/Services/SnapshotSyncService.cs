@@ -10,7 +10,8 @@ public sealed class SnapshotSyncService(
     SonarrClient sonarrClient,
     RadarrClient radarrClient,
     SymlinkMatchingRequests symlinkMatching,
-    ILogger<SnapshotSyncService> logger)
+    ILogger<SnapshotSyncService> logger,
+    ActivityRegistry activities)
     : ISnapshotSyncService
 {
     private static readonly SemaphoreSlim SyncLock = new(1, 1);
@@ -19,10 +20,15 @@ public sealed class SnapshotSyncService(
         SyncInstanceRequest request,
         CancellationToken cancellationToken)
     {
+        using var activity = activities.EnqueueSync(request.Kind, request.InstanceId);
         await SyncLock.WaitAsync(cancellationToken);
         try
         {
-            AppSettings settings = await settingsService.GetAsync(cancellationToken);
+            // Let any settings writer that passed its busy check finish before reading the connection.
+            AppSettings settings;
+            using (await settingsService.BeginUpdateAsync(cancellationToken))
+                settings = await settingsService.GetAsync(cancellationToken);
+            activity.MarkRunning();
 
             SyncInstanceResult result = request.Kind switch
             {
@@ -124,6 +130,10 @@ public sealed class SnapshotSyncService(
             if (previous is null || (await historyStore.GetLibraryHistoryEventsAsync(ArrApplicationKind.Sonarr, cancellationToken))
                 .Any(e => e.InstanceId == instanceId && e.NeedsHistoryBackfill))
             {
+                using var activity = activities.EnqueueSync(ArrApplicationKind.Sonarr, instanceId);
+                using (await settingsService.BeginUpdateAsync(cancellationToken))
+                    settings = await CurrentSettingsAsync(ArrApplicationKind.Sonarr, instance, cancellationToken);
+                activity.MarkRunning();
                 return await SyncSonarrAsync(instanceId, settings, cancellationToken);
             }
 

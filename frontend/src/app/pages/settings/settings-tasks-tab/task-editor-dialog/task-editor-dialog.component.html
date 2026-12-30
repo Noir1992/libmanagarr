@@ -153,7 +153,7 @@
   <button type="button" mat-button class="cancel-button" (click)="cancel()">
     {{ cancelLabel() }}
   </button>
-  <button type="button" mat-stroked-button class="secondary-button" [disabled]="savingState()" (click)="save()">
+  <button type="button" mat-stroked-button class="secondary-button" [disabled]="saveDisabled()" (click)="save()">
     <span class="button-content">
       <span>{{ savingState() ? savingLabel() : saveLabel() }}</span>
     </span>

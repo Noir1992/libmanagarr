@@ -77,8 +77,26 @@ describe('SettingsTasksTabWidget', () => {
     await fixture.whenStable();
   });
 
-  it('hides the webhook toggle while keeping the task editable', async () => {
-    const row = { ...task('webhookCheck'), canDisable: false };
+  it('allows toggling webhook checks only while idle', async () => {
+    const row = task('webhookCheck');
+    tasks.set([row]);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const toggle = fixture.nativeElement.querySelector('mat-slide-toggle button') as HTMLButtonElement;
+    states.set({ webhookCheck: { running: true } });
+    await fixture.whenStable();
+    expect(toggle.disabled).toBe(true);
+    await fixture.componentInstance['toggleTaskEnabledAsync'](row, false);
+    expect(service.save).not.toHaveBeenCalled();
+    states.set({});
+    await fixture.whenStable();
+    expect(toggle.disabled).toBe(false);
+    toggle.click();
+    expect(service.save).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ ...row, enabled: false }));
+  });
+
+  it('respects tasks that cannot be disabled', async () => {
+    const row = { ...task('fixed'), canDisable: false };
     tasks.set([row]);
     fixture.detectChanges();
     await fixture.whenStable();
@@ -143,7 +161,7 @@ describe('SettingsTasksTabWidget', () => {
     const progress = actions.querySelector('[role="progressbar"]')!.getBoundingClientRect();
     expect(progress.left + progress.width / 2).toBeCloseTo(playBox.left + playBox.width / 2, 0);
     expect(edit.disabled).toBe(true);
-    expect(rows[1].querySelector('mat-slide-toggle button')?.hasAttribute('disabled')).toBe(false);
+    expect(rows[1].querySelector('mat-slide-toggle button')?.hasAttribute('disabled')).toBe(true);
     expect(rows[2].querySelectorAll('.task-actions button:enabled')).toHaveLength(2);
 
     states.set({ arrDataSync: { success: true } });

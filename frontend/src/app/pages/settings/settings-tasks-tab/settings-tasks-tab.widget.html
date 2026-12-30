@@ -60,7 +60,7 @@
         @if (!row.readOnly && row.canDisable) {
           <mat-slide-toggle
             [checked]="row.enabled"
-            [disabled]="taskService.states()[row.taskKey]?.saving"
+            [disabled]="taskFeedback(row) === 'loading'"
             [aria-label]="taskEnabledColumnLabel()"
             (change)="toggleTaskEnabledAsync(row, $event.checked)"
           ></mat-slide-toggle>

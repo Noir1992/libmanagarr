@@ -71,10 +71,6 @@ English labels and sample API responses from
 [`screenshot-data.mjs`](frontend/scripts/screenshot-data.mjs). Posters come from
 `tests/e2e/seeds/baseline.tar.gz`. The capture runs without a backend, Docker or credentials.
 
-`npm run test:cov` also captures the library, series dialog and task settings in a temporary
-directory. It checks the PNG dimensions and theme variants and appends the Node.js coverage
-report to the Angular LCOV file. The checked-in screenshots stay unchanged.
-
 Review the PNGs in [docs/screenshots](docs/screenshots) before committing them. Each device
 folder contains matching `dark` and `light` subfolders. Desktop images
 are 1920 × 1080 pixels. The poster grid uses a 1280 × 720 viewport at 1.5× scale to fit the five

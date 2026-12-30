@@ -157,6 +157,7 @@ export const i18nEn = {
   'settings.push.removeWebhook': 'Remove webhook',
   'settings.push.removeInstanceQuestion': 'Also remove the LibManagarr webhook from this instance?',
   'settings.push.instanceOnly': 'Remove only here',
+  'settings.push.partialRemoval': 'The webhook was removed, but deleting the instance failed. Check the refreshed connection list.',
   'settings.push.cleanupFailed': 'Could not check or remove the webhook. The instance was kept.',
   'downloadStatus.title': 'Download',
   'downloadStatus.queued': 'Queued',
@@ -847,6 +848,9 @@ export const i18nEn = {
   'settings.symlinksTab.description':
     'Choose the shared media directory and check whether symlinks can be created in the discovered series folders.',
   'settings.sync': 'Synchronize data',
+  'settings.sync.running': 'Sync in progress',
+  'settings.sync.queued': 'Sync queued',
+  'settings.sync.conflict': 'A sync is already running or queued for this instance.',
   'settings.sync.error': 'Synchronization could not be completed.',
   'settings.syncError': 'Synchronization could not be completed.',
   'settings.tasks.actions': 'Actions',

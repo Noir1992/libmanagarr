@@ -1,9 +1,15 @@
+using System.Collections.Concurrent;
 using LibManagarr.Api.Models;
 
 namespace LibManagarr.Api.Services;
 
 public sealed class ScheduledTaskService(IScheduledTaskStore store, ScheduledTaskCatalog catalog, TimeProvider clock)
 {
+    private readonly ConcurrentDictionary<string, SemaphoreSlim> gates = new(StringComparer.Ordinal);
+
+    // Share the per-task gate so a run cannot start between checking and persisting a toggle.
+    internal SemaphoreSlim ExecutionGate(string key) => gates.GetOrAdd(key, _ => new(1, 1));
+
     public async Task<IReadOnlyList<ScheduledTask>> GetAllAsync(CancellationToken token)
     {
         IReadOnlyList<ScheduledTask> tasks = await store.GetAllAsync(token);
@@ -27,6 +33,18 @@ public sealed class ScheduledTaskService(IScheduledTaskStore store, ScheduledTas
         if (Validate(request).Count > 0) throw new ScheduledTaskException(400, "Invalid task configuration.");
         ScheduledTask task = await GetAsync(key, token);
         if (task.Revision != request.Revision) throw new ScheduledTaskException(409, "The task was changed. Reload it before saving.");
+        SemaphoreSlim? gate = task.Enabled != request.Enabled ? ExecutionGate(key) : null;
+        if (gate is not null && !await gate.WaitAsync(0, token))
+            throw new ScheduledTaskException(409, "A running task cannot be enabled or disabled.");
+        try
+        {
+            return await SaveConfigurationAsync(task, request, token);
+        }
+        finally { gate?.Release(); }
+    }
+
+    private async Task<ScheduledTask> SaveConfigurationAsync(ScheduledTask task, ScheduledTaskUpdateRequest request, CancellationToken token)
+    {
         task.Enabled = request.Enabled;
         task.ScheduleMode = request.ScheduleMode;
         task.IntervalUnit = request.IntervalUnit;

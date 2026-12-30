@@ -1,10 +1,12 @@
 import { RemoveJellyfinChoice, RemoveJellyfinData, RemoveJellyfinDialog } from './jellyfin/remove-jellyfin-dialog/remove-jellyfin.dialog';
 import { WebhookIssuesService } from '../../../services/webhook-issues.service';
 import { WebhookIssue } from '../../../interfaces/settings/webhook-issue';
+import { FeedbackIconWidget } from '../../../widgets/feedback-icon/feedback-icon.widget';
 import { InfoIconWidget } from '../../../widgets/info-icon/info-icon.widget';
 import { NgOptimizedImage } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
+import { MatIconModule } from '@angular/material/icon';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTooltipModule } from '@angular/material/tooltip';
@@ -14,7 +16,7 @@ import { AppSettingsService } from '../../../services/app-settings.service';
 import { AppI18nService } from '../../../services/app-i18n.service';
 import { RequestsService } from '../../../services/requests.service';
 import { openErrorToast, openSuccessToast } from '../../../utils/feedback-toast-utils';
-import { ConnectionDialog, ConnectionDialogData } from './connection-dialog/connection-dialog';
+import { ConnectionDialog, ConnectionDialogData, RemovalResult } from './connection-dialog/connection-dialog';
 import { ConnectionWebhooksService } from './connection-webhooks.service';
 import { RemoveConnectionDialog } from './remove-connection-dialog';
 import { i18nEn } from '../../../services/i18n/_i18n-en';
@@ -31,7 +33,7 @@ const dialogOptions = { width: '480px', maxWidth: '95vw', panelClass: 'libmanaga
 
 @Component({
   selector: 'app-settings-arr-instances-tab-widget',
-  imports: [MatButtonModule, MatTooltipModule, NgOptimizedImage, InfoIconWidget],
+  imports: [MatButtonModule, MatIconModule, MatTooltipModule, NgOptimizedImage, InfoIconWidget, FeedbackIconWidget],
   templateUrl: './settings-arr-instances-tab.widget.html',
   styleUrl: './settings-arr-instances-tab.widget.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -114,6 +116,7 @@ export class SettingsArrInstancesTabWidget implements OnInit {
       instance,
       actions: instance
         ? {
+            isSyncing: () => this.isSyncing(group.kind, instance.id),
             sync: () => this.sync(group.kind, instance.id),
             remove: (onStart) => this.remove(group, index, onStart),
           }
@@ -133,6 +136,12 @@ export class SettingsArrInstancesTabWidget implements OnInit {
     }
     // Reload only local settings, including the callback and verification state saved by the backend.
     await this.load();
+  }
+
+  protected syncState(kind: ConnectionKind, id: string) {
+    if (kind === 'Seerr') return undefined;
+    if (kind === 'Jellyfin') return this.jellyfin.isSyncing() ? 'running' : undefined;
+    return this.settings.syncState(kind, id);
   }
 
   protected isSyncing(kind: ConnectionKind, id: string): boolean {
@@ -187,15 +196,19 @@ export class SettingsArrInstancesTabWidget implements OnInit {
     return { removeWebhook: choice === 'removeAgent', deleteHistory: false };
   }
 
-  protected async remove(group: ConnectionGroup, index: number, onStart: () => void): Promise<boolean> {
+  protected async remove(group: ConnectionGroup, index: number, onStart: () => void): Promise<RemovalResult> {
+    let webhookRemoved = false;
     const { kind, instances } = group;
     const instance = instances[index];
     try {
       const last = instances.length === 1;
       const choice = await this.removalChoice(kind, instance, last);
-      if (!choice) return false;
+      if (!choice || this.isSyncing(kind, instance.id)) return 'unchanged';
       onStart();
-      if (choice.removeWebhook && !(await this.removeWebhook(kind, instance.id))) return false;
+      if (choice.removeWebhook) {
+        webhookRemoved = await this.removeWebhook(kind, instance.id);
+        if (!webhookRemoved) return 'unchanged';
+      }
       if (kind === 'Jellyfin') {
         const localOnly = !choice.removeWebhook && this.hasConfiguredWebhook(kind, instance);
         await this.jellyfin.remove(instance.id, localOnly, choice.deleteHistory);
@@ -204,10 +217,14 @@ export class SettingsArrInstancesTabWidget implements OnInit {
       else if (kind === 'Sonarr') await this.settings.deleteSonarrInstance(index);
       else await this.settings.deleteRadarrInstance(index);
       openSuccessToast(this.snackBar, this.i18n.t('settings.deleteSuccess'));
-      return true;
+      return 'removed';
     } catch (error) {
+      if (webhookRemoved) {
+        openErrorToast(this.snackBar, this.i18n.t('settings.push.partialRemoval'));
+        return 'webhookRemoved';
+      }
       openErrorToast(this.snackBar, error instanceof Error ? error.message : this.i18n.t('settings.deleteError'));
-      return false;
+      return 'unchanged';
     }
   }
 }

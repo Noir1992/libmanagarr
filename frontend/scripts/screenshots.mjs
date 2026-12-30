@@ -30,7 +30,9 @@ async function serve(route, theme) {
   // The queue and request counters wait for the initial event before fetching.
   if (key === 'settings/symlinks/events' || key === 'requests/events') {
     const body =
-      key === 'requests/events' ? 'event: ready\ndata: {}\n\n' : 'data: {"generation":"demo","revision":1,"areas":["queue"]}\n\n';
+      key === 'requests/events'
+        ? 'event: ready\ndata: {}\n\n'
+        : 'data: {"generation":"demo","revision":1,"areas":["queue","activities"]}\n\n';
     return route.fulfill({ contentType: 'text/event-stream', body });
   }
   const poster = key.match(/^(sonarr|radarr)\/instances\/[^/]+\/poster\/(\d+)$/);

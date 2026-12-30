@@ -1,3 +1,5 @@
+import { ActivityService } from './activity.service';
+import { provideHttpClient } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import type { MockInstance } from 'vitest';
 import { SymlinkLiveService } from './symlink-live.service';
@@ -39,7 +41,7 @@ describe('SymlinkLiveService', () => {
     symlinks.isAreaCurrent.mockReturnValue(false);
     symlinks.refreshAreas.mockResolvedValue(undefined);
     symlinks.refreshCount.mockResolvedValue(undefined);
-    TestBed.configureTestingModule({ providers: [{ provide: SymlinkService, useValue: symlinks }] });
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), { provide: SymlinkService, useValue: symlinks }] });
     live = TestBed.inject(SymlinkLiveService);
   });
 
@@ -47,6 +49,17 @@ describe('SymlinkLiveService', () => {
     live.stop();
     globalThis.EventSource = original;
     vi.useRealTimers();
+  });
+
+  it('forwards activities immediately and stops the session', () => {
+    const activity = TestBed.inject(ActivityService);
+    const refresh = vi.spyOn(activity, 'refresh').mockImplementation(() => undefined);
+    const stop = vi.spyOn(activity, 'stop');
+    live.start();
+    Stream.instances[0].send(['activities']);
+    expect(refresh).toHaveBeenCalledOnce();
+    live.stop();
+    expect(stop).toHaveBeenCalledOnce();
   });
 
   it('dispatches library changes to its subscriber without touching symlink reads', async () => {
