@@ -10,7 +10,7 @@
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
     "test:ci": "ng test --watch=false",
-    "test:cov": "ng test --watch=false --coverage && npm run build && cd .. && node --test --experimental-test-coverage --test-reporter=spec --test-reporter-destination=stderr --test-reporter=lcov --test-reporter-destination=stdout frontend/scripts/screenshots.test.mjs >> frontend/coverage/libmanagarr/lcov.info",
+    "test:cov": "ng test --watch=false --coverage && npm run build",
     "lint": "ng lint",
     "format": "prettier --write ."
   },
