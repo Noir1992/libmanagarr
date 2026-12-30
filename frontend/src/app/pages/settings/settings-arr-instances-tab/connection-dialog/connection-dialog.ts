@@ -22,6 +22,8 @@ import { FeedbackIconWidget } from '../../../../widgets/feedback-icon/feedback-i
 import { InfoIconWidget } from '../../../../widgets/info-icon/info-icon.widget';
 import { ConnectionWebhooksService, callbackBaseUrl, validCallbackBase } from '../connection-webhooks.service';
 
+export type RemovalResult = 'unchanged' | 'removed' | 'webhookRemoved';
+
 export interface ConnectionDialogData {
   kind: ConnectionKind;
   index: number;
@@ -29,7 +31,7 @@ export interface ConnectionDialogData {
   actions?: {
     isSyncing?: () => boolean;
     sync: () => Promise<void>;
-    remove: (onStart: () => void) => Promise<boolean>;
+    remove: (onStart: () => void) => Promise<RemovalResult>;
   };
   webhookEnabled: boolean;
 }
@@ -185,7 +187,10 @@ export class ConnectionDialog implements OnInit {
     this.busy.set(action === 'remove' ? 'confirmRemoval' : action);
     try {
       if (action === 'sync') await actions.sync();
-      else if (await actions.remove(() => this.busy.set('remove'))) this.ref.close(false);
+      else {
+        const result = await actions.remove(() => this.busy.set('remove'));
+        if (result !== 'unchanged') this.ref.close(result === 'webhookRemoved');
+      }
     } finally {
       this.busy.set(null);
     }

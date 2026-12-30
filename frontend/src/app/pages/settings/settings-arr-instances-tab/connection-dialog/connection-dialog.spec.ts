@@ -89,7 +89,7 @@ describe('ConnectionDialog', () => {
 
   it('keeps the editor after syncing or cancelling removal and closes after confirmed removal', async () => {
     const sync = vi.fn().mockResolvedValue(undefined);
-    const remove = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    const remove = vi.fn().mockResolvedValueOnce('unchanged').mockResolvedValueOnce('removed');
     open({ actions: { sync, remove } });
     expect([...root.querySelectorAll('mat-dialog-actions button')].map((button) => button.textContent?.trim())).toEqual([
       'Remove',
@@ -108,12 +108,18 @@ describe('ConnectionDialog', () => {
     expect(ref.close).toHaveBeenCalledExactlyOnceWith(false);
   });
 
+  it('requests a reload after the webhook alone was removed', async () => {
+    open({ actions: { sync: vi.fn(), remove: vi.fn().mockResolvedValue('webhookRemoved') } });
+    await dialog['runAction']('remove');
+    expect(ref.close).toHaveBeenCalledExactlyOnceWith(true);
+  });
+
   it('shows the removal spinner only once deletion starts', async () => {
     let start!: () => void;
-    let finish!: (removed: boolean) => void;
+    let finish!: () => void;
     const remove = (onStart: () => void) => {
       start = onStart;
-      return new Promise<boolean>((resolve) => (finish = resolve));
+      return new Promise<'unchanged'>((resolve) => (finish = () => resolve('unchanged')));
     };
     open({ actions: { sync: vi.fn(), remove } });
     const pending = dialog['runAction']('remove');
@@ -124,7 +130,7 @@ describe('ConnectionDialog', () => {
     start();
     fixture.detectChanges();
     expect(button.querySelector('.spinning')).not.toBeNull();
-    finish(false);
+    finish();
     await pending;
     fixture.detectChanges();
     expect(button.disabled).toBe(false);

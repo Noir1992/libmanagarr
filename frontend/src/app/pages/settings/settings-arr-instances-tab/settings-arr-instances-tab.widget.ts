@@ -16,7 +16,7 @@ import { AppSettingsService } from '../../../services/app-settings.service';
 import { AppI18nService } from '../../../services/app-i18n.service';
 import { RequestsService } from '../../../services/requests.service';
 import { openErrorToast, openSuccessToast } from '../../../utils/feedback-toast-utils';
-import { ConnectionDialog, ConnectionDialogData } from './connection-dialog/connection-dialog';
+import { ConnectionDialog, ConnectionDialogData, RemovalResult } from './connection-dialog/connection-dialog';
 import { ConnectionWebhooksService } from './connection-webhooks.service';
 import { RemoveConnectionDialog } from './remove-connection-dialog';
 import { i18nEn } from '../../../services/i18n/_i18n-en';
@@ -196,15 +196,19 @@ export class SettingsArrInstancesTabWidget implements OnInit {
     return { removeWebhook: choice === 'removeAgent', deleteHistory: false };
   }
 
-  protected async remove(group: ConnectionGroup, index: number, onStart: () => void): Promise<boolean> {
+  protected async remove(group: ConnectionGroup, index: number, onStart: () => void): Promise<RemovalResult> {
+    let webhookRemoved = false;
     const { kind, instances } = group;
     const instance = instances[index];
     try {
       const last = instances.length === 1;
       const choice = await this.removalChoice(kind, instance, last);
-      if (!choice || this.isSyncing(kind, instance.id)) return false;
+      if (!choice || this.isSyncing(kind, instance.id)) return 'unchanged';
       onStart();
-      if (choice.removeWebhook && !(await this.removeWebhook(kind, instance.id))) return false;
+      if (choice.removeWebhook) {
+        webhookRemoved = await this.removeWebhook(kind, instance.id);
+        if (!webhookRemoved) return 'unchanged';
+      }
       if (kind === 'Jellyfin') {
         const localOnly = !choice.removeWebhook && this.hasConfiguredWebhook(kind, instance);
         await this.jellyfin.remove(instance.id, localOnly, choice.deleteHistory);
@@ -213,10 +217,14 @@ export class SettingsArrInstancesTabWidget implements OnInit {
       else if (kind === 'Sonarr') await this.settings.deleteSonarrInstance(index);
       else await this.settings.deleteRadarrInstance(index);
       openSuccessToast(this.snackBar, this.i18n.t('settings.deleteSuccess'));
-      return true;
+      return 'removed';
     } catch (error) {
+      if (webhookRemoved) {
+        openErrorToast(this.snackBar, this.i18n.t('settings.push.partialRemoval'));
+        return 'webhookRemoved';
+      }
       openErrorToast(this.snackBar, error instanceof Error ? error.message : this.i18n.t('settings.deleteError'));
-      return false;
+      return 'unchanged';
     }
   }
 }

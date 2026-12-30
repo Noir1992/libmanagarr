@@ -164,6 +164,8 @@ export const i18nFr: Record<TranslationKey, string> = {
   'settings.push.removeWebhook': 'Supprimer le webhook',
   'settings.push.removeInstanceQuestion': 'Supprimer aussi le webhook LibManagarr de cette instance ?',
   'settings.push.instanceOnly': 'Supprimer seulement ici',
+  'settings.push.partialRemoval':
+    'Le webhook a été supprimé, mais la suppression de l’instance a échoué. Vérifiez la liste des connexions actualisée.',
   'settings.push.cleanupFailed': 'Impossible de vérifier ou de supprimer le webhook. L’instance a été conservée.',
   'downloadStatus.title': 'Téléchargement',
   'downloadStatus.queued': 'En attente',
