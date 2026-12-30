@@ -15,7 +15,8 @@ public static class SeerrWebhookCredentials
     {
         if (type.Type != typeof(SeerrInstanceSettings)) return;
         foreach (JsonPropertyInfo property in type.Properties.Where(property =>
-            property.Name.Equals(nameof(SeerrInstanceSettings.WebhookSecret), StringComparison.OrdinalIgnoreCase)))
+            property.Name.Equals(nameof(SeerrInstanceSettings.WebhookSecret), StringComparison.OrdinalIgnoreCase) ||
+            property.Name.Equals(nameof(SeerrInstanceSettings.ApiKey), StringComparison.OrdinalIgnoreCase)))
             property.ShouldSerialize = static (_, _) => false;
     }
 }

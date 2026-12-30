@@ -63,7 +63,7 @@ export class ConnectionDialog implements OnInit {
     this.data.kind === 'Jellyfin'
       ? new JellyfinDraft(this.data.instance && 'provider' in this.data.instance ? this.data.instance : undefined)
       : null;
-  protected readonly storedKey = !!this.jellyfin && !!this.data.instance;
+  protected readonly storedKey = !!this.data.instance;
   private id = this.jellyfin?.server.id ?? this.data.instance?.id ?? createUuidV7();
   protected readonly duplicates = signal(false);
   protected readonly initiallyEnabled = this.data.webhookEnabled;
@@ -81,7 +81,7 @@ export class ConnectionDialog implements OnInit {
   protected readonly form = inject(NonNullableFormBuilder).group({
     name: [this.data.instance?.name ?? this.jellyfin?.server.name ?? (this.seerr ? 'Seerr' : ''), this.validators],
     baseUrl: [this.data.instance?.baseUrl ?? '', this.validators],
-    apiKey: [this.data.instance?.apiKey ?? '', this.storedKey ? [Validators.maxLength(255)] : this.validators],
+    apiKey: ['', this.storedKey ? [Validators.maxLength(255)] : this.validators],
   });
 
   private readonly initialValues = this.form.getRawValue();
@@ -105,12 +105,12 @@ export class ConnectionDialog implements OnInit {
   }
 
   ngOnInit(): void {
-    if (this.storedKey) void this.test(true);
+    if (this.jellyfin && this.storedKey) void this.test(true);
   }
 
   private payload(): ArrInstanceSettings {
     const { name, baseUrl, apiKey } = this.form.getRawValue();
-    return { id: this.id, name: name.trim(), baseUrl: baseUrl.trim(), apiKey: apiKey.trim() };
+    return { id: this.id, name: name.trim(), baseUrl: baseUrl.trim(), ...(apiKey.trim() && { apiKey: apiKey.trim() }) };
   }
 
   protected async test(onOpen = false): Promise<void> {
@@ -151,7 +151,7 @@ export class ConnectionDialog implements OnInit {
       this.id = await this.jellyfin!.save(instance);
     } else if (kind === 'Seerr') {
       const { id, baseUrl, apiKey } = instance;
-      return this.settings.saveSeerrInstance({ id, baseUrl, apiKey });
+      return this.settings.saveSeerrInstance({ id, baseUrl, ...(apiKey && { apiKey }) });
     } else if (kind === 'Radarr') {
       return this.settings.saveRadarrInstance(index, instance);
     } else {
@@ -203,7 +203,7 @@ export class ConnectionDialog implements OnInit {
 
   protected credentialsChanged(): boolean {
     const { baseUrl, apiKey } = this.form.controls;
-    return baseUrl.value.trim() !== this.data.instance?.baseUrl || apiKey.value.trim() !== this.data.instance?.apiKey;
+    return baseUrl.value.trim() !== this.data.instance?.baseUrl || !!apiKey.value.trim();
   }
 
   protected addressChanged() {
@@ -221,10 +221,9 @@ export class ConnectionDialog implements OnInit {
   protected canSave(): boolean {
     return (
       !this.busy() &&
-      this.form.valid &&
-      !this.needsKey() &&
+      (this.saved() || (this.form.valid && !this.needsKey())) &&
       (!this.jellyfin || this.jellyfin.valid()) &&
-      !(this.initiallyEnabled && this.addressChanged()) &&
+      !(this.jellyfin && this.initiallyEnabled && this.addressChanged()) &&
       (this.tested() || !this.credentialsChanged()) &&
       !this.callbackInvalid() &&
       (!this.duplicates() || this.consolidate())
@@ -239,6 +238,7 @@ export class ConnectionDialog implements OnInit {
     try {
       if (!this.saved()) {
         await this.persist(instance);
+        this.form.controls.apiKey.reset('', { emitEvent: false });
         this.saved.set(true);
       }
       await this.updateWebhook();

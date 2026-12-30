@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import {
+  apiKey,
   editConnection,
   saveConnection,
   instanceSettings,
@@ -175,7 +176,7 @@ test('E19: browser webhook setup, live library activity, retries and explicit re
   await deliver(request, instances, 'radarr', { ...payload('radarr', 'download'), downloadId: 'after-reconnect' }, tokens.radarr);
   await expect(movie.locator('app-download-activity')).toHaveCount(0);
   // A received observation remains visible when snapshot synchronization fails.
-  await mutation(request, 'put', '/api/settings/radarr/0', { ...instances.radarrInstances[0], baseUrl: 'http://runner:1' });
+  await mutation(request, 'put', '/api/settings/radarr/0', { ...instances.radarrInstances[0], apiKey, baseUrl: 'http://runner:1' });
   await deliver(request, instances, 'radarr', { ...payload('radarr', 'grab'), downloadId: 'sync-failure' }, tokens.radarr);
   await expect(movie.locator('app-download-activity .download-activity-label')).toHaveText('Downloading');
   await request.get('/api/auth/csrf');
@@ -186,7 +187,7 @@ test('E19: browser webhook setup, live library activity, retries and explicit re
   });
   expect(failedSync.ok()).toBe(false);
   await expect(movie.locator('app-download-activity .download-activity-label')).toHaveText('Downloading');
-  await mutation(request, 'put', '/api/settings/radarr/0', instances.radarrInstances[0]);
+  await mutation(request, 'put', '/api/settings/radarr/0', { ...instances.radarrInstances[0], apiKey });
   await deliver(request, instances, 'radarr', { ...payload('radarr', 'download'), downloadId: 'sync-failure' }, tokens.radarr);
   await expect(movie.locator('app-download-activity')).toHaveCount(0);
   await page.getByRole('button', { name: 'Toggle view', exact: true }).click();
@@ -211,12 +212,17 @@ test('E19: browser webhook setup, live library activity, retries and explicit re
   await removeConnection(page, 'Radarr', 'Remove webhook');
   expect(await agents(request, 'radarr')).toHaveLength(0);
   // Stored identity still produces a cleanup choice when ARR can no longer be reached.
-  await mutation(request, 'put', '/api/settings/sonarr/1', { ...instances.sonarrInstances[0], id: undefined, name: 'Unreachable copy' });
+  await mutation(request, 'put', '/api/settings/sonarr/1', {
+    ...instances.sonarrInstances[0],
+    id: undefined,
+    apiKey,
+    name: 'Unreachable copy',
+  });
   const added = await (await request.get('/api/settings/instances')).json();
   const extra = added.sonarrInstances[1];
   await mutation(request, 'post', `/api/settings/sonarr/${extra.id}/webhook`, { callbackBaseUrl: 'http://app:8080' });
   const leftover = (await agents(request, 'sonarr'))[0];
-  await mutation(request, 'put', '/api/settings/sonarr/1', { ...extra, baseUrl: 'http://runner:1' });
+  await mutation(request, 'put', '/api/settings/sonarr/1', { ...extra, apiKey, baseUrl: 'http://runner:1' });
   await instanceSettings(page);
   const sonarrTiles = instanceSection(page, 'Sonarr').getByRole('article');
   await sonarrTiles.last().getByRole('button').click();

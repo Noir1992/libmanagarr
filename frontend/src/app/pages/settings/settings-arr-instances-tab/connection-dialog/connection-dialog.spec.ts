@@ -8,7 +8,7 @@ import { SeerrWebhookApiService } from '../../../../services/seerr-webhook-api.s
 import { ConnectionDialog, ConnectionDialogData } from './connection-dialog';
 
 describe('ConnectionDialog', () => {
-  const existing = { id: 'abc', name: 'Movies', baseUrl: 'https://movies', apiKey: 'key' };
+  const existing = { id: 'abc', name: 'Movies', baseUrl: 'https://movies' };
   const enabled = {
     configured: true,
     reachable: true,
@@ -123,7 +123,7 @@ describe('ConnectionDialog', () => {
     expect(create.disabled).toBe(true);
     await dialog['test']();
     expect(settings.testConnection).not.toHaveBeenCalled();
-    dialog['form'].patchValue(existing);
+    dialog['form'].patchValue({ ...existing, apiKey: 'key' });
     root.querySelector<HTMLButtonElement>('[role=switch]')!.click();
     fixture.detectChanges();
     expect(root.querySelectorAll('input[type=url]')).toHaveLength(2);
@@ -160,7 +160,7 @@ describe('ConnectionDialog', () => {
     name.setValue(existing.name);
     apiKey.setValue('new-key');
     expect(dialog.canDeactivate()).toBe(false);
-    apiKey.setValue(existing.apiKey);
+    apiKey.setValue('');
     dialog['enabled'].set(false);
     expect(dialog.canDeactivate()).toBe(false);
     dialog['enabled'].set(true);
@@ -190,7 +190,7 @@ describe('ConnectionDialog', () => {
     controls.apiKey.setValue('new-key');
     expect(dialog['canSave']()).toBe(false);
     controls.baseUrl.setValue('https://new');
-    controls.apiKey.setValue(existing.apiKey);
+    controls.apiKey.setValue('');
     expect(dialog['canSave']()).toBe(false);
     controls.baseUrl.setValue(existing.baseUrl);
     expect(dialog['canSave']()).toBe(true);
@@ -277,6 +277,7 @@ describe('ConnectionDialog', () => {
     fixture.detectChanges();
     expect(root.textContent).toContain('Bad URL');
     dialog['form'].controls.baseUrl.setValue('https://valid');
+    dialog['form'].controls.apiKey.setValue('replacement');
     await dialog['test']();
     settings.testConnection.mockRejectedValueOnce(new Error('Unreachable'));
     await dialog['test']();
@@ -303,6 +304,7 @@ describe('ConnectionDialog', () => {
     await dialog['save']();
     fixture.detectChanges();
     expect(root.textContent).toContain('Connection saved');
+    expect(dialog['form'].controls.apiKey.value).toBe('');
     expect(ref.close).not.toHaveBeenCalled();
     await dialog['save']();
     expect(settings.saveSeerrInstance).toHaveBeenCalledExactlyOnceWith({
@@ -340,8 +342,11 @@ describe('ConnectionDialog', () => {
     dialog['form'].controls.baseUrl.setValue('https://movies:9443');
     expect(dialog['canSave']()).toBe(false);
     await dialog['test']();
+    expect(settings.testConnection).not.toHaveBeenCalled();
+    dialog['form'].controls.apiKey.setValue('replacement');
+    await dialog['test']();
     await dialog['save']();
-    expect(settings.saveRadarrInstance).toHaveBeenCalledWith(0, { ...existing, baseUrl: 'https://movies:9443' });
+    expect(settings.saveRadarrInstance).toHaveBeenCalledWith(0, { ...existing, baseUrl: 'https://movies:9443', apiKey: 'replacement' });
     expect(arr.configure).toHaveBeenCalledWith('Radarr', existing.id, window.location.origin, false);
     expect(arr.remove).not.toHaveBeenCalled();
   });
@@ -403,6 +408,13 @@ describe('ConnectionDialog', () => {
     root.querySelector<HTMLInputElement>('input[type=checkbox]')!.click();
     await dialog['save']();
     expect(arr.configure).toHaveBeenLastCalledWith('Radarr', 'abc', window.location.origin, true);
+  });
+
+  it.each(['Sonarr', 'Radarr', 'Seerr'] as const)('omits the stored %s key from connection tests', async (kind) => {
+    open({ kind, instance: { ...existing, apiKey: 'legacy' } });
+    expect(dialog['form'].controls.apiKey.value).toBe('');
+    await dialog['test']();
+    expect(settings.testConnection).toHaveBeenCalledExactlyOnceWith(kind, existing);
   });
 
   it('keeps API keys masked until requested', () => {
