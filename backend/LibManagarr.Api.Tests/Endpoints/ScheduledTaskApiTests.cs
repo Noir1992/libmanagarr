@@ -14,6 +14,37 @@ namespace LibManagarr.Api.Tests.Endpoints;
 [Collection("auth-host")]
 public sealed class ScheduledTaskApiTests
 {
+    [Theory]
+    [InlineData(ArrApplicationKind.Sonarr)]
+    [InlineData(ArrApplicationKind.Radarr)]
+    public async Task BusyInstanceRejectsEditsAndDeletionButAllowsUnrelatedChanges(ArrApplicationKind kind)
+    {
+        using AuthTestAppFactory factory = new();
+        using HttpClient client = factory.CreateClient();
+        await SetupAsync(client);
+        var registry = factory.Services.GetRequiredService<ActivityRegistry>();
+        string collection = kind.ToString().ToLowerInvariant();
+        string route = $"/api/settings/{collection}/0";
+        var instance = new { id = Guid.CreateVersion7().ToString(), name = "Media", baseUrl = "http://arr", apiKey = "key" };
+        var edited = instance with { baseUrl = "http://replacement" };
+        var other = instance with { id = Guid.CreateVersion7().ToString(), name = "Other", baseUrl = "http://other" };
+        (await client.PutAsJsonAsync(route, instance)).EnsureSuccessStatusCode();
+        var full = new Dictionary<string, object> { [collection + "Instances"] = new[] { instance, other } };
+        using (var activity = registry.EnqueueSync(kind, instance.id))
+        {
+            Assert.Equal(HttpStatusCode.Conflict, (await client.PutAsJsonAsync(route, edited)).StatusCode);
+            Assert.Equal(HttpStatusCode.Conflict, (await client.DeleteAsync(route)).StatusCode);
+            activity.MarkRunning();
+            (await client.PutAsJsonAsync("/api/settings/", full)).EnsureSuccessStatusCode();
+            full[collection + "Instances"] = new[] { edited };
+            Assert.Equal(HttpStatusCode.Conflict, (await client.PutAsJsonAsync("/api/settings/", full)).StatusCode);
+            Assert.Equal(HttpStatusCode.Conflict, (await client.PutAsJsonAsync("/api/settings/", new { })).StatusCode);
+            (await client.DeleteAsync($"/api/settings/{collection}/1")).EnsureSuccessStatusCode();
+        }
+        (await client.PutAsJsonAsync(route, edited)).EnsureSuccessStatusCode();
+        (await client.DeleteAsync(route)).EnsureSuccessStatusCode();
+    }
+
     [Fact]
     public async Task ActivitiesRequireLoginAndReservedInstancesRejectManualSync()
     {

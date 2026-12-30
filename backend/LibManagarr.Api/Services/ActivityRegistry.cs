@@ -19,6 +19,12 @@ public sealed class ActivityRegistry(SymlinkChangeHub changes)
     public ActivityLease EnqueueSync(ArrApplicationKind kind, string instanceId) =>
         Register(new("instanceSync", "queued", kind.ToString(), instanceId), exclusive: false)!;
 
+    public bool IsSyncing(ArrApplicationKind kind, string instanceId)
+    {
+        lock (gate)
+            return entries.ContainsKey(new("instanceSync", "queued", kind.ToString(), instanceId));
+    }
+
     public ActivityLease StartTask(string taskKey) =>
         Register(new("task", "running", TaskKey: taskKey), exclusive: false)!;
 

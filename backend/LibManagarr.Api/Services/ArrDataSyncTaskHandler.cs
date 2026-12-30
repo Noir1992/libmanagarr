@@ -2,12 +2,15 @@ using LibManagarr.Api.Models;
 
 namespace LibManagarr.Api.Services;
 
-public sealed class ArrDataSyncTaskHandler(
+public sealed partial class ArrDataSyncTaskHandler(
     ISettingsService settingsService,
     ISnapshotSyncService snapshotSyncService,
     ILogger<ArrDataSyncTaskHandler> logger,
     ActivityRegistry activities) : IScheduledTaskHandler
 {
+    [LoggerMessage(Level = LogLevel.Information, Message = "Skipping active sync for {Kind} instance {InstanceName}.")]
+    private static partial void LogSkippedSync(ILogger logger, ArrApplicationKind kind, string instanceName);
+
     public string TaskKey => "arrDataSync";
 
     public async Task ExecuteAsync(CancellationToken cancellationToken)
@@ -35,7 +38,7 @@ public sealed class ArrDataSyncTaskHandler(
             {
                 var lease = activities.TryReserveSync(kind, instance.Id);
                 if (lease is null)
-                    logger.LogInformation("Skipping active sync for {Kind} instance {InstanceName}.", kind, instance.Name);
+                    LogSkippedSync(logger, kind, instance.Name);
                 else
                     pending.Enqueue((kind, instance, lease));
             }

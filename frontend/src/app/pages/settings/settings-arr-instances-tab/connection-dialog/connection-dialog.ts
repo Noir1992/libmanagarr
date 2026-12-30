@@ -22,6 +22,8 @@ import { FeedbackIconWidget } from '../../../../widgets/feedback-icon/feedback-i
 import { InfoIconWidget } from '../../../../widgets/info-icon/info-icon.widget';
 import { ConnectionWebhooksService, callbackBaseUrl, validCallbackBase } from '../connection-webhooks.service';
 
+export type RemovalResult = 'unchanged' | 'removed' | 'webhookRemoved';
+
 export interface ConnectionDialogData {
   kind: ConnectionKind;
   index: number;
@@ -29,7 +31,7 @@ export interface ConnectionDialogData {
   actions?: {
     isSyncing?: () => boolean;
     sync: () => Promise<void>;
-    remove: (onStart: () => void) => Promise<boolean>;
+    remove: (onStart: () => void) => Promise<RemovalResult>;
   };
   webhookEnabled: boolean;
 }
@@ -175,13 +177,20 @@ export class ConnectionDialog implements OnInit {
     if (this.canClose()) this.ref.close(this.saved());
   }
 
+  protected actionsLocked(): boolean {
+    return !!this.busy() || !!this.data.actions?.isSyncing?.();
+  }
+
   protected async runAction(action: 'sync' | 'remove'): Promise<void> {
     const actions = this.data.actions;
-    if (!actions || this.busy() || (action === 'sync' && actions.isSyncing?.())) return;
+    if (!actions || this.actionsLocked()) return;
     this.busy.set(action === 'remove' ? 'confirmRemoval' : action);
     try {
       if (action === 'sync') await actions.sync();
-      else if (await actions.remove(() => this.busy.set('remove'))) this.ref.close(false);
+      else {
+        const result = await actions.remove(() => this.busy.set('remove'));
+        if (result !== 'unchanged') this.ref.close(result === 'webhookRemoved');
+      }
     } finally {
       this.busy.set(null);
     }
@@ -221,7 +230,7 @@ export class ConnectionDialog implements OnInit {
 
   protected canSave(): boolean {
     return (
-      !this.busy() &&
+      !this.actionsLocked() &&
       (this.saved() || (this.form.valid && !this.needsKey())) &&
       (!this.jellyfin || this.jellyfin.valid()) &&
       !(this.jellyfin && this.initiallyEnabled && this.addressChanged()) &&

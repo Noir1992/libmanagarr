@@ -87,9 +87,10 @@ public static class SettingsEndpoints
         return TypedResults.Ok(settings);
     }
 
-    private static async Task<Results<NoContent, ValidationProblem>> SaveSettingsAsync(
+    private static async Task<Results<NoContent, ValidationProblem, ProblemHttpResult>> SaveSettingsAsync(
         JsonElement request,
         ISettingsService settingsService,
+        ActivityRegistry activities,
         CancellationToken cancellationToken)
     {
         if (request.ValueKind == JsonValueKind.Object && request.EnumerateObject().Any(property =>
@@ -147,6 +148,10 @@ public static class SettingsEndpoints
         {
             return TypedResults.ValidationProblem(validationErrors);
         }
+
+        if (ChangesBusyInstance(activities, ArrApplicationKind.Sonarr, currentSettings.SonarrInstances, settings.SonarrInstances)
+            || ChangesBusyInstance(activities, ArrApplicationKind.Radarr, currentSettings.RadarrInstances, settings.RadarrInstances))
+            return SyncConflict();
 
         await settingsService.SaveAsync(settings, cancellationToken);
         return TypedResults.NoContent();
@@ -242,10 +247,11 @@ public static class SettingsEndpoints
         return TypedResults.NoContent();
     }
 
-    private static async Task<Results<NoContent, ValidationProblem>> SaveSonarrInstanceAsync(
+    private static async Task<Results<NoContent, ValidationProblem, ProblemHttpResult>> SaveSonarrInstanceAsync(
         int index,
         ArrInstanceSettings instance,
         ISettingsService settingsService,
+        ActivityRegistry activities,
         CancellationToken cancellationToken)
     {
         using IDisposable updateLease = await settingsService.BeginUpdateAsync(cancellationToken);
@@ -257,6 +263,10 @@ public static class SettingsEndpoints
                 ["instanceIndex"] = ["The instance index is out of range."]
             });
         }
+
+        if (index < currentSettings.SonarrInstances.Count &&
+            activities.IsSyncing(ArrApplicationKind.Sonarr, currentSettings.SonarrInstances[index].Id))
+            return SyncConflict();
 
         if (index == currentSettings.SonarrInstances.Count)
         {
@@ -285,9 +295,10 @@ public static class SettingsEndpoints
         return TypedResults.NoContent();
     }
 
-    private static async Task<Results<NoContent, ValidationProblem>> DeleteSonarrInstanceAsync(
+    private static async Task<Results<NoContent, ValidationProblem, ProblemHttpResult>> DeleteSonarrInstanceAsync(
         int index,
         ISettingsService settingsService,
+        ActivityRegistry activities,
         CancellationToken cancellationToken,
         ArrDownloadService downloads = null!)
     {
@@ -302,6 +313,7 @@ public static class SettingsEndpoints
         }
 
         string removedId = currentSettings.SonarrInstances[index].Id;
+        if (activities.IsSyncing(ArrApplicationKind.Sonarr, removedId)) return SyncConflict();
         currentSettings.SonarrInstances.RemoveAt(index);
         currentSettings.SonarrSnapshots = currentSettings.SonarrSnapshots
             .Where((snapshot) => currentSettings.SonarrInstances.Any(
@@ -313,10 +325,11 @@ public static class SettingsEndpoints
         return TypedResults.NoContent();
     }
 
-    private static async Task<Results<NoContent, ValidationProblem>> SaveRadarrInstanceAsync(
+    private static async Task<Results<NoContent, ValidationProblem, ProblemHttpResult>> SaveRadarrInstanceAsync(
         int index,
         ArrInstanceSettings instance,
         ISettingsService settingsService,
+        ActivityRegistry activities,
         CancellationToken cancellationToken)
     {
         using IDisposable updateLease = await settingsService.BeginUpdateAsync(cancellationToken);
@@ -328,6 +341,10 @@ public static class SettingsEndpoints
                 ["instanceIndex"] = ["The instance index is out of range."]
             });
         }
+
+        if (index < currentSettings.RadarrInstances.Count &&
+            activities.IsSyncing(ArrApplicationKind.Radarr, currentSettings.RadarrInstances[index].Id))
+            return SyncConflict();
 
         if (index == currentSettings.RadarrInstances.Count)
         {
@@ -356,9 +373,10 @@ public static class SettingsEndpoints
         return TypedResults.NoContent();
     }
 
-    private static async Task<Results<NoContent, ValidationProblem>> DeleteRadarrInstanceAsync(
+    private static async Task<Results<NoContent, ValidationProblem, ProblemHttpResult>> DeleteRadarrInstanceAsync(
         int index,
         ISettingsService settingsService,
+        ActivityRegistry activities,
         CancellationToken cancellationToken,
         ArrDownloadService downloads = null!)
     {
@@ -373,6 +391,7 @@ public static class SettingsEndpoints
         }
 
         string removedId = currentSettings.RadarrInstances[index].Id;
+        if (activities.IsSyncing(ArrApplicationKind.Radarr, removedId)) return SyncConflict();
         currentSettings.RadarrInstances.RemoveAt(index);
         currentSettings.RadarrSnapshots = currentSettings.RadarrSnapshots
             .Where((snapshot) => currentSettings.RadarrInstances.Any(
@@ -490,6 +509,17 @@ public static class SettingsEndpoints
         }
     }
 
+    private static bool ChangesBusyInstance(ActivityRegistry activities, ArrApplicationKind kind,
+        IEnumerable<ArrInstanceSettings> current, IReadOnlyList<ArrInstanceSettings> proposed) =>
+        current.Any(source => activities.IsSyncing(kind, source.Id) &&
+            !proposed.Any(item => item.Id == source.Id && item.Name == source.Name &&
+                item.BaseUrl == source.BaseUrl && item.ApiKey == source.ApiKey));
+
+    private static ProblemHttpResult SyncConflict() =>
+        TypedResults.Problem(title: "A sync is already running or queued for this instance.",
+            statusCode: StatusCodes.Status409Conflict,
+            extensions: new Dictionary<string, object?> { ["code"] = "sync_in_progress" });
+
     private static async Task<Results<Ok<SyncInstanceResult>, ValidationProblem, ProblemHttpResult>> SyncInstanceAsync(
         SyncInstanceRequest request,
         ISnapshotSyncService snapshotSyncService,
@@ -505,10 +535,7 @@ public static class SettingsEndpoints
         }
 
         using var reservation = activities.TryReserveSync(request.Kind, request.InstanceId);
-        if (reservation is null)
-            return TypedResults.Problem(title: "A sync is already running or queued for this instance.",
-                statusCode: StatusCodes.Status409Conflict,
-                extensions: new Dictionary<string, object?> { ["code"] = "sync_in_progress" });
+        if (reservation is null) return SyncConflict();
 
         try
         {

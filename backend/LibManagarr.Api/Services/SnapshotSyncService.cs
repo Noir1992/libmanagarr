@@ -24,8 +24,11 @@ public sealed class SnapshotSyncService(
         await SyncLock.WaitAsync(cancellationToken);
         try
         {
+            // Let any settings writer that passed its busy check finish before reading the connection.
+            AppSettings settings;
+            using (await settingsService.BeginUpdateAsync(cancellationToken))
+                settings = await settingsService.GetAsync(cancellationToken);
             activity.MarkRunning();
-            AppSettings settings = await settingsService.GetAsync(cancellationToken);
 
             SyncInstanceResult result = request.Kind switch
             {
@@ -127,6 +130,10 @@ public sealed class SnapshotSyncService(
             if (previous is null || (await historyStore.GetLibraryHistoryEventsAsync(ArrApplicationKind.Sonarr, cancellationToken))
                 .Any(e => e.InstanceId == instanceId && e.NeedsHistoryBackfill))
             {
+                using var activity = activities.EnqueueSync(ArrApplicationKind.Sonarr, instanceId);
+                using (await settingsService.BeginUpdateAsync(cancellationToken))
+                    settings = await CurrentSettingsAsync(ArrApplicationKind.Sonarr, instance, cancellationToken);
+                activity.MarkRunning();
                 return await SyncSonarrAsync(instanceId, settings, cancellationToken);
             }
 

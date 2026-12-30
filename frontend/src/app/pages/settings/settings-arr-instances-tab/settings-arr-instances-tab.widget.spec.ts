@@ -158,7 +158,7 @@ describe('SettingsArrInstancesTabWidget', () => {
     await data.actions.sync();
     expect(jellyfin.sync).toHaveBeenCalledOnce();
     open.mockReturnValue({ afterClosed: () => of({ removeWebhook: choice === 'removeAgent', deleteHistory: false }) });
-    expect(await data.actions.remove(onStart)).toBe(true);
+    expect(await data.actions.remove(onStart)).toBe('removed');
     expect(jellyfin.removeWebhook.mock.calls).toEqual(choice === 'removeAgent' ? [['a']] : []);
     expect(jellyfin.remove).toHaveBeenCalledExactlyOnceWith('a', choice === 'instanceOnly', false);
     expect(settings.deleteRadarrInstance).not.toHaveBeenCalled();
@@ -168,12 +168,12 @@ describe('SettingsArrInstancesTabWidget', () => {
     jellyfin.servers.mockReturnValue([{ ...instance, provider: 'jellyfin' }]);
     await render();
     const remove = () => tab['remove'](tab['groups']()[3], 0, onStart);
-    expect(await remove()).toBe(false);
+    expect(await remove()).toBe('unchanged');
     expect(open.mock.lastCall?.[1].data).toEqual({ name: 'Movies', last: true, webhook: false });
     expect(onStart).not.toHaveBeenCalled();
     expect(jellyfin.remove).not.toHaveBeenCalled();
     open.mockReturnValue({ afterClosed: () => of({ removeWebhook: false, deleteHistory: true }) });
-    expect(await remove()).toBe(true);
+    expect(await remove()).toBe('removed');
     expect(jellyfin.removeWebhook).not.toHaveBeenCalled();
     expect(jellyfin.remove).toHaveBeenCalledExactlyOnceWith('a', false, true);
     expect(jellyfin.sync).not.toHaveBeenCalled();
@@ -184,7 +184,7 @@ describe('SettingsArrInstancesTabWidget', () => {
     await render();
     open.mockReturnValue({ afterClosed: () => of({ removeWebhook: false, deleteHistory: false }) });
     jellyfin.sync.mockRejectedValue(new Error('offline'));
-    expect(await tab['remove'](tab['groups']()[3], 0, onStart)).toBe(true);
+    expect(await tab['remove'](tab['groups']()[3], 0, onStart)).toBe('removed');
     expect(open.mock.lastCall?.[1].data.last).toBe(false);
     expect(jellyfin.sync).toHaveBeenCalledOnce();
     expect(jellyfin.remove).toHaveBeenCalledExactlyOnceWith('a', false, false);
@@ -195,7 +195,7 @@ describe('SettingsArrInstancesTabWidget', () => {
     await render();
     open.mockReturnValue({ afterClosed: () => of({ removeWebhook: true, deleteHistory: true }) });
     jellyfin.removeWebhook.mockRejectedValue(new Error('offline'));
-    expect(await tab['remove'](tab['groups']()[3], 0, onStart)).toBe(false);
+    expect(await tab['remove'](tab['groups']()[3], 0, onStart)).toBe('unchanged');
     expect(jellyfin.remove).not.toHaveBeenCalled();
   });
 
@@ -215,7 +215,7 @@ describe('SettingsArrInstancesTabWidget', () => {
     const actions = open.mock.lastCall?.[1].data.actions;
     await actions.sync();
     expect(settings.syncInstance).toHaveBeenCalledExactlyOnceWith('Radarr', instance.id);
-    expect(await actions.remove(onStart)).toBe(true);
+    expect(await actions.remove(onStart)).toBe('removed');
     expect(open).toHaveBeenCalledExactlyOnceWith(
       ConnectionDialog,
       expect.objectContaining({ disableClose: true, data: expect.objectContaining({ instance }) }),
@@ -279,8 +279,8 @@ describe('SettingsArrInstancesTabWidget', () => {
     const groups = tab['groups']();
     arr.get.mockClear();
     seerr.get.mockClear();
-    expect(await tab['remove'](groups[0], 1, onStart)).toBe(true);
-    expect(await tab['remove'](groups[2], 0, onStart)).toBe(true);
+    expect(await tab['remove'](groups[0], 1, onStart)).toBe('removed');
+    expect(await tab['remove'](groups[2], 0, onStart)).toBe('removed');
     expect(onStart).toHaveBeenCalledTimes(2);
     expect(open).not.toHaveBeenCalled();
     expect(settings.deleteRadarrInstance).toHaveBeenCalledExactlyOnceWith(1);
@@ -291,21 +291,46 @@ describe('SettingsArrInstancesTabWidget', () => {
     expect(seerr.remove).not.toHaveBeenCalled();
   });
 
+  it('keeps the webhook if a sync starts during removal confirmation', async () => {
+    await render();
+    const choice = new Subject<string>();
+    open.mockReturnValue({ afterClosed: () => choice });
+    const removing = tab['remove'](tab['groups']()[1], 0, onStart);
+    settings.isSyncing.mockReturnValue(true);
+    choice.next('removeAgent');
+    expect(await removing).toBe('unchanged');
+    expect(onStart).not.toHaveBeenCalled();
+    expect(arr.remove).not.toHaveBeenCalled();
+    expect(settings.deleteSonarrInstance).not.toHaveBeenCalled();
+  });
+
   it('uses the locally verified webhook when offline and honours cancel and local-only deletion', async () => {
     arr.get.mockRejectedValue(new Error('Offline'));
     await render();
     const group = tab['groups']()[1];
     arr.get.mockClear();
-    expect(await tab['remove'](group, 0, onStart)).toBe(false);
+    expect(await tab['remove'](group, 0, onStart)).toBe('unchanged');
     expect(onStart).not.toHaveBeenCalled();
     expect(open).toHaveBeenCalledWith(RemoveConnectionDialog, expect.objectContaining({ disableClose: true }));
     expect(settings.deleteSonarrInstance).not.toHaveBeenCalled();
     open.mockReturnValue({ afterClosed: () => of('instanceOnly') });
-    expect(await tab['remove'](group, 0, onStart)).toBe(true);
+    expect(await tab['remove'](group, 0, onStart)).toBe('removed');
     expect(onStart).toHaveBeenCalledBefore(settings.deleteSonarrInstance);
     expect(settings.deleteSonarrInstance).toHaveBeenCalledExactlyOnceWith(0);
     expect(arr.get).not.toHaveBeenCalled();
     expect(arr.remove).not.toHaveBeenCalled();
+  });
+
+  it('reports partial removal when deletion conflicts after webhook cleanup', async () => {
+    await render();
+    open.mockReturnValue({ afterClosed: () => of('removeAgent') });
+    settings.deleteSonarrInstance.mockRejectedValueOnce(new Error('Sync in progress'));
+    expect(await tab['remove'](tab['groups']()[1], 0, onStart)).toBe('webhookRemoved');
+    expect(arr.remove).toHaveBeenCalledBefore(settings.deleteSonarrInstance);
+    expect(toast.mock.lastCall?.[1].data).toEqual({
+      type: 'error',
+      message: 'The webhook was removed, but deleting the instance failed. Check the refreshed connection list.',
+    });
   });
 
   it('keeps the instance after a failed cleanup and allows retrying', async () => {
@@ -314,14 +339,14 @@ describe('SettingsArrInstancesTabWidget', () => {
     arr.remove.mockRejectedValueOnce(new Error('Offline'));
     open.mockReturnValue({ afterClosed: () => of('removeAgent') });
     const group = tab['groups']()[1];
-    expect(await tab['remove'](group, 0, onStart)).toBe(false);
+    expect(await tab['remove'](group, 0, onStart)).toBe('unchanged');
     expect(settings.deleteSonarrInstance).not.toHaveBeenCalled();
     expect(onStart).toHaveBeenCalledBefore(arr.remove);
     expect(toast.mock.lastCall?.[1].data).toEqual({
       type: 'error',
       message: 'Could not check or remove the webhook. The instance was kept.',
     });
-    expect(await tab['remove'](group, 0, onStart)).toBe(true);
+    expect(await tab['remove'](group, 0, onStart)).toBe('removed');
     expect(arr.get).not.toHaveBeenCalled();
     expect(arr.remove).toHaveBeenCalledWith('Sonarr', 'c');
     expect(settings.deleteSonarrInstance).toHaveBeenCalledExactlyOnceWith(0);
@@ -332,7 +357,7 @@ describe('SettingsArrInstancesTabWidget', () => {
     await render();
     seerr.get.mockClear();
     open.mockReturnValue({ afterClosed: () => of(choice) });
-    expect(await tab['remove'](tab['groups']()[2], 0, onStart)).toBe(true);
+    expect(await tab['remove'](tab['groups']()[2], 0, onStart)).toBe('removed');
     expect(open).toHaveBeenCalledOnce();
     expect(seerr.get).not.toHaveBeenCalled();
     expect(seerr.remove.mock.calls).toEqual(choice === 'removeAgent' ? [[]] : []);

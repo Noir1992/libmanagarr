@@ -157,6 +157,7 @@ export const i18nEn = {
   'settings.push.removeWebhook': 'Remove webhook',
   'settings.push.removeInstanceQuestion': 'Also remove the LibManagarr webhook from this instance?',
   'settings.push.instanceOnly': 'Remove only here',
+  'settings.push.partialRemoval': 'The webhook was removed, but deleting the instance failed. Check the refreshed connection list.',
   'settings.push.cleanupFailed': 'Could not check or remove the webhook. The instance was kept.',
   'downloadStatus.title': 'Download',
   'downloadStatus.queued': 'Queued',

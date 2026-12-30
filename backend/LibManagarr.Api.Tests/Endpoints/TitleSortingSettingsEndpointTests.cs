@@ -70,8 +70,8 @@ public sealed class TitleSortingSettingsEndpointTests
     private static Task<Results<Ok<TitleSortingSettings>, ValidationProblem>> SaveTitle(StubSettingsService service, string json) =>
         Invoke<Results<Ok<TitleSortingSettings>, ValidationProblem>>("SaveTitleSortingAsync", JsonSerializer.Deserialize<JsonElement>(json), service, CancellationToken.None);
 
-    private static Task<Results<NoContent, ValidationProblem>> SaveFull(StubSettingsService service, string json) =>
-        Invoke<Results<NoContent, ValidationProblem>>("SaveSettingsAsync", JsonSerializer.Deserialize<JsonElement>(json), service, CancellationToken.None);
+    private static Task<Results<NoContent, ValidationProblem, ProblemHttpResult>> SaveFull(StubSettingsService service, string json) =>
+        Invoke<Results<NoContent, ValidationProblem, ProblemHttpResult>>("SaveSettingsAsync", JsonSerializer.Deserialize<JsonElement>(json), service, new ActivityRegistry(new()), CancellationToken.None);
 
     private static Task<T> Invoke<T>(string method, params object[] arguments) =>
         (Task<T>)typeof(SettingsEndpoints).GetMethod(method, BindingFlags.NonPublic | BindingFlags.Static)!.Invoke(null, arguments)!;
