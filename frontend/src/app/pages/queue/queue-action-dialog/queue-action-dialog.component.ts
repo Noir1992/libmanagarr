@@ -47,7 +47,6 @@ function issue(error: unknown): QueueIssue {
 
 @Component({
   selector: 'app-queue-action-dialog',
-  host: { '(keydown.escape)': '!sending && !$event.defaultPrevented && dialog.close()' },
   imports: [
     DialogHeaderWidget,
     MatDialogModule,
@@ -68,9 +67,9 @@ export class QueueActionDialogComponent implements OnInit {
   protected readonly importing = this.data.action === 'import';
   protected readonly episode = episodeCode;
   private readonly api = inject(QueueApiService);
-  protected readonly dialog = inject(MatDialogRef<QueueActionDialogComponent>);
+  private readonly dialog = inject(MatDialogRef<QueueActionDialogComponent>);
   private readonly changes = inject(ChangeDetectorRef);
-  protected sending = false;
+  sending = false;
   protected removeFromClient = true;
   protected blocklist = false;
   protected search = false;

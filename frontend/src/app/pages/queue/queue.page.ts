@@ -204,7 +204,7 @@ export class QueuePage implements OnInit, OnDestroy {
       .filter((group) => group.queueIds.length);
     if (!selections.length) return;
     this.dialog.open<QueueActionDialogComponent, QueueDialogData>(QueueActionDialogComponent, {
-      disableClose: true,
+      closePredicate: (_result, _config, component) => component instanceof QueueActionDialogComponent && !component.sending,
       width: action === 'cancel' ? '34rem' : '74rem',
       maxWidth: '96vw',
       maxHeight: '96dvh',

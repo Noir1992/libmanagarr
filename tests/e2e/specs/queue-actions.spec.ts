@@ -1,6 +1,15 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 
 test.use({ hasTouch: true, serviceWorkers: 'block' });
+
+async function expectActionTooltip(button: Locator, label: string) {
+  await button.hover();
+  const tooltip = button.page().locator('.mat-mdc-tooltip-surface');
+  await expect(tooltip).toBeVisible();
+  await expect(tooltip).toHaveText(label);
+  await button.page().mouse.move(0, 0);
+  await expect(tooltip).toBeHidden();
+}
 
 function pack(instanceId: string, title: string) {
   return {
@@ -651,8 +660,8 @@ test('removal lists file names and sends the selected client and blocklist optio
   const remove = row.getByRole('button', { name: 'Remove from queue' });
   await expect(edit).toHaveText('edit');
   await expect(remove).toHaveText('cancel');
-  await expect(edit).toHaveAttribute('title', 'Adjust for import');
-  await expect(remove).toHaveAttribute('title', 'Remove from queue');
+  await expectActionTooltip(edit, 'Adjust for import');
+  await expectActionTooltip(remove, 'Remove from queue');
   await remove.click();
   const dialog = page.getByRole('dialog', { name: 'Remove from Queue (first)' });
   await expect(dialog.getByText('Are you sure you want to remove the following items from the Queue?')).toBeVisible();
@@ -761,7 +770,7 @@ test('delayed rows start the selected release directly and switch back to edit o
   const start = row.getByRole('button', { name: 'Download now' });
   const edit = row.getByRole('button', { name: 'Adjust for import' });
   await expect(start).toHaveText('download');
-  await expect(start).toHaveAttribute('title', 'Download now');
+  await expectActionTooltip(start, 'Download now');
   await expect(edit).toHaveCount(0);
   const remove = row.getByRole('button', { name: 'Remove from queue' });
   const selected = row.getByRole('checkbox');
