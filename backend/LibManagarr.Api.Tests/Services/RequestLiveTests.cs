@@ -209,6 +209,60 @@ public sealed class RequestLiveTests
     }
 
     [Fact]
+    public async Task CheckValidatesStoredSeerrPayloadAndMaskBeforeAddingTheChallenge()
+    {
+        Settings settings = new();
+        var instance = settings.Value.Seerr!;
+        instance.WebhookSecret = ArrWebhookCredentials.CreateToken();
+        instance.WebhookCallbackUrl = "http://app/api/seerr/events";
+        var options = new JsonObject
+        {
+            ["webhookUrl"] = instance.WebhookCallbackUrl, ["authHeader"] = instance.WebhookSecret,
+            ["jsonPayload"] = SeerrWebhookService.Payload
+        };
+        var remote = new JsonObject { ["enabled"] = true, ["types"] = SeerrWebhookService.EventMask ^ (2 | 256), ["options"] = options };
+        using Handler handler = new((request, _) =>
+        {
+            Assert.Equal(HttpMethod.Get, request.Method);
+            return Task.FromResult(request.RequestUri!.AbsolutePath == "/api/v1/status" ? Json(new { version = "3.5.2" }) : Json(remote));
+        });
+        SeerrWebhookService webhook = new(settings, new(new HttpClient(handler)), new(), handler.Operations, handler.Issues.Check);
+        async Task ExpectMismatch(string detail)
+        {
+            await webhook.CheckAsync(default);
+            Assert.Equal(WebhookIssueReason.ConfigurationMismatch, Assert.Single(handler.Issues.Items).Reason);
+            Assert.Equal(detail, Assert.Single(handler.Issues.Items).Detail);
+            Assert.False((await webhook.GetAsync(default)).Configured);
+            Assert.Equal(0, handler.Tests);
+        }
+
+        await ExpectMismatch("EnableEvent:MEDIA_PENDING,DisableEvent:ISSUE_CREATED");
+        remote["types"] = SeerrWebhookService.EventMask | 8192;
+        await ExpectMismatch("ExtraEvents");
+        remote["types"] = SeerrWebhookService.EventMask;
+        options["webhookUrl"] = "http://other";
+        await ExpectMismatch("CallbackUrl");
+        options["webhookUrl"] = instance.WebhookCallbackUrl;
+        options["authHeader"] = "foreign";
+        await ExpectMismatch("Authentication");
+        options["authHeader"] = instance.WebhookSecret;
+        options.Remove("jsonPayload");
+        await ExpectMismatch("Payload");
+        options["jsonPayload"] = "invalid";
+        await ExpectMismatch("Payload");
+        options["jsonPayload"] = "{}";
+        await ExpectMismatch("Payload");
+
+        options["jsonPayload"] = "  " + SeerrWebhookService.Payload;
+        await webhook.CheckAsync(default);
+        Assert.Empty(handler.Issues.Items);
+        options["jsonPayload"] = JsonNode.Parse(SeerrWebhookService.Payload);
+        await webhook.CheckAsync(default);
+        Assert.Equal(2, handler.Tests);
+        Assert.Empty(handler.Issues.Items);
+    }
+
+    [Fact]
     public async Task ConfigureUsesPostPlainJsonStringMaskAndPreservesForeignFields()
     {
         Settings settings = new();

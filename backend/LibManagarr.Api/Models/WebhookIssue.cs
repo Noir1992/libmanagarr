@@ -5,7 +5,8 @@ public enum WebhookIssueReason
     InstanceUnreachable,
     RequestRejected,
     CallbackNotReceived,
-    WebhookMissing
+    WebhookMissing,
+    ConfigurationMismatch
 }
 
 public sealed record WebhookIssue(ArrApplicationKind Kind, string InstanceId, WebhookIssueReason Reason,

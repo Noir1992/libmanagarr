@@ -35,10 +35,10 @@ public sealed class WebhookCheckTaskHandlerTests
     {
         TestWebhookIssues issues = new();
         using CancellationTokenSource source = new();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => issues.Check.RunAsync(ArrApplicationKind.Radarr, "id", () =>
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => issues.Check.RunAsync(ArrApplicationKind.Radarr, "id", "Movies", () =>
         {
             source.Cancel();
-            return Task.FromCanceled<bool>(source.Token);
+            return Task.FromCanceled<WebhookCheckFailure?>(source.Token);
         }, source.Token));
         Assert.Empty(issues.Items);
     }

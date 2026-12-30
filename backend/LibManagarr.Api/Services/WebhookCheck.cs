@@ -2,40 +2,51 @@ using LibManagarr.Api.Models;
 
 namespace LibManagarr.Api.Services;
 
+public sealed record WebhookCheckFailure(WebhookIssueReason Reason, string? Detail = null)
+{
+    // Only application-defined codes and known event names may be persisted.
+    public static WebhookCheckFailure? Configuration(IEnumerable<string> differences)
+    {
+        string detail = string.Join(',', differences.Distinct());
+        return detail.Length == 0 ? null : new(WebhookIssueReason.ConfigurationMismatch, detail);
+    }
+}
+
 public sealed class WebhookCheck(IWebhookIssueStore issues, TimeProvider clock, ILogger<WebhookCheck> logger)
 {
     public Task ClearAsync(ArrApplicationKind kind, string id, CancellationToken token) =>
         issues.DeleteAsync(kind, id, token);
 
-    public async Task RunAsync(ArrApplicationKind kind, string id, Func<Task<bool>> verify, CancellationToken token)
+    public async Task RunAsync(ArrApplicationKind kind, string id, string instanceName, Func<Task<WebhookCheckFailure?>> verify, CancellationToken token)
     {
-        WebhookIssueReason? reason;
+        WebhookCheckFailure? failure;
         try
         {
-            reason = await verify() ? null : WebhookIssueReason.WebhookMissing;
+            failure = await verify();
         }
         catch (ApiProblemException error)
         {
-            reason = error.WebhookReason ?? WebhookIssueReason.RequestRejected;
+            failure = new(error.WebhookReason ?? WebhookIssueReason.RequestRejected);
         }
         catch (Exception error) when (error is HttpRequestException or OperationCanceledException or TimeoutException)
         {
-            reason = error is HttpRequestException { StatusCode: not null }
-                ? WebhookIssueReason.RequestRejected : WebhookIssueReason.InstanceUnreachable;
+            failure = new(error is HttpRequestException { StatusCode: not null }
+                ? WebhookIssueReason.RequestRejected : WebhookIssueReason.InstanceUnreachable);
         }
         catch (Exception error) when (error is System.Text.Json.JsonException or InvalidOperationException or FormatException or ArgumentException)
         {
-            reason = WebhookIssueReason.RequestRejected;
+            failure = new(WebhookIssueReason.RequestRejected);
         }
 
         token.ThrowIfCancellationRequested();
-        if (reason is null)
+        if (failure is null)
         {
             await ClearAsync(kind, id, token);
             return;
         }
         var now = clock.GetUtcNow();
-        await issues.SaveAsync(new(kind, id, reason.Value, null, now, now), token);
-        logger.LogWarning("Webhook check failed for {Kind} instance {InstanceId}: {Reason}", kind, id, reason);
+        await issues.SaveAsync(new(kind, id, failure.Reason, failure.Detail, now, now), token);
+        logger.LogWarning("Webhook check failed for {Kind} instance {InstanceName} ({InstanceId}): {Reason}",
+            kind, instanceName.ReplaceLineEndings(" "), id, failure.Reason);
     }
 }

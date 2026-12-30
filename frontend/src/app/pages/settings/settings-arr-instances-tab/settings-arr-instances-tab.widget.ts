@@ -17,6 +17,8 @@ import { openErrorToast, openSuccessToast } from '../../../utils/feedback-toast-
 import { ConnectionDialog, ConnectionDialogData } from './connection-dialog/connection-dialog';
 import { ConnectionWebhooksService } from './connection-webhooks.service';
 import { RemoveConnectionDialog } from './remove-connection-dialog';
+import { i18nEn } from '../../../services/i18n/_i18n-en';
+import type { TranslationKey } from '../../../services/i18n/_i18n-key';
 
 interface ConnectionGroup {
   kind: ConnectionKind;
@@ -59,7 +61,15 @@ export class SettingsArrInstancesTabWidget implements OnInit {
   protected warning(kind: ConnectionKind, id: string): string | undefined {
     const issue = this.issues().find((item) => item.kind === kind && item.instanceId === id);
     if (!issue) return undefined;
-    return `${this.i18n.t('settings.push.label')} – ${this.i18n.t(`webhook.${issue.reason}`)}. ${this.i18n.t('webhook.checked')} ${this.settings.formatDate(issue.lastCheckedAt, 'medium')}`;
+    const details = (issue.detail ?? '').split(',').flatMap((entry) => {
+      const [code, event] = entry.split(':');
+      const key = `webhook.detail.${code}`;
+      if (!Object.hasOwn(i18nEn, key)) return [];
+      return [this.i18n.t(key as TranslationKey, { event })];
+    });
+    const text = details.length ? details.join('\n') : `${this.i18n.t(`webhook.${issue.reason}`)}.`;
+    const checked = this.settings.formatDate(issue.lastCheckedAt, 'medium');
+    return `${this.i18n.t('settings.push.label')} – ${text}\n${this.i18n.t('webhook.checked')} ${checked}`;
   }
 
   private async loadIssues(): Promise<void> {

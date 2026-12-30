@@ -89,6 +89,9 @@ test('E21: central polling, webhook setup, live pending list and fallback after 
     await expect(callback).toHaveValue(new URL(page.url()).origin);
     await saveConnection(page);
     expect(webhookTests).toBe(2);
+    await mutation(request, 'post', '/api/settings/tasks/webhookCheck/run', null);
+    expect(await (await request.get('/api/settings/webhook-issues')).json()).toEqual([]);
+    expect(webhookTests).toBe(3);
     expect(webhookWrites).toBe(1);
     await page.goto('/requests');
     await expect(page.getByText('Inception', { exact: true })).toBeVisible();
@@ -123,7 +126,7 @@ test('E21: central polling, webhook setup, live pending list and fallback after 
     await editConnection(page, 'Seerr');
     await dialog.getByRole('switch', { name: 'Webhooks' }).click();
     await saveConnection(page);
-    expect(webhookTests).toBe(2);
+    expect(webhookTests).toBe(3);
     await expect(page.getByRole('article', { name: 'Seerr' }).getByText('Off', { exact: true })).toBeVisible();
     const removedWebhook = await request.get('http://seerr:5055/api/v1/settings/notifications/webhook', { headers });
     expect(removedWebhook.ok()).toBeTruthy();

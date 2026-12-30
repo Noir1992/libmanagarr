@@ -146,6 +146,66 @@ public sealed class ArrWebhookServiceTests
         Assert.False((await h.Service.GetAsync(ArrApplicationKind.Sonarr, "instance", null, default)).Configured);
     }
 
+    [Theory]
+    [InlineData(ArrApplicationKind.Sonarr)]
+    [InlineData(ArrApplicationKind.Radarr)]
+    public async Task CheckDetectsConfigurationChangesBeforeSendingATest(ArrApplicationKind kind)
+    {
+        Harness h = new(kind);
+        await h.Service.ConfigureAsync(kind, "instance", new("http://app"), default);
+        var original = h.Remote.Agents.Single();
+        async Task ExpectMismatch(string detail, Action<JsonObject> change)
+        {
+            var agent = original.DeepClone().AsObject();
+            change(agent);
+            h.Remote.Agents[0] = agent;
+            await h.Service.CheckAsync(kind, "instance", default);
+            Assert.Equal(WebhookIssueReason.ConfigurationMismatch, Assert.Single(h.Issues.Items).Reason);
+            Assert.Equal(detail, Assert.Single(h.Issues.Items).Detail);
+            Assert.False((await h.Service.GetAsync(kind, "instance", null, default)).Configured);
+        }
+
+        await ExpectMismatch("CallbackUrl", agent => agent["fields"]![0]!["value"] = "http://other");
+        await ExpectMismatch("Method", agent => agent["fields"]![1]!["value"] = 2);
+        await ExpectMismatch("Authentication", agent => agent["fields"]![2]!["value"]![0]!["value"] = "foreign");
+        await ExpectMismatch("Headers", agent => agent["fields"]![2]!["value"]!.AsArray().Add(new JsonObject()));
+        await ExpectMismatch("EnableEvent:onDownload", agent => agent["onDownload"] = false);
+        await ExpectMismatch("DisableEvent:onHealthIssue", agent => agent["onHealthIssue"] = true);
+        await ExpectMismatch("EnableEvent:onGrab", agent => agent.Remove("onGrab"));
+        await ExpectMismatch("Tags", agent => agent["tags"] = new JsonArray(1));
+        await ExpectMismatch("Method,EnableEvent:onGrab", agent =>
+        {
+            agent["fields"]![1]!["value"] = 2;
+            agent["onGrab"] = false;
+        });
+        await ExpectMismatch("ExtraEvents", agent => agent["onUnknownSensitiveName"] = true);
+        await ExpectMismatch("Conflict", agent =>
+        {
+            var foreign = agent.DeepClone();
+            foreign["id"] = 2;
+            foreign["fields"]![2]!["value"]![0]!["value"] = "foreign";
+            h.Remote.Agents.Add(foreign.AsObject());
+        });
+        h.Remote.Agents.RemoveAt(1);
+        await ExpectMismatch("Duplicate", agent =>
+        {
+            var duplicate = agent.DeepClone();
+            duplicate["id"] = 2;
+            h.Remote.Agents.Add(duplicate.AsObject());
+        });
+        Assert.Equal(1, h.Remote.VerifiedTests);
+        Assert.Equal(0, h.Remote.Updates);
+        Assert.Equal(0, h.Remote.Deletes);
+
+        h.Remote.Agents.RemoveAt(1);
+        h.Remote.Agents[0]["name"] = "Renamed";
+        h.Remote.Agents[0]["supportsOnUpgrade"] = false;
+        h.Remote.Agents[0]["onUpgrade"] = false;
+        await h.Service.CheckAsync(kind, "instance", default);
+        Assert.Equal(2, h.Remote.VerifiedTests);
+        Assert.Empty(h.Issues.Items);
+    }
+
     [Fact]
     public async Task StatusDetectsManualMethodAndEventChangesWithoutWritingAnything()
     {

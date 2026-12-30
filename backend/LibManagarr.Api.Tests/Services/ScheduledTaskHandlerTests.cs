@@ -300,6 +300,21 @@ public sealed class ScheduledTaskHandlerTests
         return new SymlinkHealthCheckTaskHandler(health, snapshot, capability, log);
     }
 
+    [Theory]
+    [InlineData("Movies HD")]
+    [InlineData("Movies\r\nHD")]
+    public async Task WebhookWarningIncludesInstanceNameAndIdOnOneLine(string name)
+    {
+        RecordingLogger<WebhookCheck> logger = new();
+        WebhookCheck check = new(new TestWebhookIssues(), TimeProvider.System, logger);
+        await check.RunAsync(ArrApplicationKind.Radarr, "abc-123", name,
+            () => Task.FromResult<WebhookCheckFailure?>(new(WebhookIssueReason.ConfigurationMismatch)), default);
+
+        var entry = Assert.Single(logger.Entries);
+        Assert.Equal(LogLevel.Warning, entry.Level);
+        Assert.Equal("Webhook check failed for Radarr instance Movies HD (abc-123): ConfigurationMismatch", entry.Message);
+    }
+
     private sealed class RecordingLogger<T> : ILogger<T>
     {
         public List<(LogLevel Level, string Message)> Entries { get; } = [];

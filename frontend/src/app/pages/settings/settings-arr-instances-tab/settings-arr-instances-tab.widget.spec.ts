@@ -66,18 +66,47 @@ describe('SettingsArrInstancesTabWidget', () => {
     open.mockReturnValue({ afterClosed: () => of(undefined) });
   });
 
-  it('shows a separate accessible warning until the dialog closes after repair', async () => {
-    issues.load.mockResolvedValueOnce([{ kind: 'Radarr', instanceId: 'a', reason: 'WebhookMissing', lastCheckedAt: '2026-01-01' }]);
+  it('shows an accessible warning next to the On badge until the dialog closes after repair', async () => {
+    issues.load.mockResolvedValueOnce([{ kind: 'Sonarr', instanceId: 'c', reason: 'WebhookMissing', lastCheckedAt: '2026-01-01' }]);
     await render();
     expect(root.querySelectorAll('app-info-icon')).toHaveLength(1);
-    const button = root.querySelector<HTMLButtonElement>('article[aria-label="Movies"] > app-info-icon button')!;
+    const button = root.querySelector<HTMLButtonElement>('article[aria-label="Series"] > app-info-icon button')!;
     expect(button.getAttribute('aria-label')).toContain('12:30');
+    const tile = root.querySelector('article[aria-label="Series"] .instance-card')!.getBoundingClientRect();
+    const icon = button.getBoundingClientRect();
+    const badge = root.querySelector('article[aria-label="Series"] .enabled .badge')!.getBoundingClientRect();
+    expect(icon.left).toBeGreaterThan(badge.right);
+    expect(icon.left - badge.right).toBeLessThan(16);
+    expect(Math.abs(icon.top + icon.height / 2 - (badge.top + badge.height / 2))).toBeLessThan(1);
+    expect(icon.left).toBeGreaterThan(tile.left);
+    expect(icon.right).toBeLessThan(tile.right);
+    expect(icon.top).toBeGreaterThan(tile.top);
+    expect(icon.bottom).toBeLessThan(tile.bottom);
     button.focus();
     button.click();
     expect(open).not.toHaveBeenCalled();
-    await tab['edit'](tab['groups']()[0], 0);
+    await tab['edit'](tab['groups']()[1], 0);
     TestBed.tick();
     expect(root.querySelector('app-info-icon')).toBeNull();
+  });
+
+  it('explains a webhook configuration mismatch on the affected connection', async () => {
+    issues.load.mockResolvedValueOnce([
+      {
+        kind: 'Seerr',
+        instanceId: 's',
+        reason: 'ConfigurationMismatch',
+        detail: 'Payload,EnableEvent:MEDIA_PENDING,DisableEvent:ISSUE_CREATED',
+        lastCheckedAt: '2026-01-01',
+      },
+    ]);
+    await render();
+    const warning = root.querySelector('article[aria-label="Seerr"] app-info-icon button');
+    const label = warning?.getAttribute('aria-label');
+    expect(label).toContain('JSON payload');
+    expect(label).toContain('Enable the event “MEDIA_PENDING”');
+    expect(label).toContain('Disable the event “ISSUE_CREATED”');
+    expect(label).toContain('12:30');
   });
 
   it('keeps connections available when issues cannot be loaded', async () => {

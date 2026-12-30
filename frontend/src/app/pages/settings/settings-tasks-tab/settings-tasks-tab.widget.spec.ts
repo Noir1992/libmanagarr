@@ -77,12 +77,12 @@ describe('SettingsTasksTabWidget', () => {
     await fixture.whenStable();
   });
 
-  it('locks the webhook toggle while keeping the task editable', async () => {
+  it('hides the webhook toggle while keeping the task editable', async () => {
     const row = { ...task('webhookCheck'), canDisable: false };
     tasks.set([row]);
     fixture.detectChanges();
     await fixture.whenStable();
-    expect(fixture.nativeElement.querySelector('mat-slide-toggle button').disabled).toBe(true);
+    expect(fixture.nativeElement.querySelector('mat-slide-toggle')).toBeNull();
     expect(fixture.nativeElement.querySelectorAll('.task-actions > button')).toHaveLength(2);
     await fixture.componentInstance['toggleTaskEnabledAsync'](row, false);
     expect(service.save).not.toHaveBeenCalled();

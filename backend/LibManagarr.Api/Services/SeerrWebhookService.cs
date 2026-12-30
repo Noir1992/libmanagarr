@@ -9,7 +9,14 @@ public sealed record ConfigureSeerrWebhookRequest(string CallbackUrl);
 
 public sealed class SeerrWebhookService(ISettingsService settings, SeerrClient client, RequestUpdateSignals signals, ArrWebhookOperations operations, WebhookCheck check)
 {
-    public const int EventMask = 4318;
+    private static readonly Dictionary<int, string> Events = new()
+    {
+        [2] = "MEDIA_PENDING", [4] = "MEDIA_APPROVED", [8] = "MEDIA_AVAILABLE", [16] = "MEDIA_FAILED",
+        [32] = "TEST_NOTIFICATION", [64] = "MEDIA_DECLINED", [128] = "MEDIA_AUTO_APPROVED",
+        [256] = "ISSUE_CREATED", [512] = "ISSUE_COMMENT", [1024] = "ISSUE_RESOLVED", [2048] = "ISSUE_REOPENED",
+        [4096] = "MEDIA_AUTO_REQUESTED"
+    };
+    public const int EventMask = 2 | 4 | 8 | 16 | 64 | 128 | 4096;
     public const string Payload = "{\"notification_type\":\"{{notification_type}}\"}";
 
     public async Task<SeerrWebhookStatus> GetAsync(CancellationToken token)
@@ -82,17 +89,20 @@ public sealed class SeerrWebhookService(ISettingsService settings, SeerrClient c
         using IDisposable lease = await settings.BeginUpdateAsync(token);
         var instance = (await settings.GetSnapshotAsync(token)).Seerr;
         if (string.IsNullOrEmpty(instance?.WebhookCallbackUrl)) return;
-        await check.RunAsync(ArrApplicationKind.Seerr, instance.Id, async () =>
+        await check.RunAsync(ArrApplicationKind.Seerr, instance.Id, "Seerr", async () =>
         {
             var remote = await client.GetWebhookAsync(instance, token);
-            if (!IsOwned(remote, instance) || remote["enabled"]?.GetValue<bool>() != true) return false;
+            if (remote["enabled"]?.GetValue<bool>() != true) return new(WebhookIssueReason.WebhookMissing, "Disabled");
+            var failure = WebhookCheckFailure.Configuration(ConfigurationDifferences(remote, instance));
+            if (failure is not null) return failure;
             await VerifyDeliveryAsync(instance, remote, token);
-            return true;
+            return null;
         }, token);
     }
 
-    private async Task VerifyDeliveryAsync(SeerrInstanceSettings instance, JsonObject test, CancellationToken token)
+    private async Task VerifyDeliveryAsync(SeerrInstanceSettings instance, JsonObject remote, CancellationToken token)
     {
+        var test = remote.DeepClone().AsObject();
         string challenge = Guid.NewGuid().ToString("N");
         test["options"]!["jsonPayload"] = new JsonObject
         {
@@ -137,7 +147,7 @@ public sealed class SeerrWebhookService(ISettingsService settings, SeerrClient c
             if (remote["enabled"]?.GetValue<bool>() != false
                 || !string.IsNullOrEmpty(remote["options"]?["webhookUrl"]?.GetValue<string>())
                 || !string.IsNullOrEmpty(remote["options"]?["authHeader"]?.GetValue<string>())
-                || !HasDefaultPayload(remote))
+                || !HasPayload(remote, SeerrWebhookDefaults.Payload))
                 throw new ApiProblemException(502, "Webhook removal was not confirmed", "Seerr did not confirm clearing the webhook URL and authentication header and restoring the default payload.");
         }
         instance.WebhookConfigured = false;
@@ -151,21 +161,40 @@ public sealed class SeerrWebhookService(ISettingsService settings, SeerrClient c
     private static SeerrInstanceSettings RequireInstance(AppSettings current) => current.Seerr
         ?? throw new ApiProblemException(409, "Seerr is not configured", "Configure Seerr first.");
 
-    private static bool HasDefaultPayload(JsonObject remote)
+    private static bool HasPayload(JsonObject remote, string expected)
     {
         if (remote["options"]?["jsonPayload"] is not JsonValue payload || !payload.TryGetValue<string>(out string? json)) return false;
-        try { return JsonNode.DeepEquals(JsonNode.Parse(json), JsonNode.Parse(SeerrWebhookDefaults.Payload)); }
+        try { return JsonNode.DeepEquals(JsonNode.Parse(json), JsonNode.Parse(expected)); }
         catch (System.Text.Json.JsonException) { return false; }
     }
 
+    private static IEnumerable<string> IdentityDifferences(JsonObject remote, SeerrInstanceSettings instance)
+    {
+        if (string.IsNullOrEmpty(instance.WebhookCallbackUrl) || remote["options"]?["webhookUrl"]?.GetValue<string>() != instance.WebhookCallbackUrl)
+            yield return "CallbackUrl";
+        if (!ArrWebhookCredentials.Matches(instance.WebhookSecret, remote["options"]?["authHeader"]?.GetValue<string>()))
+            yield return "Authentication";
+    }
+
+    private static IEnumerable<string> ConfigurationDifferences(JsonObject remote, SeerrInstanceSettings instance)
+    {
+        foreach (var difference in IdentityDifferences(remote, instance)) yield return difference;
+        if (!HasPayload(remote, Payload)) yield return "Payload";
+        int changed = (remote["types"]?.GetValue<int>() ?? 0) ^ EventMask;
+        foreach (var (bit, name) in Events)
+        {
+            if ((changed & bit) == 0) continue;
+            yield return ((EventMask & bit) != 0 ? "EnableEvent:" : "DisableEvent:") + name;
+            changed &= ~bit;
+        }
+        if (changed != 0) yield return "ExtraEvents";
+    }
+
     public static bool IsOwned(JsonObject remote, SeerrInstanceSettings instance) =>
-        !string.IsNullOrEmpty(instance.WebhookCallbackUrl)
-        && remote["options"]?["webhookUrl"]?.GetValue<string>() == instance.WebhookCallbackUrl
-        && ArrWebhookCredentials.Matches(instance.WebhookSecret, remote["options"]?["authHeader"]?.GetValue<string>());
+        !IdentityDifferences(remote, instance).Any();
 
     private static bool IsConfigured(JsonObject remote, SeerrInstanceSettings instance) =>
-        IsOwned(remote, instance) && remote["enabled"]?.GetValue<bool>() == true
-        && remote["types"]?.GetValue<int>() == EventMask;
+        remote["enabled"]?.GetValue<bool>() == true && !ConfigurationDifferences(remote, instance).Any();
 
     private static SeerrWebhookStatus Status(JsonObject remote, SeerrInstanceSettings instance) =>
         new(IsConfigured(remote, instance), !IsOwned(remote, instance)
