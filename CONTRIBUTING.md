@@ -2,7 +2,7 @@
 
 ## Local development
 
-Prerequisites: .NET 10 SDK and Node.js 22 (npm 11).
+Prerequisites: .NET 10 SDK and Node.js 26 (npm 11).
 
 ### Backend
 

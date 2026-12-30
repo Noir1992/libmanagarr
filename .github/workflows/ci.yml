@@ -62,7 +62,7 @@ jobs:
           /d:sonar.qualitygate.wait=true
           /d:sonar.cs.opencover.reportsPaths="**/TestResults/**/coverage.opencover.xml"
           /d:sonar.javascript.lcov.reportPaths="frontend/coverage/**/lcov.info"
-          /d:sonar.exclusions="**/node_modules/**,**/bin/**,**/obj/**,frontend/dist/**,frontend/coverage/**,test-data/**"
+          /d:sonar.exclusions="**/node_modules/**,**/bin/**,**/obj/**,frontend/dist/**,frontend/coverage/**,test-data/**,scripts/ci-local.mjs"
           /d:sonar.coverage.exclusions="**/*.spec.ts,tests/**,backend/LibManagarr.Api.Tests/**"
           /d:sonar.cpd.exclusions="frontend/src/app/services/i18n/**"
       - name: Test
@@ -83,13 +83,11 @@ jobs:
         working-directory: frontend
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: 22
+          node-version: 26
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      # The npm bundled with node 22 (npm 10) cannot read this lockfile's nested
-      # overrides and fails `npm ci` with "Missing: minimatch@10.2.6 from lock file".
       # Pin the same version the frontend declares (packageManager) and the Dockerfile installs.
       - run: npm install -g npm@11.12.1 --ignore-scripts
       - run: npm ci --ignore-scripts

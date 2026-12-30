@@ -52,7 +52,7 @@ async function main() {
     }
   };
   await check('Node.js', async () => {
-    if (Number(process.versions.node.split('.')[0]) < 22) throw new Error('Install Node.js 22 or newer.');
+    if (Number(process.versions.node.split('.')[0]) < 26) throw new Error('Install Node.js 26 or newer.');
   });
   await check('.NET SDK', async () => {
     const sdks = await capture('dotnet', ['--list-sdks']);
@@ -102,7 +102,7 @@ async function main() {
     await check('Docker Compose', async () => {
       await capture('docker', ['compose', 'version']);
     });
-    for (const image of ['mcr.microsoft.com/dotnet/sdk:10.0', 'node:22', versions.images.sonarr, versions.images.radarr]) {
+    for (const image of ['mcr.microsoft.com/dotnet/sdk:10.0', 'node:26', versions.images.sonarr, versions.images.radarr]) {
       await check(`Cached image ${image}`, async () => {
         try {
           await capture('docker', ['image', 'inspect', image, '--format', '{{.Id}}']);
