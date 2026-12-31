@@ -26,15 +26,20 @@ unreachable even when the link works in LibManagarr.
 
 ## Check permissions
 
-Check access as the user running LibManagarr inside the container. A shared group
-or NAS ACL can grant access when the services use different UIDs.
+Check permissions as the user running each service inside its container. A shared
+group or NAS ACL can grant access when the services use different UIDs.
 
-| Location | Access needed by LibManagarr |
-| --- | --- |
-| Media root | Traverse the tree and create and remove the temporary symlink test directory |
-| Movie folders | Traverse directories and read the movie files |
-| Series and specials folders | Traverse directories, create and remove subfolders and links |
-| `/config` and `/app/data` | Read, create, update and delete application files |
+| Service | Location | Required access |
+| --- | --- | --- |
+| LibManagarr | Media root | Traverse the tree and create and remove the temporary symlink test directory |
+| LibManagarr | Movie folders | Traverse directories and read the movie files |
+| LibManagarr | Series and specials folders | Traverse directories, create and remove subfolders and links |
+| LibManagarr | `/config` and `/app/data` | Read, create, update and delete application files |
+| Sonarr | Series and specials folders | Traverse directories and create, move and rename links |
+
+LibManagarr's permission check covers only its own access. If link creation
+succeeds but renaming fails, check Sonarr's write access to both the source
+and destination directories.
 
 ## Create and verify a link
 

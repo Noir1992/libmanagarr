@@ -14,6 +14,11 @@ These examples assume a shared Docker network and matching service names. Use ad
 reachable **from LibManagarr**. In a container, `localhost` points to that container.
 Include any configured URL prefix. Use the service's API key in the key field.
 
+> [!WARNING]
+> HTTP sends API keys and webhook tokens in cleartext. Use the HTTP examples only
+> on a trusted, isolated network. Use HTTPS for both service URLs and webhook
+> addresses whenever traffic crosses an untrusted network.
+
 ## Sonarr and Radarr
 
 1. Add an instance, enter a distinct name, its base URL and API key, then select **Test**.
@@ -38,6 +43,11 @@ refreshes the pending count every 60 seconds.
 
 ## Jellyfin
 
+First [sync Sonarr or Radarr](#sonarr-and-radarr). Watch Trend includes only
+available movies and episodes that match items visible to the selected Jellyfin
+users in the selected libraries. If nothing matches, **Watch Data Sync** fails
+and keeps the previous watch data.
+
 1. Enter the Jellyfin server URL and API key. Test the connection to load the available
    libraries and users.
 2. Select at least one library and one user, then save. Choose only the users whose
@@ -55,7 +65,8 @@ the server URL.
 ## Webhook addresses
 
 The webhook travels in the opposite direction from **Test**. Enter the address of
-**LibManagarr as seen by the sending service**, for example `http://libmanagarr:8080`.
+**LibManagarr as seen by the sending service**, for example `https://hooks.example.org`
+or `http://libmanagarr:8080` on an isolated, trusted Docker network.
 Replace the browser default if the sender cannot reach it. LibManagarr appends the
 event path. For a proxy prefix, see [callback routes and headers](reverse-proxy.md#webhooks).
 

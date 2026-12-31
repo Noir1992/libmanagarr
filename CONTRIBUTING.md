@@ -61,6 +61,15 @@ From the repository root, use Git, the SDK and Node.js prerequisites above, npm 
 container images. The script runs checks on a snapshot that includes uncommitted source
 files and excludes ignored dependencies.
 
+On Windows, run the launcher inside WSL with the prerequisites available there.
+It looks for Git at fixed Unix paths, so a native Windows Git installation on
+`PATH` is insufficient.
+
+Before a full run or an `e2e` run, clear any image override with `unset E2E_APP_IMAGE`.
+If set, the runner skips the application build and tests the named image, which
+may contain older code. Use the override only for deliberate image reuse in
+[direct E2E runs](tests/e2e/README.md#running-locally-windows-and-linux).
+
 ```bash
 node scripts/ci-local.mjs           # all groups
 node scripts/ci-local.mjs backend   # Release build and .NET tests with OpenCover
@@ -74,6 +83,19 @@ Wait for completion and read `tmp/ci/summary.txt` first. For failures, inspect t
 logs in the run directory, fix the cause and repeat the affected groups.
 [README screenshot generation](#readme-screenshots) is a separate step.
 
+### Keep a backend coverage report
+
+Local CI removes its temporary snapshot, including the OpenCover report. To keep
+a report for review, run this command from the repository root.
+
+```bash
+dotnet test backend/LibManagarr.Backend.sln -c Release \
+  --results-directory tmp/coverage/backend --collect:"XPlat Code Coverage" \
+  -- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Format=opencover
+```
+
+Open the latest `tmp/coverage/backend/<run-id>/coverage.opencover.xml`.
+
 ## Pull requests
 
 1. Add tests for changed behavior and failure paths. Review new files and run
@@ -84,9 +106,13 @@ logs in the run directory, fix the cause and repeat the affected groups.
    and frontend LCOV. Confirm changed frontend files appear in
    `frontend/coverage/libmanagarr/lcov.info` after a direct `npm run test:cov` in
    `frontend`. Playwright E2E tests do not contribute to this report.
-4. Describe the change and verification in the PR. Check GitHub Actions and SonarQube
-   Cloud on the pushed commit. For follow-up fixes, rerun affected checks and review
-   coverage again.
+4. Describe the change and verification in the PR. Check GitHub Actions and any
+   SonarQube Cloud analysis for the pushed commit. For follow-up fixes, rerun
+   affected checks and review coverage again.
+
+CI skips the SonarQube scanner for pull requests from forks. Include local
+coverage results in the PR so maintainers can review them. Maintainers should
+verify the quality gate when the changes run in a trusted branch of this repository.
 
 The SonarQube Cloud gate for new code requires at least 80% coverage, at most 3%
 duplicated lines, A ratings for reliability, security and maintainability, and review

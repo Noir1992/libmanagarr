@@ -78,6 +78,11 @@ to the LibManagarr address that **the sending service can reach**. The field use
 address or defaults to the browser's origin. In a container, `localhost` points back to that
 container. Use an HTTP or HTTPS URL without credentials, query parameters or a fragment.
 
+Use HTTPS for callbacks over untrusted networks. HTTP exposes authentication
+headers, including Jellyfin's `X-LibManagarr-Token`, to anyone who can observe
+the traffic. If TLS terminates at the proxy, keep the upstream connection on a
+trusted, isolated network or use HTTPS there too.
+
 LibManagarr appends the event path automatically. Forward each POST to LibManagarr with the
 original JSON body, content type and authentication headers intact.
 
