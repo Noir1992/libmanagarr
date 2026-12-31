@@ -465,7 +465,7 @@ export class LibraryTrendPage implements OnInit {
         xLabels: this.buildXAxisLabels(chartPoints),
       };
     };
-    return { ...windowModel(0, 1), duration, windowModel };
+    return { ...windowModel(0, 1), duration, windowModel, viewportKey: points };
   }
 
   private buildTooltipLines(point: LibraryTrendPoint, chartId: TrendChartSeries): readonly string[] {
@@ -589,7 +589,7 @@ export class LibraryTrendPage implements OnInit {
   }
 
   private formatTimestamp(value: string): string {
-    return this.appSettingsService.formatDate(value);
+    return this.appSettingsService.formatDate(value, 'short');
   }
 
   protected formatNumber(value: number): string {

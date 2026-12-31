@@ -272,6 +272,12 @@ describe('LibraryTrendPage', () => {
     expect(chart.querySelector('.trend-zoom-hint strong')?.textContent).toBe('watch.events');
     expect(line()).not.toBe(initial);
     expect(apiService.fetchLibraryTrendStatistics).not.toHaveBeenCalled();
+
+    const stats = fixture.componentInstance['stats'];
+    stats.set({ ...statisticsResponse, points: [...statisticsResponse.points] });
+    fixture.detectChanges();
+    expect(chart.querySelector('.trend-zoom-hint strong')?.textContent).toBe('watch.hours');
+    expect(line()).toBe(initial);
   });
 
   it('aggregates changes by local day and hour and restores events on zoom', () => {
@@ -297,6 +303,8 @@ describe('LibraryTrendPage', () => {
     expect(hourly.points[2].tooltipLines[2]).toBe('No change');
     const events = media.windowModel!(0, 0.01);
     expect(events.resolution).toBe('watch.events');
+    expect(events.points[0].tooltipLines[0]).not.toBe(events.points[1].tooltipLines[0]);
+    expect(events.xLabels[0].label).not.toBe(events.xLabels[1].label);
     expect(events.points[0].tooltipLines[2]).toContain('+1');
     expect(events.points[1].occurredAt).toBe(points[1].occurredAt);
     const gap = storage.windowModel!(0.2, 0.3);
