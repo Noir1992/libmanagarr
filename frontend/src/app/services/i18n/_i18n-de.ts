@@ -1081,7 +1081,8 @@ export const i18nDe: Record<TranslationKey, string> = {
   'settings.symlinks.browser.cancel': 'Abbrechen',
   'settings.symlinks.browser.select': 'Dieses Verzeichnis auswählen',
   'settings.symlinks.browser.error': 'Das Verzeichnis konnte nicht geladen werden.',
-  'symlinks.disabled': 'Symlinks sind deaktiviert. Aktiviere sie in den Einstellungen, um die Verarbeitung fortzusetzen.',
+  'symlinks.disabled': 'Symlinks sind deaktiviert.',
+  'symlinks.enableInSettings': 'Hier klicken, um Symlinks in den Einstellungen zu aktivieren',
   'symlinks.seriesPathUnavailable':
     'Noch nicht verfügbar. Starte eine Sonarr-Synchronisierung, um den gespeicherten Serienpfad zu aktualisieren.',
   'settings.symlinks.capability.checking': 'Symlink-Unterstützung wird automatisch geprüft...',

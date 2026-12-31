@@ -10,6 +10,7 @@
   color: var(--theme-info-color);
   background: color-mix(in srgb, var(--theme-surface) 90%, var(--theme-info-surface));
   cursor: pointer;
+  text-decoration: none;
 
   &:hover {
     background: color-mix(in srgb, var(--theme-surface) 80%, var(--theme-info-surface));
