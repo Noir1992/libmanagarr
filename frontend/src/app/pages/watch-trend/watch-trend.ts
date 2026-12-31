@@ -1,4 +1,4 @@
-import { watchWindow } from './watch-timeline';
+import { trendWindow } from '../../utils/trend-window';
 import { TrendChartModel, TrendLine, TrendRow } from '../../types/trend-chart/trend-chart';
 import { AppI18nService } from '../../services/app-i18n.service';
 
@@ -96,7 +96,7 @@ export function buildWatchChart(
   function windowModel(start: number, end: number) {
     const from = first + Math.round(start * duration);
     const to = first + Math.round(end * duration);
-    const { samples, resolution } = watchWindow(points, times, from, to);
+    const { samples, resolution } = trendWindow(points, times, from, to);
     const visible = samples.map((point) => ({
       occurredAt: point.occurredAt,
       x: to > from ? 72 + (864 * (Date.parse(point.occurredAt) - from)) / (to - from) : 504,

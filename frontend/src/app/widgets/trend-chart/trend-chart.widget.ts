@@ -56,7 +56,8 @@ export class TrendChartWidget {
   }));
   protected readonly viewport = linkedSignal<TrendChartModel | null, { start: number; end: number }>({
     source: this.chart,
-    computation: (model, previous) => (model?.windowModel && previous ? previous.value : { start: 0, end: 1 }),
+    computation: (model, previous) =>
+      model?.windowModel && previous && model.viewportKey === previous.source?.viewportKey ? previous.value : { start: 0, end: 1 },
   });
   protected readonly zoomed = computed(() => this.viewport().end - this.viewport().start < 1);
   protected readonly canZoomIn = computed(

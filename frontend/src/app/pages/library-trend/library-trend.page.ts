@@ -27,6 +27,7 @@ import { AppI18nService } from '../../services/app-i18n.service';
 import { AppSettingsService } from '../../services/app-settings.service';
 import { LibraryTrendStatisticsApiService } from '../../services/library-trend-statistics-api.service';
 import { TrendChartLabel, TrendChartModel, TrendChartPoint, TrendChartSeries, TrendChartTick } from '../../types/trend-chart/trend-chart';
+import { trendWindow } from '../../utils/trend-window';
 import { buildDefaultHistoryDateRange } from '../../utils/library-trend-date-range-utils';
 import { multiSelectInstanceFilterValues } from '../../utils/filter-utils';
 import { PageFilterWidget } from '../../widgets/page-filter/page-filter.widget';
@@ -423,30 +424,48 @@ export class LibraryTrendPage implements OnInit {
 
     const plotWidth: number = CHART_WIDTH - CHART_PADDING.left - CHART_PADDING.right;
     const plotHeight: number = CHART_HEIGHT - CHART_PADDING.top - CHART_PADDING.bottom;
-    const values: number[] = points.map((point) => this.resolveChartValue(point, chartId));
-    const minValue: number = Math.min(...values);
-    const maxValue: number = Math.max(...values);
-    const chartPoints: TrendChartPoint[] = points.map((point, index) => {
-      const x: number =
-        points.length === 1 ? CHART_PADDING.left + plotWidth / 2 : CHART_PADDING.left + (index / (points.length - 1)) * plotWidth;
-      const value: number = this.resolveChartValue(point, chartId);
-      const y: number = this.resolvePointY(value, minValue, maxValue, plotHeight);
-      return {
-        x,
-        y,
-        color: this.resolvePointColor(this.resolveChartDelta(point, chartId)),
-        tooltipLines: this.buildTooltipLines(point, chartId),
-        occurredAt: point.occurredAt,
-      };
-    });
+    const times = points.map((point) => Date.parse(point.occurredAt));
+    const first = times[0];
+    const duration = times[times.length - 1] - first;
+    const windowModel = (start: number, end: number): TrendChartModel => {
+      const from = first + Math.round(start * duration);
+      const to = first + Math.round(end * duration);
+      const { samples, resolution } = trendWindow(points, times, from, to, {
+        merge: (previous, current) => ({
+          ...current,
+          deltaMediaFileCount: previous.deltaMediaFileCount + current.deltaMediaFileCount,
+          deltaSizeBytes: previous.deltaSizeBytes + current.deltaSizeBytes,
+          isSizeDeltaKnown: previous.isSizeDeltaKnown !== false && current.isSizeDeltaKnown !== false,
+        }),
+        carry: (point) => ({ ...point, deltaMediaFileCount: 0, deltaSizeBytes: 0, isSizeDeltaKnown: true }),
+      });
+      const values = samples.map((point) => this.resolveChartValue(point, chartId));
+      const minValue = Math.min(...values);
+      const maxValue = Math.max(...values);
+      const chartPoints: TrendChartPoint[] = samples.map((point) => {
+        const fraction = to > from ? (Date.parse(point.occurredAt) - from) / (to - from) : 0.5;
+        const x = CHART_PADDING.left + fraction * plotWidth;
+        const value: number = this.resolveChartValue(point, chartId);
+        const y: number = this.resolvePointY(value, minValue, maxValue, plotHeight);
+        return {
+          x,
+          y,
+          color: this.resolvePointColor(this.resolveChartDelta(point, chartId)),
+          tooltipLines: this.buildTooltipLines(point, chartId),
+          occurredAt: point.occurredAt,
+        };
+      });
 
-    return {
-      points: chartPoints,
-      linePath: this.buildLinePath(chartPoints),
-      areaPath: this.buildAreaPath(chartPoints, plotHeight),
-      yTicks: this.buildYAxisTicks(minValue, maxValue, plotHeight, chartId),
-      xLabels: this.buildXAxisLabels(chartPoints),
+      return {
+        resolution: this.i18n.t(`watch.${resolution}`),
+        points: chartPoints,
+        linePath: this.buildLinePath(chartPoints),
+        areaPath: this.buildAreaPath(chartPoints, plotHeight),
+        yTicks: this.buildYAxisTicks(minValue, maxValue, plotHeight, chartId),
+        xLabels: this.buildXAxisLabels(chartPoints),
+      };
     };
+    return { ...windowModel(0, 1), duration, windowModel, viewportKey: points };
   }
 
   private buildTooltipLines(point: LibraryTrendPoint, chartId: TrendChartSeries): readonly string[] {
@@ -570,7 +589,7 @@ export class LibraryTrendPage implements OnInit {
   }
 
   private formatTimestamp(value: string): string {
-    return this.appSettingsService.formatDate(value);
+    return this.appSettingsService.formatDate(value, 'short');
   }
 
   protected formatNumber(value: number): string {

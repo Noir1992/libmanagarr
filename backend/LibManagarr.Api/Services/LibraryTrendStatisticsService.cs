@@ -70,11 +70,6 @@ public sealed class LibraryTrendStatisticsService
         };
     }
 
-    private static DateTime GetUtcDayBucket(DateTimeOffset value)
-    {
-        return value.UtcDateTime.Date;
-    }
-
     private static List<LibraryHistoryPoint> BuildPoints(IReadOnlyList<LibraryChangeHistoryEntry> entries,
         IReadOnlyList<LibraryStorageAdjustment> adjustments)
     {
@@ -82,16 +77,16 @@ public sealed class LibraryTrendStatisticsService
         int totalCount = 0;
         long totalSizeBytes = 0;
 
-        var eventsByDay = entries.GroupBy(entry => GetUtcDayBucket(entry.OccurredAt)).ToDictionary(group => group.Key, group => group.ToArray());
-        var adjustmentsByDay = adjustments.GroupBy(adjustment => GetUtcDayBucket(adjustment.At))
+        var eventsByTime = entries.GroupBy(entry => entry.OccurredAt).ToDictionary(group => group.Key, group => group.ToArray());
+        var adjustmentsByTime = adjustments.GroupBy(adjustment => adjustment.At)
             .ToDictionary(group => group.Key, group => group.Sum(adjustment => adjustment.SizeBytes));
-        foreach (DateTime day in eventsByDay.Keys.Union(adjustmentsByDay.Keys).Order())
+        foreach (DateTimeOffset timestamp in eventsByTime.Keys.Union(adjustmentsByTime.Keys).Order())
         {
-            LibraryChangeHistoryEntry[] dayEntries = eventsByDay.GetValueOrDefault(day) ?? [];
+            LibraryChangeHistoryEntry[] simultaneousEntries = eventsByTime.GetValueOrDefault(timestamp) ?? [];
             int deltaCount = 0;
-            long deltaSizeBytes = adjustmentsByDay.GetValueOrDefault(day);
+            long deltaSizeBytes = adjustmentsByTime.GetValueOrDefault(timestamp);
 
-            foreach (LibraryChangeHistoryEntry entry in dayEntries)
+            foreach (LibraryChangeHistoryEntry entry in simultaneousEntries)
             {
                 deltaCount += entry.ChangeType switch
                 {
@@ -108,11 +103,11 @@ public sealed class LibraryTrendStatisticsService
 
             points.Add(new LibraryHistoryPoint
             {
-                OccurredAt = new DateTimeOffset(day, TimeSpan.Zero),
+                OccurredAt = timestamp,
                 MediaFileCount = totalCount,
                 TotalSizeBytes = totalSizeBytes,
                 DeltaMediaFileCount = deltaCount,
-                IsSizeDeltaKnown = !adjustmentsByDay.ContainsKey(day) && dayEntries.All(entry => entry.IsSizeDeltaKnown && entry.EventType != LibraryInventoryHistoryBuilder.EventType),
+                IsSizeDeltaKnown = !adjustmentsByTime.ContainsKey(timestamp) && simultaneousEntries.All(entry => entry.IsSizeDeltaKnown && entry.EventType != LibraryInventoryHistoryBuilder.EventType),
                 DeltaSizeBytes = deltaSizeBytes
             });
         }
