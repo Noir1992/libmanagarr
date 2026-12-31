@@ -51,6 +51,23 @@ describe('SymlinkLiveService', () => {
     vi.useRealTimers();
   });
 
+  it('refreshes notifications independently and retries only the failed areas', async () => {
+    const library = vi.fn().mockRejectedValueOnce(new Error('offline'));
+    const issues = vi.fn();
+    live.start();
+    live.activatePage();
+    symlinks.refreshAreas.mockRejectedValueOnce(new Error('unavailable'));
+    live.subscribeArea('library', library);
+    live.subscribeArea('webhookIssues', issues);
+    Stream.instances[0].onopen?.();
+    await advance(150);
+    expect(issues).toHaveBeenCalledOnce();
+    await advance(1000);
+    expect(issues).toHaveBeenCalledOnce();
+    expect(library).toHaveBeenCalledTimes(2);
+    expect(symlinks.refreshAreas).toHaveBeenCalledTimes(2);
+  });
+
   it('refreshes webhook issues on connection and retries a failed update', async () => {
     const refresh = vi.fn().mockResolvedValue(undefined);
     live.start();
@@ -216,6 +233,30 @@ describe('SymlinkLiveService', () => {
     expect(symlinks.refreshCount).toHaveBeenCalledTimes(1);
     live.stop();
     expect(Stream.instances[0].close).toHaveBeenCalled();
+  });
+
+  it.each([
+    ['settings', 1],
+    ['suggestions', 1],
+    ['rejections', 0],
+  ] as const)('checks the count only when needed after an isolated %s change', async (area, count) => {
+    live.start();
+    const stream = Stream.instances[0];
+    stream.send([], 0);
+    await advance(150);
+    symlinks.refreshCount.mockClear();
+    stream.send([area]);
+    await advance(150);
+    expect(symlinks.refreshCount).toHaveBeenCalledTimes(count);
+  });
+
+  it('does not refresh counts after a session ends during a symlink read', async () => {
+    symlinks.refreshAreas.mockImplementationOnce(async () => live.stop());
+    live.start();
+    live.activatePage();
+    await advance(150);
+    expect(symlinks.refreshAreas).toHaveBeenCalledOnce();
+    expect(symlinks.refreshCount).not.toHaveBeenCalled();
   });
 
   it('coalesces changes and performs another read for events arriving during a read', async () => {

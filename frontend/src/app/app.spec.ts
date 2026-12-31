@@ -1,3 +1,5 @@
+import { AppSettingsService } from './services/app-settings.service';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivityService } from './services/activity.service';
 import { WebhookIssuesService } from './services/webhook-issues.service';
 import { MatTooltip } from '@angular/material/tooltip';
@@ -238,6 +240,7 @@ describe('App', () => {
   it('combines live activity and release dots in the tab icon and restores the logo on sign-out', async () => {
     const auth = signal<'anonymous' | 'authenticated'>('anonymous');
     TestBed.overrideProvider(AuthService, { useValue: { state: auth } });
+    vi.spyOn(TestBed.inject(AppSettingsService), 'loadInstances').mockResolvedValue(undefined);
     const requests = TestBed.inject(RequestLiveService);
     const queue = TestBed.inject(QueueLiveService);
     for (const live of [requests, queue, TestBed.inject(SymlinkLiveService)]) {
@@ -396,6 +399,34 @@ describe('App', () => {
     fixture.detectChanges();
 
     expect(isNavigationOpen(fixture)).toBe(true);
+  });
+
+  it.each([true, false])('loads names for notifications on sign-in and tolerates missing metadata (available=%s)', async (available) => {
+    stubNarrowViewport(false);
+    const auth = signal<'anonymous' | 'authenticated'>('anonymous');
+    TestBed.configureTestingModule({ providers: [provideHttpClientTesting()] });
+    TestBed.overrideProvider(AuthService, { useValue: { state: auth } });
+    const http = TestBed.inject(HttpTestingController);
+    const live = TestBed.inject(SymlinkLiveService);
+    for (const service of [live, TestBed.inject(RequestLiveService), TestBed.inject(QueueLiveService)]) {
+      vi.spyOn(service, 'start').mockImplementation(() => undefined);
+    }
+    const subscribe = vi.spyOn(live, 'subscribeArea');
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    http.expectNone('/api/settings/instances');
+    auth.set('authenticated');
+    fixture.detectChanges();
+    const metadata = http.expectOne('/api/settings/instances');
+    const refresh = subscribe.mock.calls[0][1]();
+    http.expectOne('/api/settings/webhook-issues').flush([{ kind: 'Sonarr', instanceId: 'one', reason: 'WebhookMissing' }]);
+    await refresh;
+    if (available) metadata.flush({ sonarrInstances: [{ id: 'one', name: 'Series' }], radarrInstances: [] });
+    else metadata.flush(null, { status: 503, statusText: 'Unavailable' });
+    await fixture.whenStable();
+    fixture.nativeElement.querySelector('.notification-toggle').click();
+    await fixture.whenStable();
+    expect(document.querySelector('[role="menu"]')?.textContent).toContain(available ? 'Sonarr · Series' : 'Sonarr · one');
   });
 
   it('keeps the open notification menu and indicator in sync with current items', async () => {

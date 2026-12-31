@@ -159,14 +159,33 @@ export class SymlinkLiveService {
     }, this.readDelay);
   }
 
-  private refreshSubscribers(areas: Set<string>): Promise<void> {
-    // Keep subscribers in registration order. A full library read includes downloads.
-    let pending = Promise.resolve();
+  private async refreshSymlinks(areas: Set<string>, session: number): Promise<void> {
+    if (this.pageActive) await this.symlinks.refreshAreas(areas);
+    if (session !== this.session) return;
+    if (areas.has('count') || areas.has('suggestions') || areas.has('settings')) await this.symlinks.refreshCount(true);
+  }
+
+  private async refreshAreas(areas: Set<string>, session: number): Promise<Set<string>> {
+    const failed = new Set<string>();
+    const pending: Promise<void>[] = [];
+    const run = async (affected: Iterable<string>, refresh: () => void | Promise<void>) => {
+      try {
+        await refresh();
+      } catch {
+        for (const area of affected) failed.add(area);
+      }
+    };
+
+    const symlinkAreas = new Set([...areas].filter((area) => SYMLINK_AREAS.has(area)));
+    if (symlinkAreas.size) pending.push(run(symlinkAreas, () => this.refreshSymlinks(symlinkAreas, session)));
+
     for (const area of areas) {
+      // A full library read includes downloads.
       if (area === 'downloads' && areas.has('library') && this.subscribers.has('library')) continue;
-      for (const refresh of this.subscribers.get(area) ?? []) pending = pending.then(refresh);
+      for (const refresh of this.subscribers.get(area) ?? []) pending.push(run([area], refresh));
     }
-    return pending;
+    await Promise.all(pending);
+    return failed;
   }
 
   private async flush(): Promise<void> {
@@ -178,15 +197,10 @@ export class SymlinkLiveService {
     this.activeAreas = areas;
     try {
       console.debug('Refreshing symlink areas', [...areas]);
-      const symlinkAreas = new Set([...areas].filter((area) => SYMLINK_AREAS.has(area)));
-      if (this.pageActive && symlinkAreas.size) await this.symlinks.refreshAreas(symlinkAreas);
-      await this.refreshSubscribers(areas);
+      const failed = await this.refreshAreas(areas, session);
       if (session !== this.session) return;
-      if (areas.has('count') || areas.has('suggestions') || areas.has('settings')) await this.symlinks.refreshCount(true);
-      this.readDelay = 150;
-    } catch {
-      this.readDelay = Math.min(Math.max(1000, this.readDelay * 2), 30000);
-      if (session === this.session) for (const area of areas) this.dirty.add(area);
+      this.readDelay = failed.size ? Math.min(Math.max(1000, this.readDelay * 2), 30000) : 150;
+      for (const area of failed) this.dirty.add(area);
     } finally {
       this.reading = false;
       this.activeAreas = new Set();
