@@ -24,6 +24,7 @@ export type TrendChartLabel = {
 };
 
 export type TrendChartModel = {
+  viewportKey?: object;
   duration?: number;
   resolution?: string;
   windowModel?: (start: number, end: number) => Pick<TrendChartModel, 'points' | 'xLabels' | 'resolution'>;

@@ -257,6 +257,60 @@ describe('LibraryTrendPage', () => {
     return page;
   }
 
+  it('updates the displayed resolution and line when zooming without refetching', async () => {
+    fixture.detectChanges();
+    await TestBed.inject(AppSettingsService).loadInstances();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const chart: HTMLElement = fixture.nativeElement.querySelector('app-trend-chart-widget');
+    const line = () => chart.querySelector('.trend-line')?.getAttribute('d');
+    const initial = line();
+    expect(chart.querySelector('.trend-zoom-hint strong')?.textContent).toBe('watch.hours');
+    apiService.fetchLibraryTrendStatistics.mockClear();
+    chart.querySelectorAll('button')[1].click();
+    fixture.detectChanges();
+    expect(chart.querySelector('.trend-zoom-hint strong')?.textContent).toBe('watch.events');
+    expect(line()).not.toBe(initial);
+    expect(apiService.fetchLibraryTrendStatistics).not.toHaveBeenCalled();
+
+    const stats = fixture.componentInstance['stats'];
+    stats.set({ ...statisticsResponse, points: [...statisticsResponse.points] });
+    fixture.detectChanges();
+    expect(chart.querySelector('.trend-zoom-hint strong')?.textContent).toBe('watch.hours');
+    expect(line()).toBe(initial);
+  });
+
+  it('aggregates changes by local day and hour and restores events on zoom', () => {
+    const page = fixture.componentInstance;
+    const points = [0, 10, 120, 20 * 1440].map((minutes, index) => ({
+      occurredAt: new Date(2026, 4, 1, 10, minutes).toISOString(),
+      mediaFileCount: index + 1,
+      totalSizeBytes: (index + 1) * 100,
+      deltaMediaFileCount: 1,
+      deltaSizeBytes: 100,
+      isSizeDeltaKnown: index !== 0,
+    }));
+    const media = page['buildChartModel'](points, 'media')!;
+    const storage = page['buildChartModel'](points, 'storage')!;
+    expect(media.resolution).toBe('watch.days');
+    expect(media.points).toHaveLength(2);
+    expect(media.points[0].tooltipLines[2]).toContain('+3');
+    expect(storage.points[0].tooltipLines[2]).toBe('Unknown');
+    const hourly = media.windowModel!(0, 0.1);
+    expect(hourly.resolution).toBe('watch.hours');
+    expect(hourly.points[0].tooltipLines[2]).toContain('+2');
+    expect(hourly.points[1].occurredAt).toBe(points[2].occurredAt);
+    expect(hourly.points[2].tooltipLines[2]).toBe('No change');
+    const events = media.windowModel!(0, 0.01);
+    expect(events.resolution).toBe('watch.events');
+    expect(events.points[0].tooltipLines[0]).not.toBe(events.points[1].tooltipLines[0]);
+    expect(events.xLabels[0].label).not.toBe(events.xLabels[1].label);
+    expect(events.points[0].tooltipLines[2]).toContain('+1');
+    expect(events.points[1].occurredAt).toBe(points[1].occurredAt);
+    const gap = storage.windowModel!(0.2, 0.3);
+    expect(gap.points.map((point) => point.tooltipLines[2])).toEqual(['No change', 'No change']);
+  });
+
   it('shows an unknown update size separately from an unchanged size and a reduction', async () => {
     const unknown = {
       ...buildHistoryEntry('2026-05-02T12:00:00.000Z'),

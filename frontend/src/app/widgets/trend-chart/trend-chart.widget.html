@@ -92,10 +92,10 @@
   <div class="card-content" [class.with-table]="chart()?.table">
     @if (displayChart(); as chartModel) {
       <p class="trend-zoom-hint">
+        @if (chartModel.resolution) {
+          <strong>{{ chartModel.resolution }}</strong> ·
+        }
         @if (chartModel.table) {
-          @if (chartModel.resolution) {
-            <strong>{{ chartModel.resolution }}</strong> ·
-          }
           <span class="tap-hint">{{ i18n.t('watch.tap') }}</span>
         }
         <span class="zoom-hint">{{ zoomLabels().hint }}</span>

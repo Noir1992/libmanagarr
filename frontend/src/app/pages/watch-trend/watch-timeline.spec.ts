@@ -1,4 +1,5 @@
-import { expandTimeline, watchWindow } from './watch-timeline';
+import { expandTimeline } from './watch-timeline';
+import { trendWindow } from '../../utils/trend-window';
 import { WatchPoint } from './watch-trend';
 
 describe('Watch timeline', () => {
@@ -35,11 +36,11 @@ describe('Watch timeline', () => {
     const times = [0, 5, 45, 65, 125].map((minute) => new Date(2026, 0, 1, 7, minute).getTime());
     const points = times.map((t) => ({ ...point, occurredAt: new Date(t).toISOString() }));
     const day = 86400000;
-    const window = (end: number) => watchWindow(points, times, times[0], end);
+    const window = (end: number) => trendWindow(points, times, times[0], end);
     expect(window(times[0] + 15 * day).samples[0]).toBe(points[4]);
     expect(window(times[0] + day).samples.slice(0, 3)).toEqual([points[2], points[3], points[4]]);
     expect(window(times[4]).samples).toEqual(points);
-    const gap = watchWindow(points, times, times[1] + 1000, times[1] + 60000);
+    const gap = trendWindow(points, times, times[1] + 1000, times[1] + 60000);
     expect(gap.samples.map((row) => Date.parse(row.occurredAt))).toEqual([times[1] + 1000, times[1] + 60000]);
   });
 });
