@@ -173,6 +173,7 @@ export class App implements OnInit, OnDestroy {
       onCleanup(() => {
         unsubscribe();
         this.webhookIssues.clear();
+        this.settings.clearInstances();
         this.symlinkLive.stop();
         this.requestLive.stop();
         this.queueLive.stop();

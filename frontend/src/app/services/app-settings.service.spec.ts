@@ -51,6 +51,44 @@ describe('AppSettingsService', () => {
     await pending;
   }
 
+  it('shares instance reads and allows a new attempt after a failed request', async () => {
+    const first = service.loadInstances();
+    expect(service.loadInstances()).toBe(first);
+    http.expectOne('/api/settings/instances').flush(null, { status: 503, statusText: 'Unavailable' });
+    await expect(first).rejects.toThrow();
+    await loadInstances();
+    expect(service.sonarrInstances()).toEqual([instance()]);
+  });
+
+  it('discards late instance responses after sign-out without clearing the next session request', async () => {
+    await loadInstances();
+    const first = service.loadInstances();
+    const stale = http.expectOne('/api/settings/instances');
+    service.clearInstances();
+    const next = service.loadInstances();
+    stale.flush({ sonarrInstances: [instance()], radarrInstances: [instance()] });
+    await first;
+    expect(service.sonarrInstances()).toEqual([]);
+    expect(service.radarrInstances()).toEqual([]);
+    expect(service.loadInstances()).toBe(next);
+    http.expectOne('/api/settings/instances').flush({ sonarrInstances: [], radarrInstances: [instance('new')] });
+    await next;
+    expect(service.radarrInstances()).toEqual([instance('new')]);
+  });
+
+  it.each(['save', 'delete'])('ignores a stale instance read after a successful %s', async (operation) => {
+    await loadInstances();
+    const pending = service.loadInstances();
+    const stale = http.expectOne('/api/settings/instances');
+    const change =
+      operation === 'save' ? service.saveSonarrInstance(0, { ...instance(), name: 'Changed' }) : service.deleteSonarrInstance(0);
+    http.expectOne('/api/settings/Sonarr/0').flush(null);
+    await change;
+    stale.flush({ sonarrInstances: [instance()], radarrInstances: [] });
+    await pending;
+    expect(service.sonarrInstances().map((item) => item.name)).toEqual(operation === 'save' ? ['Changed'] : []);
+  });
+
   it('refreshes the busy state after a concurrent sync wins', async () => {
     TestBed.inject(ActivityService).start();
     const pending = service.syncInstance('Sonarr', 's1');
