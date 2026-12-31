@@ -1081,7 +1081,8 @@ export const i18nFr: Record<TranslationKey, string> = {
   'settings.symlinks.browser.cancel': 'Annuler',
   'settings.symlinks.browser.select': 'Sélectionner ce dossier',
   'settings.symlinks.browser.error': 'Impossible de charger le dossier.',
-  'symlinks.disabled': 'Les liens symboliques sont désactivés. Activez-les dans les paramètres pour reprendre le traitement.',
+  'symlinks.disabled': 'Les liens symboliques sont désactivés.',
+  'symlinks.enableInSettings': 'Cliquez ici pour activer les liens symboliques dans les paramètres',
   'symlinks.seriesPathUnavailable': 'Pas encore disponible. Lancez une synchronisation Sonarr pour actualiser le chemin de la série.',
   'settings.symlinks.capability.checking': 'Vérification automatique des liens symboliques...',
   'settings.symlinks.capability.required':

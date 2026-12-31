@@ -8,11 +8,12 @@
 
   <section class="page-content">
     @if (!featureEnabled()) {
-      <output class="configuration-hint">
-        <span>{{ t('symlinks.disabled') }}</span>
-        <a mat-stroked-button class="secondary-button" routerLink="/settings" [queryParams]="{ tab: 'symlinks' }">{{
-          t('settings.title')
-        }}</a>
+      <output>
+        <app-no-arr-instances-configured-section
+          messageKey="symlinks.disabled"
+          actionKey="symlinks.enableInSettings"
+          settingsTab="symlinks"
+        />
       </output>
     } @else {
       <div class="list-controls">
