@@ -1178,7 +1178,7 @@ describe('SymlinksPage', () => {
 
     expect(element.querySelector('.configuration-hint')?.textContent).toContain('Configure the shared media directory');
   });
-  it('shows only the disabled notice and a settings link below the description when symlinks are off', () => {
+  it('shows only the disabled empty state linking to the settings when symlinks are off', () => {
     stub.settings.set(createSettings({ enabled: false }));
     stub.suggestions.set([createSuggestion()]);
     stub.links.set([createLink()]);
@@ -1187,14 +1187,15 @@ describe('SymlinksPage', () => {
     expect(element.querySelector('.page-description')).not.toBeNull();
     const content = element.querySelector('.page-content')!;
     expect(content.children).toHaveLength(1);
-    expect(content.querySelector('output')?.textContent).toContain('Symlinks are disabled. Enable them in Settings to resume processing.');
+    expect(content.querySelector('output app-no-arr-instances-configured-section')).not.toBeNull();
     expect(content.querySelector('.list-controls')).toBeNull();
     expect(content.querySelector('app-page-filter')).toBeNull();
     expect(content.querySelector('.card')).toBeNull();
     const settingsLink = content.querySelector('a')!;
-    expect(settingsLink.textContent?.trim()).toBe('Settings');
+    expect(settingsLink.textContent).toContain('Symlinks are disabled.');
+    expect(settingsLink.textContent).toContain('Click here to enable symlinks in Settings');
     expect(settingsLink.getAttribute('href')).toBe('/settings?tab=symlinks');
-    expect(settingsLink.classList.contains('mat-mdc-outlined-button')).toBe(true);
+    expect(settingsLink.classList.contains('no-arr-instances-configured-state')).toBe(true);
     stub.settings.set(createSettings({ enabled: true }));
     fixture.detectChanges();
     expect(element.querySelector('.list-controls')).not.toBeNull();

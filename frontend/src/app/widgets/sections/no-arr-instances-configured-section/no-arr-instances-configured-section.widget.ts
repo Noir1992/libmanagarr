@@ -15,4 +15,5 @@ export class NoArrInstancesConfiguredSectionWidget {
   protected readonly i18n = inject(AppI18nService);
   readonly messageKey = input<TranslationKey>('common.noArrInstances');
   readonly actionKey = input<TranslationKey>('common.goToArrInstanceSettings');
+  readonly settingsTab = input('connections');
 }

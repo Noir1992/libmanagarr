@@ -32,6 +32,7 @@ import { SymlinkActionState, SymlinkService } from '../../services/symlink.servi
 import { TranslationKey } from '../../services/i18n/_i18n-key';
 import { LoadingErrorSectionWidget } from '../../widgets/sections/loading-error-section/loading-error-section.widget';
 import { LoadingSectionWidget } from '../../widgets/sections/loading-section/loading-section.widget';
+import { NoArrInstancesConfiguredSectionWidget } from '../../widgets/sections/no-arr-instances-configured-section/no-arr-instances-configured-section.widget';
 import { ConfirmSymlinkDialogComponent, ConfirmSymlinkDialogData } from './confirm-symlink-dialog/confirm-symlink-dialog.component';
 import { RejectSymlinkDialogComponent, RejectSymlinkDialogData } from './reject-symlink-dialog/reject-symlink-dialog.component';
 import { EditSymlinkDialogComponent } from './edit-symlink-dialog/edit-symlink-dialog.component';
@@ -63,6 +64,7 @@ import {
     AppDatePipe,
     LoadingErrorSectionWidget,
     LoadingSectionWidget,
+    NoArrInstancesConfiguredSectionWidget,
   ],
   templateUrl: './symlinks.page.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
