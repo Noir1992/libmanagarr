@@ -1,0 +1,24 @@
+<button
+  type="button"
+  mat-icon-button
+  class="notification-toggle"
+  [class.has-notifications]="notifications().length > 0"
+  [attr.aria-label]="notificationTitle() + ' (' + notifications().length + ')'"
+  [matMenuTriggerFor]="notificationMenu"
+>
+  <mat-icon class="material-symbols-outlined">notifications</mat-icon>
+</button>
+<mat-menu #notificationMenu="matMenu" [aria-label]="notificationTitle()">
+  @for (entry of notifications(); track entry.id) {
+    <a mat-menu-item routerLink="/settings" [queryParams]="{ tab: entry.tab }" (click)="navigate.emit()">
+      <mat-icon class="material-symbols-outlined">{{ entry.icon }}</mat-icon>
+      <strong class="notification-title">{{ entry.title }}</strong>
+      {{ entry.detail }}
+      @if (entry.running) {
+        <progress [attr.aria-label]="entry.title"></progress>
+      }
+    </a>
+  } @empty {
+    <button type="button" mat-menu-item disabled>{{ notificationEmpty() }}</button>
+  }
+</mat-menu>

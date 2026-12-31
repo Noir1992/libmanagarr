@@ -1,3 +1,5 @@
+import { ActivityService } from './services/activity.service';
+import { WebhookIssuesService } from './services/webhook-issues.service';
 import { MatTooltip } from '@angular/material/tooltip';
 import { tooltipMessage } from './testing/tooltip-message';
 import { SymlinkService } from './services/symlink.service';
@@ -377,7 +379,7 @@ describe('App', () => {
     const navigationItem: Element | null = compiled.querySelector('.navigation-item');
     const logoutButton: Element | null = compiled.querySelector('.navigation-logout');
 
-    expect(compiled.querySelector('.app-sidebar > .app-header .app-logo + .app-title + .navigation-toggle')).toBeTruthy();
+    expect(compiled.querySelector('.app-sidebar > .app-header .app-logo + .app-title + app-notification-menu')).toBeTruthy();
     expect(compiled.querySelectorAll('.main-navigation > hr')).toHaveLength(2);
     expect(compiled.querySelector('a[href="/calendar"] + hr + a[href="/requests"]')).toBeTruthy();
     expect(compiled.querySelector('a[href="/symlinks"] + hr + a[href="/logs"]')).toBeTruthy();
@@ -394,6 +396,48 @@ describe('App', () => {
     fixture.detectChanges();
 
     expect(isNavigationOpen(fixture)).toBe(true);
+  });
+
+  it('keeps the open notification menu and indicator in sync with current items', async () => {
+    stubNarrowViewport(false);
+    const activities = signal<ReturnType<ActivityService['activities']>>([]);
+    const issues = signal<ReturnType<WebhookIssuesService['issues']>>([]);
+    TestBed.overrideProvider(ActivityService, { useValue: { activities } });
+    TestBed.overrideProvider(WebhookIssuesService, { useValue: { issues } });
+    const fixture = TestBed.createComponent(App);
+    await fixture.whenStable();
+    const root: HTMLElement = fixture.nativeElement;
+    const bell = root.querySelector<HTMLButtonElement>('.notification-toggle')!;
+    const title = root.querySelector<HTMLElement>('.app-title')!;
+    expect(title.scrollWidth).toBeLessThanOrEqual(title.clientWidth);
+    expect(bell.classList.contains('has-notifications')).toBe(false);
+    activities.set([
+      { type: 'task', taskKey: 'webhookCheck', state: 'running' },
+      { type: 'instanceSync', kind: 'Sonarr', instanceId: 'one', state: 'queued' },
+    ]);
+    await fixture.whenStable();
+    expect(bell.classList.contains('has-notifications')).toBe(true);
+    bell.click();
+    await fixture.whenStable();
+    const menu = document.querySelector<HTMLElement>('[role="menu"]')!;
+    expect(menu.textContent).toContain('Webhook check');
+    expect(menu.textContent).toContain('Sync queued');
+    expect(menu.querySelectorAll('progress')).toHaveLength(1);
+    expect(menu.querySelector('a')?.href).toContain('/settings?tab=tasks');
+    activities.set([{ type: 'instanceSync', kind: 'Radarr', instanceId: 'two', state: 'running' }]);
+    issues.set([{ kind: 'Seerr', instanceId: 's', reason: 'WebhookMissing', detail: null, firstDetectedAt: '', lastCheckedAt: '' }]);
+    await fixture.whenStable();
+    expect(menu.textContent).toContain('Sync in progress');
+    expect(menu.textContent).toContain('Webhook missing or disabled');
+    activities.set([]);
+    await fixture.whenStable();
+    expect(bell.classList.contains('has-notifications')).toBe(true);
+    expect(menu.querySelector('progress')).toBeNull();
+    issues.set([]);
+    await fixture.whenStable();
+    expect(menu.textContent).toContain('No active notifications or tasks');
+    expect(menu.querySelector('a')).toBeNull();
+    expect(bell.classList.contains('has-notifications')).toBe(false);
   });
 
   it('shows the mobile header above the page while the drawer is closed', async () => {

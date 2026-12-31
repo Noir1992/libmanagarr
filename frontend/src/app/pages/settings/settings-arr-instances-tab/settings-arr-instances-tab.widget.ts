@@ -1,6 +1,5 @@
 import { RemoveJellyfinChoice, RemoveJellyfinData, RemoveJellyfinDialog } from './jellyfin/remove-jellyfin-dialog/remove-jellyfin.dialog';
 import { WebhookIssuesService } from '../../../services/webhook-issues.service';
-import { WebhookIssue } from '../../../interfaces/settings/webhook-issue';
 import { FeedbackIconWidget } from '../../../widgets/feedback-icon/feedback-icon.widget';
 import { InfoIconWidget } from '../../../widgets/info-icon/info-icon.widget';
 import { NgOptimizedImage } from '@angular/common';
@@ -58,7 +57,7 @@ export class SettingsArrInstancesTabWidget implements OnInit {
   protected readonly loaded = signal(false);
   protected readonly failed = signal(false);
   private readonly issueService = inject(WebhookIssuesService);
-  private readonly issues = signal<WebhookIssue[]>([]);
+  private readonly issues = this.issueService.issues;
 
   protected warning(kind: ConnectionKind, id: string): string | undefined {
     const issue = this.issues().find((item) => item.kind === kind && item.instanceId === id);
@@ -75,7 +74,7 @@ export class SettingsArrInstancesTabWidget implements OnInit {
   }
 
   private async loadIssues(): Promise<void> {
-    this.issues.set(await this.issueService.load().catch(() => []));
+    await this.issueService.load().catch(() => undefined);
   }
 
   private editor?: ConnectionDialog;

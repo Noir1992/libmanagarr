@@ -40,17 +40,25 @@ public sealed class ScheduledTaskStoreTests : IDisposable
     [Fact]
     public async Task WebhookStoreCreatesMissingTableAndPreservesFirstDetection()
     {
-        var store = new SqliteWebhookIssueStore(Paths, new BackupOperationCoordinator(clock));
+        SymlinkChangeHub changes = new();
+        using var subscription = changes.Subscribe();
+        Assert.Contains("webhookIssues", (await subscription.Reader.ReadAsync()).Areas);
+        var store = new SqliteWebhookIssueStore(Paths, new BackupOperationCoordinator(clock), changes);
         Assert.Empty(await store.GetAllAsync(default));
         var now = clock.GetUtcNow();
         WebhookIssue issue = new(ArrApplicationKind.Radarr, "id", WebhookIssueReason.WebhookMissing, null, now, now);
         await store.SaveAsync(issue, default);
+        Assert.True(subscription.Reader.TryRead(out var saved));
+        Assert.Equal(["webhookIssues"], saved.Areas);
         Assert.Equal(issue, Assert.Single(await store.GetAllAsync(default)));
         var later = now.AddDays(1);
         var changed = issue with { Reason = WebhookIssueReason.RequestRejected, Detail = "HTTP 400", LastCheckedAt = later };
         await store.SaveAsync(changed with { FirstDetectedAt = later }, default);
         Assert.Equal(changed, Assert.Single(await store.GetAllAsync(default)));
         await store.DeleteAsync(issue.Kind, issue.InstanceId, default);
+        Assert.Equal(3, changes.Revision);
+        await store.DeleteAsync(issue.Kind, issue.InstanceId, default);
+        Assert.Equal(3, changes.Revision);
         Assert.Empty(await store.GetAllAsync(default));
     }
 

@@ -14,7 +14,13 @@ import { RemoveConnectionDialog } from './remove-connection-dialog';
 
 describe('SettingsArrInstancesTabWidget', () => {
   const instance = { id: 'a', name: 'Movies', baseUrl: 'https://movies', apiKey: 'secret' };
-  const issues = { load: vi.fn() };
+  const fetchIssues = vi.fn();
+  const issues = {
+    issues: vi.fn(),
+    load: async () => {
+      issues.issues.mockReturnValue(await fetchIssues());
+    },
+  };
   const settings = {
     formatDate: () => '12:30',
     loadInstances: vi.fn(),
@@ -61,7 +67,8 @@ describe('SettingsArrInstancesTabWidget', () => {
   }
   beforeEach(() => {
     vi.resetAllMocks();
-    issues.load.mockResolvedValue([]);
+    issues.issues.mockReturnValue([]);
+    fetchIssues.mockResolvedValue([]);
     jellyfin.servers.mockReturnValue([]);
     settings.seerrInstance.mockReturnValue({ ...instance, id: 's' });
     open.mockReturnValue({ afterClosed: () => of(undefined) });
@@ -82,7 +89,7 @@ describe('SettingsArrInstancesTabWidget', () => {
   });
 
   it('shows an accessible warning next to the On badge until the dialog closes after repair', async () => {
-    issues.load.mockResolvedValueOnce([{ kind: 'Sonarr', instanceId: 'c', reason: 'WebhookMissing', lastCheckedAt: '2026-01-01' }]);
+    fetchIssues.mockResolvedValueOnce([{ kind: 'Sonarr', instanceId: 'c', reason: 'WebhookMissing', lastCheckedAt: '2026-01-01' }]);
     await render();
     expect(root.querySelectorAll('app-info-icon')).toHaveLength(1);
     const button = root.querySelector<HTMLButtonElement>('article[aria-label="Series"] > app-info-icon button')!;
@@ -106,7 +113,7 @@ describe('SettingsArrInstancesTabWidget', () => {
   });
 
   it('explains a webhook configuration mismatch on the affected connection', async () => {
-    issues.load.mockResolvedValueOnce([
+    fetchIssues.mockResolvedValueOnce([
       {
         kind: 'Seerr',
         instanceId: 's',
@@ -125,7 +132,7 @@ describe('SettingsArrInstancesTabWidget', () => {
   });
 
   it('keeps connections available when issues cannot be loaded', async () => {
-    issues.load.mockRejectedValueOnce(new Error());
+    fetchIssues.mockRejectedValueOnce(new Error());
     await render();
     expect(root.querySelectorAll('article')).toHaveLength(4);
   });

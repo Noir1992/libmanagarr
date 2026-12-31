@@ -51,6 +51,20 @@ describe('SymlinkLiveService', () => {
     vi.useRealTimers();
   });
 
+  it('refreshes webhook issues on connection and retries a failed update', async () => {
+    const refresh = vi.fn().mockResolvedValue(undefined);
+    live.start();
+    live.subscribeArea('webhookIssues', refresh);
+    Stream.instances[0].send([], 0);
+    await advance(150);
+    expect(refresh).toHaveBeenCalledOnce();
+    refresh.mockRejectedValueOnce(new Error('offline'));
+    Stream.instances[0].send(['webhookIssues']);
+    await advance(150);
+    await advance(1000);
+    expect(refresh).toHaveBeenCalledTimes(3);
+  });
+
   it('forwards activities immediately and stops the session', () => {
     const activity = TestBed.inject(ActivityService);
     const refresh = vi.spyOn(activity, 'refresh').mockImplementation(() => undefined);

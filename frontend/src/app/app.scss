@@ -30,7 +30,7 @@
 }
 
 .app-header {
-  gap: 8px;
+  gap: 4px;
   padding: 0 0 6px 2px;
 }
 
@@ -192,7 +192,8 @@
 
   .app-header {
     flex-direction: column;
-    height: 72px;
+    gap: 8px;
+    height: 112px;
   }
 
   .navigation-item {
