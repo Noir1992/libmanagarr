@@ -82,7 +82,7 @@ For example, open a saved browser report from the repository root with:
 node tests/e2e/node_modules/@playwright/test/cli.js show-report tests/e2e/artifacts/<run>/<scenario>/report
 ```
 
-The browser scenarios are also part of the CI/release E2E catalog. The extended
+The browser scenarios are also part of the CI E2E catalog. The extended
 40-check probe is a local verification command; it is not added to the pipeline.
 
 Download activity is shown in **Library status** on cards and in details. Tables
@@ -129,8 +129,7 @@ and configurations. The specs additionally use the recommended Playwright rules;
 the typed Promise rules detect forgotten `await`s among other things. Warnings
 fail the lint run. `npm run lint:fix` fixes auto-fixable lint problems,
 `npm run format` formats the test files. Generated artifacts, dependencies and the
-checksum-protected seeds are excluded. The same lint and format checks run in CI
-and on release. Git keeps the test sources on LF line endings; generated seeds are
+checksum-protected seeds are excluded. The same lint and format checks run in CI. Git keeps the test sources on LF line endings; generated seeds are
 stored without line-ending conversion so their checksums stay valid after a
 Windows checkout. The `minimatch` override keeps the transitive Glob dependency of
 the lint tooling on a patched version.
@@ -159,15 +158,15 @@ the catalog order. Adding a writing case requires declaring its mutated resource
 The LibManagarr sync schedule is disabled by default. Preparation may use regular
 APIs; the user flow under test always happens in the browser.
 
-`npm run e2e` runs all 26 scenarios by default, exactly like the CI.
+`npm run e2e` runs all 27 scenarios by default, exactly like the CI.
 `--scenario E12` or `--scenario backup-restore` selects exactly one case locally,
 with the same fresh application state and verified service baseline. Unknown options, an empty selection, duplicate catalog
 entries and missing specs fail before anything is built. The binding catalog lives
-in `scripts/scenarios.mjs`.
+in [`scripts/scenarios.mjs`](scripts/scenarios.mjs).
 
 CI runs the complete catalog in one job, using a separately cached browser-runner
 image. The tested candidate image is exported only after every scenario succeeds.
-Publishing on CI or release remains dependent on the entire E2E job succeeding.
+See [CI and publishing](#ci-and-publishing) for the release requirements.
 
 | IDs     | Coverage                                                                                          | Suite |
 | ------- | ------------------------------------------------------------------------------------------------- | ----- |
@@ -182,8 +181,9 @@ Publishing on CI or release remains dependent on the entire E2E job succeeding.
 | E19–E20 | Webhook setup/live download status/failure handling and encrypted webhook/download-state restore  | full  |
 | E21     | Central request polling, Seerr webhook setup/removal and the live pending request list            | full  |
 | E22     | Queue actions, import assignments and partial imports with simulated API responses                | full  |
+| E23     | Manual sync persists across reloads and locks the instance in both browser tabs                   | full  |
 
-`full` contains every `core` case and is binding on PR, main and release. The 13
+`full` contains every `core` case and runs on pull requests and pushes to main. The 13
 cases of `--suite core` are purely an optional local selection; the CI offers no
 shortened suite. Every writing case has its own spec and declares the upstream state it modifies. Two
 account sessions are independent browser contexts. TOTP uses the exactly pinned
@@ -208,6 +208,13 @@ baseline without such a pair is refused instead of shipping two cases that could
 never find an offer.
 
 The E17 scenario switches from English to German after synchronization and checks cached titles, alternative-title search and stable symlink suggestions without another sync.
+
+### Symlink verification
+
+Run `npm run e2e -- --scenario E15` to check creation, repair, a Radarr file
+upgrade, Sonarr association and cleanup. The test verifies the source file
+throughout the link lifecycle. E16 covers declining a suggestion. Check NAS
+permissions and playback separately on the target deployment.
 
 ## Diagnostics and reset
 
@@ -304,87 +311,8 @@ Japanese AAC audio track and x264 video. Arr rejects videos without an audio
 track. The missing regular episode S01E02 stays without a file. The calendar case
 uses 2016-04-07 at 15:00 UTC.
 
-A memory sample in the browser and outage test showed about 1 GiB for the running
-containers together; that is not a measured peak. Plan additional memory and
-several GiB of Docker disk space for the image builds. `summary.json` records the
-suite, the selected and completed ids, the total runtime and the duration of
-successfully completed scenarios including build and cleanup.
-
-Local evidence from 2026-11-05 (Windows, Docker Desktop with Linux containers):
-two fresh bootstrap runs and two complete offline runs with four passed browser
-scenarios each. The second offline run needed 221 seconds with an already built
-app image and loaded dependencies. The deliberate build error ended with exit code
-1 and a complete cleanup; the successful runs also left no containers, volumes or
-networks behind. Six infrastructure tests, TypeScript, the format check and
-actionlint for all three workflows passed.
-
-The expansion from 2026-11-06 adds 14 infrastructure tests plus dedicated ESLint
-and Prettier checks. According to the feedback on the pull request, the regular
-GitHub Actions run is successful; a browser test that was then made to fail on
-purpose stopped the pipeline as intended. That temporary failure is removed again.
-The repository branch rules have to be configured or checked separately. An actual
-publication to GHCR through main or a release was not executed with these PR
-verification runs.
-
-## CI and publishing
-
-`e2e.yml` is the shared verification path for CI and release. It builds a
-Linux-amd64 verification image, runs the selected offline suite and only exports
-that image as an artifact after it succeeded. The publication jobs load exactly
-this image, tag it and push it only after the backend, frontend and E2E jobs
-succeeded. There is no second build in the publication job. Additional
-architectures are not published at the moment; they need their own verification
-path. The E2E job has read-only permissions and needs no registry secrets.
-Diagnostics are kept for seven days, the verification image for one day.
-PR, main and release always check all 20 cases. `e2e.yml` is exclusively a
-reusable job, not a separately startable workflow. A manually started `CI` run
-executes the same full pipeline too. Every E2E error therefore fails the normal
-PR run and prevents publication. The E2E job is limited to 50 minutes: at most 15
-minutes for the app build and 30 minutes for the browser run. The previous
-15-minute limit of the browser run was widened for fully isolated stacks; it is
-not a measured Linux runtime. The actual duration is in the run artifact.
-
-Local evidence for the functional expansion from 2026-11-06: two complete offline
-runs with 18/18 passed scenarios each, 1,445 and 1,430 seconds. Both ran in
-parallel on Windows/Docker Desktop and were fully cleaned up. There are
-additionally 19 infrastructure tests, plus three repetitions of the filter case
-that was corrected after the Linux diagnosis and the statistics case. The final
-Linux acceptance happens in the normal CI run with all 21 scenarios.
-
-Local evidence for the symlink pair from 2026-11-06: one complete offline run with
-20/20 passed scenarios in 803 seconds, after a run of every case that had not
-passed yet. The four infrastructure cases took 34 to 40 seconds and each browser
-case 31 to 61 seconds, so the browser step in CI keeps its 30-minute limit with
-room on this machine; the Linux runtime stays measured by CI itself. E15 creates a
-real symbolic link in the shared volume and reads it back through Sonarr, E16
-declines the same pair and leaves the film file as it was. Three defects came out
-of these cases: the settings endpoint refused the enum names the settings page
-sends, both Arr instances answer 0 for a file that is not there and the offer
-calculation read that as an existing file, and the note under a managed link named
-the series instead of the linked episode, which neither the plan nor the code
-agrees with. The first two are fixed where they came from and each has a unit test
-for the exact wire form; the third is a wording fix in all three languages. Two
-browser cases counted the library by hand, so the library headings now read their
-count from the seed instead.
-
-Also add the `E2E tests` status as a required check in the GitHub branch rules.
-Workflow files cannot enable this repository merge protection themselves.
-
-Symlink hardening on 2026-11-09 extends E15 on the same isolated stack: it explicitly enables Sonarr
-naming, confirms the offer in the browser, generates a second valid video with different resolution,
-language, release group and extension, imports it through Radarr, then requests synchronization in the
-LibManagarr UI. It verifies the new source, real Sonarr association, metadata and final rename preview,
-deletes the link in the browser and waits for Sonarr cleanup. Hash, modification time and mode checks
-protect the generated film source, and the previous version's bytes are retained for comparison. E15
-now declares Radarr among its mutated services. Use `npm run e2e -- --scenario E15` for this focused run;
-E16 remains the separate decline scenario. TrueNAS ACLs and media-server playback are additional
-deployment acceptance, not claims made by these synthetic videos.
-
-Final focused evidence on 2026-11-09: E15 passed with artifacts in
-`artifacts/lme2e-c9622965-376`, E16 passed with artifacts in
-`artifacts/lme2e-e9407d6c-39e`. Both runs built the current application and cleaned up their own stacks.
-The infrastructure suite passed 35 tests, with three platform-specific skips on Windows. All 20
-browser scenarios remain the CI gate; this local hardening verification ran E15 and E16 specifically.
+Allow several GiB of Docker disk space for image builds. See `summary.json` for the
+selected and completed scenario IDs, total runtime and individual timings.
 
 The version 3 baseline keeps the existing Arr identities and synthetic media while
 using only local Seerr users. No media server is configured, external media-server
@@ -393,3 +321,21 @@ checks verify both API-key access and local email/password login. Fresh bootstra
 creates this owner with Seerr's own user model after its migrations finish; the
 normal local-login endpoint authenticates an existing owner but does not create
 the first user.
+
+## CI and publishing
+
+[CI](../../.github/workflows/ci.yml) calls the reusable [E2E workflow](../../.github/workflows/e2e.yml)
+on pull requests, pushes to main and manual CI runs. It builds the candidate image,
+runs the full catalog and exports the tested image on success. Diagnostics are kept
+for seven days and the image for one day. After the backend, frontend and E2E jobs
+pass, pushes to main publish that image to GHCR as `edge` and `sha-<short>`.
+
+The [release workflow](../../.github/workflows/release.yml) requires successful
+main CI for the release commit. It builds a versioned image and smoke-tests it
+before publication. It does not rerun the browser suite.
+
+The reusable workflow allows 50 minutes overall, including up to 15 minutes for
+the application build, 10 for the runner build and 30 for browser tests. The
+overall limit applies even if individual steps still have time left.
+
+Repository maintainers can require the `E2E tests` check in branch rules.

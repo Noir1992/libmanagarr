@@ -38,7 +38,9 @@ they did not execute their link assertions.
 
 ```bash
 dotnet test backend/LibManagarr.Backend.sln   # backend unit tests
-cd frontend && npm run test:ci                # frontend unit tests (Vitest, headless Chromium)
+cd frontend
+npx playwright install chromium --only-shell
+npm run test:ci                # frontend unit tests (Vitest, headless Chromium)
 ```
 
 End-to-end tests live in `tests/e2e`. For the local ARR webhook/download checks,
@@ -51,6 +53,70 @@ npm --prefix tests/e2e run test:arr         # extended ARR probe, then browser/r
 
 One-time setup, individual test commands and diagnostics are documented in the
 [E2E README](tests/e2e/README.md#local-arr-webhook-and-download-tests).
+
+## Local CI
+
+From the repository root, use Git, the SDK and Node.js prerequisites above, npm with
+`npx`, and Docker with Compose for E2E. Allow downloads for dependencies, Chromium and
+container images. The script runs checks on a snapshot that includes uncommitted source
+files and excludes ignored dependencies.
+
+On Windows, run the launcher inside WSL with the prerequisites available there.
+It looks for Git at fixed Unix paths, so a native Windows Git installation on
+`PATH` is insufficient.
+
+Before a full run or an `e2e` run, clear any image override with `unset E2E_APP_IMAGE`.
+If set, the runner skips the application build and tests the named image, which
+may contain older code. Use the override only for deliberate image reuse in
+[direct E2E runs](tests/e2e/README.md#running-locally-windows-and-linux).
+
+```bash
+node scripts/ci-local.mjs           # all groups
+node scripts/ci-local.mjs backend   # Release build and .NET tests with OpenCover
+node scripts/ci-local.mjs frontend  # clean install, lint, formatting, Chromium coverage and production build
+node scripts/ci-local.mjs infra     # E2E tooling tests, types, lint and formatting
+node scripts/ci-local.mjs e2e       # full browser suite against the candidate image
+```
+
+Combine groups as needed, for example `node scripts/ci-local.mjs frontend infra`.
+Wait for completion and read `tmp/ci/summary.txt` first. For failures, inspect the named
+logs in the run directory, fix the cause and repeat the affected groups.
+[README screenshot generation](#readme-screenshots) is a separate step.
+
+### Keep a backend coverage report
+
+Local CI removes its temporary snapshot, including the OpenCover report. To keep
+a report for review, run this command from the repository root.
+
+```bash
+dotnet test backend/LibManagarr.Backend.sln -c Release \
+  --results-directory tmp/coverage/backend --collect:"XPlat Code Coverage" \
+  -- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Format=opencover
+```
+
+Open the latest `tmp/coverage/backend/<run-id>/coverage.opencover.xml`.
+
+## Pull requests
+
+1. Add tests for changed behavior and failure paths. Review new files and run
+   `git diff --check origin/main` against the intended base, adjusting the branch if needed.
+2. Run the full local CI command on the final changes. For UI changes, regenerate and
+   review the relevant screenshots separately.
+3. Check changed executable lines and branch outcomes against the base using OpenCover
+   and frontend LCOV. Confirm changed frontend files appear in
+   `frontend/coverage/libmanagarr/lcov.info` after a direct `npm run test:cov` in
+   `frontend`. Playwright E2E tests do not contribute to this report.
+4. Describe the change and verification in the PR. Check GitHub Actions and any
+   SonarQube Cloud analysis for the pushed commit. For follow-up fixes, rerun
+   affected checks and review coverage again.
+
+CI skips the SonarQube scanner for pull requests from forks. Include local
+coverage results in the PR so maintainers can review them. Maintainers should
+verify the quality gate when the changes run in a trusted branch of this repository.
+
+The SonarQube Cloud gate for new code requires at least 80% coverage, at most 3%
+duplicated lines, A ratings for reliability, security and maintainability, and review
+of every new security hotspot. GitHub Actions runs the authoritative analysis.
 
 ## README screenshots
 
@@ -93,43 +159,21 @@ the build. Format changed files with `npx prettier --write <changed files>` befo
 
 On every pull request and every merge to `main`, CI runs the backend tests, the frontend tests
 (including lint and the Prettier check) and the end-to-end suite. A green merge to `main` additionally
-publishes the `edge` image and a `sha-<short>` tag to GHCR; published GitHub releases (tag `v1.2.3`)
-build the version tags and `latest`.
+publishes the `edge` image and a `sha-<short>` tag to GHCR.
+The [release workflow](.github/workflows/release.yml) checks for successful main CI on
+the release commit, builds a versioned image and runs a smoke test before publishing.
+Only stable releases update `latest`.
 
 ## Repository layout
 
-| Path       | Contents                                        |
-| ---------- | ----------------------------------------------- |
-| `backend/` | ASP.NET Core (.NET 10) API, services and tests  |
-| `frontend/`| Angular 22 + Angular Material single-page app   |
-| `tests/`   | End-to-end tests                                |
+| Path                 | Contents                                       |
+| -------------------- | ---------------------------------------------- |
+| `backend/`           | ASP.NET Core (.NET 10) API, services and tests |
+| `frontend/`          | Angular 22 + Angular Material single-page app  |
+| `tests/`             | End-to-end tests                               |
+| `scripts/`           | Local CI and ARR integration checks            |
+| `docs/`              | Setup guides, technical notes and screenshots  |
+| `.github/workflows/` | CI, E2E verification and releases              |
 
-
-## Localized media titles
-
-`MediaTitles` lives with each snapshot in the existing SQLite/backup storage. The resolver selects
-app language, English, original title, then source title. Source titles remain matching input. Library
-GET/POST responses sort after projection and include all variants for search; symlink suggestions,
-managed links, rejections and create choices share the resolver. Calendar and history retain source
-names. Display changes preserve library filters, sorting and expanded table rows.
-
-Radarr v3 supplies language IDs through `/language` and batched movie titles through
-`/movie?languageId=…`. English is fetched first as a reference. Equal German/French responses are
-ambiguous because Radarr silently falls back to English; they are cached as missing rather than
-labelled as verified translations. The visible text remains the same. English relies on the API's
-language-parameter contract. Successful translations are reused for seven days, missing/ambiguous
-results for one day and errors for five minutes. Existing titles survive empty/error responses. A
-single refresh gate limits concurrency; each instance has a 45-second timeout. The worker checks
-every 30 seconds, and the frontend independently requests enrichment and observes the saved revision.
-
-Sonarr's stable API has no series/episode translation collection. Explicit series `translations`
-from newer versions are read when supplied; episodes/specials otherwise retain source titles. No
-additional metadata provider, credentials or upstream language-setting changes are introduced.
-See the upstream [Radarr controller](https://github.com/Radarr/Radarr/blob/develop/src/Radarr.Api.V3/Movies/MovieController.cs),
-[stable Sonarr series resource](https://github.com/Sonarr/Sonarr/blob/main/src/Sonarr.Api.V3/Series/SeriesResource.cs)
-and [newer series translations](https://github.com/Sonarr/Sonarr/blob/develop/src/Sonarr.Api.V3/Series/SeriesTranslationResource.cs).
-
-`MediaTitleTests`, localized endpoint tests and the frontend title tests cover fallbacks, failures,
-cache reuse and response ordering. E2E scenario E17 uses the pinned Arr baseline to switch from
-English to German after sync and checks library titles, alternative-title search and unchanged
-suggestion identities without another sync.
+See [localized media titles](docs/localized-media-titles.md) for language selection,
+cache behavior and test coverage.
