@@ -46,6 +46,28 @@ public sealed class ScheduledTaskApiTests
     }
 
     [Fact]
+    public async Task NotificationsRequireLoginAndShowOnlyLatestFailures()
+    {
+        using AuthTestAppFactory factory = new();
+        using HttpClient client = factory.CreateClient();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/notifications")).StatusCode);
+        await SetupAsync(client);
+        var store = factory.Services.GetRequiredService<IScheduledTaskStore>();
+        var task = await store.GetAsync("arrDataSync", default);
+        Assert.NotNull(task);
+        using var running = factory.Services.GetRequiredService<ActivityRegistry>().StartTask("cleanup");
+        foreach (bool succeeded in new[] { false, true })
+        {
+            Assert.True(await store.UpdateRunAsync(task.TaskKey, task.Revision, null, null, default,
+                new(DateTimeOffset.UtcNow, succeeded, 42)));
+            var data = await client.GetFromJsonAsync<JsonObject>("/api/notifications");
+            Assert.Equal(!succeeded, data!["failedTasks"]!.AsArray().Any(key => key!.GetValue<string>() == task.TaskKey));
+            Assert.Contains(data["activities"]!.AsArray(), item => item!["taskKey"]?.GetValue<string>() == "cleanup");
+            Assert.Empty(data["syncTimes"]!.AsArray());
+        }
+    }
+
+    [Fact]
     public async Task ActivitiesRequireLoginAndReservedInstancesRejectManualSync()
     {
         using AuthTestAppFactory factory = new();

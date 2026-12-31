@@ -95,7 +95,7 @@ export class App implements OnInit, OnDestroy {
     }
     return hints.length ? hints.join('\n') : null;
   });
-  private readonly navigationCounts = computed(() => this.navigationItems().filter((item) => item.badge));
+  protected readonly navigationCounts = computed(() => this.navigationItems().filter((item) => item.badge));
   protected readonly navigationBadge = computed(() => this.navigationCounts().length > 0);
   protected readonly navigationBadgeStale = computed(() => this.navigationCounts().some((item) => item.stale));
   protected readonly navigationItems = computed(() => [

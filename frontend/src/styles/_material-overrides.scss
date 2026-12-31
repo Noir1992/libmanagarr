@@ -537,6 +537,14 @@ button.danger-button.mat-mdc-unelevated-button {
   border: 1px solid var(--theme-border-color);
 }
 
+.notification-menu .mat-mdc-menu-content {
+  padding-block: 0;
+  --mat-menu-item-leading-spacing: 10px;
+  --mat-menu-item-trailing-spacing: 10px;
+  --mat-menu-item-with-icon-leading-spacing: 10px;
+  --mat-menu-item-with-icon-trailing-spacing: 10px;
+}
+
 .mat-mdc-menu-panel .mat-mdc-menu-item {
   &:hover:not([disabled]) {
     background-color: var(--theme-interactive-hover-bg);

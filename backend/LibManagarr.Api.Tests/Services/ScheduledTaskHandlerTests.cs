@@ -14,12 +14,26 @@ public sealed class ScheduledTaskHandlerTests
         ReadOnlySettings settings = new(new() { SonarrInstances = [new() { Id = "a" }, new() { Id = "b" }, new() { Id = "c" }] });
         ActivityRegistry registry = new(new());
         using var busy = registry.EnqueueSync(ArrApplicationKind.Sonarr, "b");
-        List<int> counts = [];
-        SyncStub sync = new() { OnSync = () => counts.Add(registry.GetSnapshot().Count) };
-        ArrDataSyncTaskHandler handler = new(settings, sync, NullLogger<ArrDataSyncTaskHandler>.Instance, registry);
-        await handler.ExecuteAsync(default);
-        Assert.Equal(["a", "c"], sync.Requests.Select(request => request.InstanceId));
-        Assert.Equal([3, 2], counts);
+        using (registry.StartTask("arrDataSync"))
+        {
+            List<int> counts = [];
+            List<SyncProgress?> progress = [];
+            SyncStub sync = new()
+            {
+                OnSync = () =>
+                {
+                    var snapshot = registry.GetSnapshot();
+                    counts.Add(snapshot.Count(item => item.Type == "instanceSync"));
+                    progress.Add(snapshot.Single(item => item.Type == "task").Progress);
+                }
+            };
+            ArrDataSyncTaskHandler handler = new(settings, sync, NullLogger<ArrDataSyncTaskHandler>.Instance, registry);
+            await handler.ExecuteAsync(default);
+            Assert.Equal(["a", "c"], sync.Requests.Select(request => request.InstanceId));
+            Assert.Equal([3, 2], counts);
+            Assert.Equal([new SyncProgress(0, 2), new SyncProgress(1, 2)], progress);
+            Assert.Equal(new SyncProgress(2, 2), registry.GetSnapshot().Single(item => item.Type == "task").Progress);
+        }
         Assert.Equal("b", Assert.Single(registry.GetSnapshot()).InstanceId);
     }
 

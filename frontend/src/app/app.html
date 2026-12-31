@@ -5,20 +5,21 @@
   [class.is-auth-view]="!showShell()"
 >
   @if (showShell()) {
-    <ng-template #navigationHeader let-expanded>
-      <span class="app-logo" matTooltipPosition="right" [matTooltip]="navigationTooltip()">
+    <ng-template #navigationHeader let-expanded let-showNotifications="showNotifications">
+      <span class="app-logo">
         <img src="icons/logo_libmanagarr.svg" alt="LibManagarr" width="26" height="26" />
-        @if (updateAvailable()) {
-          <mat-icon class="material-symbols-outlined download-badge logo-update" aria-hidden="true">download</mat-icon>
-        }
-        @if (navigationBadge()) {
-          <mat-icon class="material-symbols-outlined logo-info" [class.is-stale]="navigationBadgeStale()" aria-hidden="true">info</mat-icon>
-        }
       </span>
       @if (narrowViewport() || expanded) {
         <span class="app-title" aria-hidden="true">LibManagarr</span>
       }
-      <app-notification-menu (navigate)="closeNavigation()" />
+      @if (showNotifications) {
+        <app-notification-menu
+          [actions]="navigationCounts()"
+          [navigationBadgeStale]="navigationBadgeStale()"
+          [navigationTooltip]="navigationTooltip()"
+          (navigate)="closeNavigation()"
+        />
+      }
       <button
         type="button"
         mat-icon-button
@@ -33,7 +34,7 @@
 
     @if (narrowViewport()) {
       <header class="mobile-header" [inert]="navigationOpen()">
-        <ng-container [ngTemplateOutlet]="navigationHeader" [ngTemplateOutletContext]="{ $implicit: false }" />
+        <ng-container [ngTemplateOutlet]="navigationHeader" [ngTemplateOutletContext]="{ $implicit: false, showNotifications: true }" />
       </header>
       <button
         type="button"
@@ -48,7 +49,7 @@
       <header class="app-header">
         <ng-container
           [ngTemplateOutlet]="navigationHeader"
-          [ngTemplateOutletContext]="{ $implicit: narrowViewport() || navigationOpen() }"
+          [ngTemplateOutletContext]="{ $implicit: narrowViewport() || navigationOpen(), showNotifications: !narrowViewport() }"
         />
       </header>
 

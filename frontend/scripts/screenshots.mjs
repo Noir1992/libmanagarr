@@ -2,7 +2,7 @@ import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { chromium } from 'playwright';
 import { list } from 'tar';
-import { now, responses } from './screenshot-data.mjs';
+import { now, notificationResponses, responses } from './screenshot-data.mjs';
 
 // Playwright serves the production build and all API responses in memory.
 const origin = 'https://libmanagarr.test';
@@ -17,7 +17,7 @@ await list({
   },
 });
 
-async function serve(route, theme) {
+async function serve(route, theme, fixtures) {
   const request = route.request();
   const url = new URL(request.url());
   if (url.origin !== origin) throw new Error('Unexpected request: ' + url.origin);
@@ -25,7 +25,7 @@ async function serve(route, theme) {
   if (!url.pathname.startsWith('/api/')) return route.fulfill({ path: build + url.pathname });
   const key = url.pathname.slice(5).replace(/\/$/, '');
   if (key === 'settings/general') {
-    return route.fulfill({ json: { ...responses[key], theme: theme === 'dark' ? 'Dark' : 'Light' } });
+    return route.fulfill({ json: { ...fixtures[key], theme: theme === 'dark' ? 'Dark' : 'Light' } });
   }
   // The queue and request counters wait for the initial event before fetching.
   if (key === 'settings/symlinks/events' || key === 'requests/events') {
@@ -41,8 +41,8 @@ async function serve(route, theme) {
     if (!posters.has(file)) throw new Error('Missing poster: ' + file);
     return route.fulfill({ body: posters.get(file), contentType: 'image/jpeg' });
   }
-  if (!Object.hasOwn(responses, key)) throw new Error('Missing fixture: ' + key);
-  return route.fulfill({ json: responses[key] });
+  if (!Object.hasOwn(fixtures, key)) throw new Error('Missing fixture: ' + key);
+  return route.fulfill({ json: fixtures[key] });
 }
 
 const openTitle = (page, title) => page.locator('.media-card').filter({ hasText: title }).locator('img').click();
@@ -50,6 +50,7 @@ const openTitle = (page, title) => page.locator('.media-card').filter({ hasText:
 const views = [
   ['library', 'library', '.media-card-poster'],
   ['navigation', 'library', '.media-card-poster', (page) => page.locator('.navigation-toggle:visible').click()],
+  ['notifications', 'library', '.notification-menu .sync-instance', (page) => page.locator('.notification-toggle').click()],
   ['library-table', 'library', 'app-sonarr-table', (page) => page.locator('.view-toggle-button').click()],
   ['filters', 'library', '.filter-card', (page) => page.locator('.filter-toggle-button').click()],
   ['movie', 'library', '[role=dialog]', (page) => openTitle(page, 'Spirited Away')],
@@ -135,7 +136,7 @@ async function capture(browser, output, device, theme, [view, path, ready, inter
   }, view);
   await page.route('**/*', async (route) => {
     try {
-      await serve(route, theme);
+      await serve(route, theme, view === 'notifications' ? notificationResponses : responses);
     } catch (error) {
       errors.push(error.message);
       await route.abort();

@@ -417,6 +417,23 @@ public sealed class SqliteHistoryStore : IHistoryStore
         }
     }
 
+    public async Task<IReadOnlyList<InstanceSyncTime>> GetSyncTimesAsync(CancellationToken cancellationToken)
+    {
+        await storageGate.WaitAsync(cancellationToken);
+        try
+        {
+            await using var connection = await OpenConnectionAsync(cancellationToken);
+            await using var command = connection.CreateCommand();
+            command.CommandText = "SELECT kind, instance_id, synced_at FROM instance_snapshots";
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+            List<InstanceSyncTime> times = [];
+            while (await reader.ReadAsync(cancellationToken))
+                times.Add(new(reader.GetString(0), reader.GetString(1), reader.GetDateTimeOffset(2)));
+            return times;
+        }
+        finally { storageGate.Release(); }
+    }
+
     private async Task<IReadOnlyList<T>> GetInstanceSnapshotsAsync<T>(ArrApplicationKind kind, CancellationToken cancellationToken)
         where T : class
     {

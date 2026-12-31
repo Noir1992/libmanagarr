@@ -111,7 +111,7 @@ public sealed class QueueEndpointTests
         }, default);
         AppSettings settings = await factory.Services.GetRequiredService<ISettingsService>().GetSnapshotAsync(default);
         QueueSnapshotCache cache = factory.Services.GetRequiredService<QueueSnapshotCache>();
-        cache.Publish(ArrApplicationKind.Radarr, settings.RadarrInstances[0], [Entry(7), Entry(8)]);
+        cache.Publish(ArrApplicationKind.Radarr, settings.RadarrInstances[0], [Entry(7), Entry(8, "importProblem")]);
         await SignInAsync(client);
 
         using JsonDocument unread = JsonDocument.Parse(await client.GetStringAsync("/api/queue/count"));
@@ -122,15 +122,19 @@ public sealed class QueueEndpointTests
         cache.Publish(ArrApplicationKind.Sonarr, settings.SonarrInstances[0], []);
         using JsonDocument complete = JsonDocument.Parse(await client.GetStringAsync("/api/queue/count"));
         Assert.Equal(2, complete.RootElement.GetProperty("count").GetInt32());
+        Assert.Equal(1, complete.RootElement.GetProperty("blockedCount").GetInt32());
         Assert.False(complete.RootElement.GetProperty("stale").GetBoolean());
 
         cache.MarkFailure(ArrApplicationKind.Sonarr, settings.SonarrInstances[0], "The queue could not be read.");
         using JsonDocument failed = JsonDocument.Parse(await client.GetStringAsync("/api/queue/count"));
         Assert.Equal(2, failed.RootElement.GetProperty("count").GetInt32());
         Assert.True(failed.RootElement.GetProperty("stale").GetBoolean());
+        var failure = Assert.Single(failed.RootElement.GetProperty("failedReads").EnumerateArray());
+        Assert.Equal("Sonarr", failure.GetProperty("kind").GetString());
+        Assert.Equal(settings.SonarrInstances[0].Id, failure.GetProperty("instanceId").GetString());
     }
 
-    private static QueueEntry Entry(int queueId) => new()
+    private static QueueEntry Entry(int queueId, string state = "downloading") => new()
     {
         QueueId = queueId,
         MediaTitle = "Big Buck Bunny",
@@ -140,7 +144,7 @@ public sealed class QueueEndpointTests
         CustomFormatScore = 0,
         CustomFormatNames = [],
         Size = 2048,
-        State = "downloading",
+        State = state,
         Details = new("downloading", TrackedDownloadState: "downloading")
     };
 

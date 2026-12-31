@@ -356,10 +356,14 @@ export const responses = {
   'auth/state': { authenticated: true, language: 'En' },
   'auth/csrf': {},
   'settings/general': { language: 'En' },
-  activities: [
-    { type: 'instanceSync', kind: 'Sonarr', instanceId: sonarr.id, state: 'running' },
-    { type: 'instanceSync', kind: 'Radarr', instanceId: radarr.id, state: 'queued' },
-  ],
+  notifications: {
+    activities: [
+      { type: 'instanceSync', kind: 'Sonarr', instanceId: sonarr.id, state: 'running', startedAt: at(-0.02) },
+      { type: 'instanceSync', kind: 'Radarr', instanceId: radarr.id, state: 'queued' },
+    ],
+    failedTasks: [],
+    syncTimes: [],
+  },
   'settings/instances': { sonarrInstances: [sonarr], radarrInstances: [radarr] },
   'settings/seerr': { id: 'seerr', baseUrl: 'https://seerr.example.org', apiKey: 'demo' },
   'settings/sonarr/sonarr/webhook': webhook,
@@ -435,4 +439,26 @@ export const responses = {
   },
   logs,
   releases: { currentVersion: versions[0].version, updateAvailable: false, status: 'Ok', checkedAt: syncedAt, versions },
+};
+
+export const notificationResponses = {
+  ...responses,
+  'settings/instances': {
+    sonarrInstances: [{ ...sonarr, name: 'Series' }],
+    radarrInstances: [{ ...radarr, name: 'Movies' }],
+  },
+  notifications: {
+    activities: [
+      { type: 'task', taskKey: 'arrDataSync', state: 'running', startedAt: at(-0.05), progress: { completed: 1, total: 2 } },
+      { type: 'instanceSync', kind: 'Radarr', instanceId: radarr.id, state: 'running', startedAt: at(-0.01) },
+    ],
+    failedTasks: ['webhookCheck'],
+    syncTimes: [{ kind: 'radarr', instanceId: radarr.id, syncedAt }],
+  },
+  releases: {
+    ...responses.releases,
+    currentVersion: versions[1].version,
+    updateAvailable: true,
+    versions: versions.map((release, index) => ({ ...release, isCurrent: index === 1, isNewerThanCurrent: index === 0 })),
+  },
 };
