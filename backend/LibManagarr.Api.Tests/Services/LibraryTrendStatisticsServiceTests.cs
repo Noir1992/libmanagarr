@@ -72,7 +72,7 @@ public sealed class LibraryTrendStatisticsServiceTests
             new DateTimeOffset(2026, 5, 3, 23, 59, 59, TimeSpan.Zero));
 
         Assert.NotEmpty(response.Points);
-        Assert.Equal(new DateTimeOffset(2026, 5, 1, 0, 0, 0, TimeSpan.Zero), response.Points[0].OccurredAt);
+        Assert.Equal(new DateTimeOffset(2026, 5, 1, 10, 0, 0, TimeSpan.Zero), response.Points[0].OccurredAt);
         Assert.Equal(2, response.Points[0].MediaFileCount);
         Assert.Equal(400, response.Points[0].TotalSizeBytes);
         Assert.Equal(2, response.Points[0].DeltaMediaFileCount);
@@ -133,7 +133,7 @@ public sealed class LibraryTrendStatisticsServiceTests
     }
 
     [Fact]
-    public void Build_ShouldCollapseMultipleChangesFromTheSameDayIntoOnePoint()
+    public void Build_ShouldPreserveChangesWithinADay()
     {
         LibraryChangeHistoryEntry[] historyEntries =
         [
@@ -175,12 +175,11 @@ public sealed class LibraryTrendStatisticsServiceTests
 
         LibraryHistoryStatisticsResponse response = service.Build(settings, historyEntries, null, null, null, null);
 
-        Assert.Single(response.Points);
-        Assert.Equal(new DateTimeOffset(2026, 5, 1, 0, 0, 0, TimeSpan.Zero), response.Points[0].OccurredAt);
-        Assert.Equal(1, response.Points[0].MediaFileCount);
-        Assert.Equal(350, response.Points[0].TotalSizeBytes);
-        Assert.Equal(1, response.Points[0].DeltaMediaFileCount);
-        Assert.Equal(350, response.Points[0].DeltaSizeBytes);
+        Assert.Equal(historyEntries.Select(entry => entry.OccurredAt), response.Points.Select(point => point.OccurredAt));
+        Assert.Equal(new[] { 1, 0, 1 }, response.Points.Select(point => point.MediaFileCount));
+        Assert.Equal(new long[] { 100, 50, 350 }, response.Points.Select(point => point.TotalSizeBytes));
+        Assert.Equal(-1, response.Points[1].DeltaMediaFileCount);
+        Assert.Equal(-50, response.Points[1].DeltaSizeBytes);
         Assert.Equal(1, response.TotalMediaFileCount);
         Assert.Equal(350, response.TotalSizeBytes);
     }
@@ -225,7 +224,7 @@ public sealed class LibraryTrendStatisticsServiceTests
             new DateTimeOffset(2026, 5, 1, 23, 59, 59, TimeSpan.Zero));
 
         Assert.Single(response.Points);
-        Assert.Equal(new DateTimeOffset(2026, 5, 1, 0, 0, 0, TimeSpan.Zero), response.Points[0].OccurredAt);
+        Assert.Equal(new DateTimeOffset(2026, 5, 1, 10, 0, 0, TimeSpan.Zero), response.Points[0].OccurredAt);
         Assert.Equal(2, response.Points[0].MediaFileCount);
         Assert.Equal(300, response.Points[0].TotalSizeBytes);
         Assert.Equal(2, response.TotalMediaFileCount);
@@ -324,7 +323,7 @@ public sealed class LibraryTrendStatisticsServiceTests
         AppSettings settings = new() { SonarrSnapshots = [snapshot] };
         var response = service.Build(settings, [imported], null, null, null, null);
         Assert.Equal(new long[] { 100, 300 }, response.Points.Select(point => point.TotalSizeBytes));
-        Assert.Equal(new DateTimeOffset(2026, 5, 3, 0, 0, 0, TimeSpan.Zero), response.Points[^1].OccurredAt);
+        Assert.Equal(new DateTimeOffset(2026, 5, 3, 10, 0, 0, TimeSpan.Zero), response.Points[^1].OccurredAt);
         Assert.False(response.Points[^1].IsSizeDeltaKnown);
         Assert.Equal(300, response.TotalSizeBytes);
         Assert.Same(imported, Assert.Single(response.History));
