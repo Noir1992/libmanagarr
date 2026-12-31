@@ -1,3 +1,6 @@
+import { AppSettingsService } from './services/app-settings.service';
+import { NotificationMenuWidget } from './widgets/notification-menu/notification-menu.widget';
+import { WebhookIssuesService } from './services/webhook-issues.service';
 import { MatTooltip } from '@angular/material/tooltip';
 import { NgTemplateOutlet } from '@angular/common';
 import {
@@ -34,13 +37,25 @@ const NAVIGATION_OPEN_STORAGE_KEY: string = 'navigation:open';
 
 @Component({
   selector: 'app-root',
-  imports: [MatTooltip, NgTemplateOutlet, RouterLink, RouterLinkActive, RouterOutlet, MatButtonModule, MatIconModule, PullToRefreshWidget],
+  imports: [
+    NotificationMenuWidget,
+    MatTooltip,
+    NgTemplateOutlet,
+    RouterLink,
+    RouterLinkActive,
+    RouterOutlet,
+    MatButtonModule,
+    MatIconModule,
+    PullToRefreshWidget,
+  ],
   templateUrl: './app.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './app.scss',
 })
 export class App implements OnInit, OnDestroy {
   private readonly i18n: AppI18nService = inject(AppI18nService);
+  private readonly settings = inject(AppSettingsService);
+  private readonly webhookIssues = inject(WebhookIssuesService);
   private readonly authService: AuthService = inject(AuthService);
   private readonly releasesService: ReleasesService = inject(ReleasesService);
   private readonly symlinks = inject(SymlinkService);
@@ -149,10 +164,16 @@ export class App implements OnInit, OnDestroy {
 
     effect((onCleanup) => {
       if (this.authService.state() !== 'authenticated') return;
+      // Notifications fall back to instance IDs if metadata is unavailable.
+      void this.settings.loadInstances().catch(() => undefined);
       this.symlinkLive.start();
+      const unsubscribe = this.symlinkLive.subscribeArea('webhookIssues', () => this.webhookIssues.load());
       this.requestLive.start();
       this.queueLive.start();
       onCleanup(() => {
+        unsubscribe();
+        this.webhookIssues.clear();
+        this.settings.clearInstances();
         this.symlinkLive.stop();
         this.requestLive.stop();
         this.queueLive.stop();

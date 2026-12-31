@@ -228,7 +228,7 @@ public sealed class BackupArchiveTests : IDisposable
         await imports.PrepareRestoreAsync(preview.ImportId, 7, "session-hash", "restore-before-webhooks", default);
         RestoreBootstrapper bootstrap = new(paths, journals, NullLogger<RestoreBootstrapper>.Instance);
         Assert.Equal(RestoreBootstrapOutcome.Applied, bootstrap.Run(default));
-        var store = new SqliteWebhookIssueStore(paths, new BackupOperationCoordinator(clock));
+        var store = new SqliteWebhookIssueStore(paths, new BackupOperationCoordinator(clock), new SymlinkChangeHub());
         Assert.Empty(await store.GetAllAsync(default));
     }
 

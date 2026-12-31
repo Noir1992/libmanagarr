@@ -1,4 +1,6 @@
 export const i18nEn = {
+  'notifications.title': 'Notifications and tasks',
+  'notifications.empty': 'No active notifications or tasks',
   'settings.tasks.success': 'Succeeded',
   'settings.tasks.failed': 'Failed',
   'watch.tap': 'Select a point to see exact counts.',

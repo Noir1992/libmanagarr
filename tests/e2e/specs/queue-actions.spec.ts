@@ -359,7 +359,7 @@ test('long custom format lists scroll to the last badge within a mobile viewport
   expect(bounds.y + bounds.height).toBeLessThanOrEqual(595);
 });
 
-test('long import warnings open at the triangle on desktop and in the scrolled mobile table', async ({ page }) => {
+async function openLongImportWarning(page: Page) {
   const reason =
     'Not a Custom Format. This episode could not be matched automatically. Review the selected series and episode before importing this file.';
   await setup(page, undefined, [], reason);
@@ -368,6 +368,11 @@ test('long import warnings open at the triangle on desktop and in the scrolled m
   const tooltip = page.getByRole('tooltip');
   const arrow = tooltip.locator('.info-popover-arrow');
 
+  return { warning, tooltip, arrow };
+}
+
+test('long import warnings open at the triangle on desktop', async ({ page }) => {
+  const { warning, tooltip, arrow } = await openLongImportWarning(page);
   await warning.click();
   await expect(tooltip).toHaveClass(/info-popover--left/);
   const desktopIcon = (await warning.boundingBox())!;
@@ -375,8 +380,13 @@ test('long import warnings open at the triangle on desktop and in the scrolled m
   expect(Math.abs(desktopIcon.x - (desktopArrow.x + desktopArrow.width))).toBeLessThan(12);
   await page.keyboard.press('Escape');
   await expect(tooltip).toBeHidden();
+});
 
+test('long import warnings open at the triangle in the scrolled mobile table', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
+  const { warning, tooltip, arrow } = await openLongImportWarning(page);
+  await warning.scrollIntoViewIfNeeded();
+  await expect(warning).toBeInViewport({ ratio: 1 });
   await warning.tap();
   await expect(tooltip).toHaveClass(/info-popover--(above|below)/);
   const mobileIcon = (await warning.boundingBox())!;

@@ -1,0 +1,45 @@
+:host {
+  display: flex;
+  flex: none;
+}
+.notification-toggle {
+  position: relative;
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+
+  &.has-notifications::after {
+    content: '';
+    position: absolute;
+    top: 2px;
+    right: 3px;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: #ffca28;
+    box-shadow: 0 0 0 2px var(--theme-panel-bg);
+  }
+}
+
+.notification-title {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+[mat-menu-item] {
+  padding-block: 8px;
+
+  progress {
+    display: block;
+    height: 6px;
+    width: 100%;
+    accent-color: var(--theme-accent);
+    margin-top: 6px;
+  }
+}
+
+.notification-toggle:focus-visible,
+[mat-menu-item]:focus-visible {
+  outline: 2px solid var(--theme-accent);
+  outline-offset: -2px;
+}

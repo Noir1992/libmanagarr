@@ -1,6 +1,8 @@
 import { TranslationKey } from './_i18n-key';
 
 export const i18nFr: Record<TranslationKey, string> = {
+  'notifications.title': 'Notifications et tâches',
+  'notifications.empty': 'Aucune notification ou tâche en cours',
   'settings.tasks.success': 'Réussie',
   'settings.tasks.failed': 'Échec',
   'watch.tap': 'Sélectionnez un point pour afficher les chiffres.',

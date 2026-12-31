@@ -1,3 +1,4 @@
+import { taskName } from '../../../utils/task-name';
 import { ScheduledTaskRow } from '../../../interfaces/settings/scheduled-task-row';
 import { ScheduledTasks } from '../../../interfaces/settings/scheduled-tasks';
 import { SettingsIntervalUnit } from '../../../interfaces/settings/settings-interval-unit';
@@ -5,23 +6,12 @@ import { TranslationKey } from '../../../services/i18n/_i18n-key';
 
 type TranslateFn = (key: TranslationKey, params?: Record<string, string>) => string;
 
-const TASK_NAME_KEYS: Readonly<Record<string, TranslationKey>> = {
-  webhookCheck: 'webhook.check',
-  watchDataSync: 'watch.sync',
-  arrDataSync: 'settings.tasks.dataSync.title',
-  cleanup: 'settings.tasks.cleanup.title',
-  releaseCheck: 'settings.tasks.releaseCheck.title',
-  symlinkHealthCheck: 'settings.tasks.healthCheck.title',
-};
-
 export function buildTaskRows(scheduledTasks: ScheduledTasks, translate: TranslateFn): ScheduledTaskRow[] {
   // The table is read by name, so rows arrive in alphabetical order of the displayed name.
   return scheduledTasks
     .map((task) => ({
       ...task,
-      name: TASK_NAME_KEYS[task.taskKey]
-        ? translate(TASK_NAME_KEYS[task.taskKey])
-        : task.taskKey.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[-_]/g, ' '),
+      name: taskName(task.taskKey, translate),
     }))
     .sort((left, right) => left.name.localeCompare(right.name, undefined, { sensitivity: 'base' }));
 }

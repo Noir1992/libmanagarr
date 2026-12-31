@@ -18,6 +18,7 @@
       @if (narrowViewport() || expanded) {
         <span class="app-title" aria-hidden="true">LibManagarr</span>
       }
+      <app-notification-menu (navigate)="closeNavigation()" />
       <button
         type="button"
         mat-icon-button

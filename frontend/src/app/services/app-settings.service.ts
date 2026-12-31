@@ -117,6 +117,7 @@ export class AppSettingsService {
   readonly accentColor = this.accentColorState.asReadonly();
   private readonly themeState: WritableSignal<AppTheme> = signal<AppTheme>(DEFAULT_THEME);
   private readonly titleSortingState = signal<TitleSortingSettings>({ enabled: false, ignoredLeadingWords: [] });
+  private instanceLoad?: Promise<void>;
   private readonly sonarrInstancesState: WritableSignal<ArrInstanceSettings[]> = signal<ArrInstanceSettings[]>(DEFAULT_SONARR_INSTANCES);
   private readonly radarrInstancesState: WritableSignal<ArrInstanceSettings[]> = signal<ArrInstanceSettings[]>(DEFAULT_RADARR_INSTANCES);
   private readonly seerrInstanceState: WritableSignal<SeerrInstanceSettings | null> = signal<SeerrInstanceSettings | null>(null);
@@ -172,17 +173,29 @@ export class AppSettingsService {
     this.applyAccentColor(DEFAULT_ACCENT);
   }
 
-  async loadInstances(): Promise<void> {
-    try {
-      const backendSettings: InstancesSettingsBackend = await firstValueFrom(
-        this.http.get<InstancesSettingsBackend>(`${this.apiUrl}instances`),
-      );
+  loadInstances(): Promise<void> {
+    if (this.instanceLoad) return this.instanceLoad;
 
-      this.sonarrInstancesState.set(backendSettings.sonarrInstances);
-      this.radarrInstancesState.set(backendSettings.radarrInstances);
-    } catch (error) {
-      throw this.mapHttpError(error, this.i18n.t('settings.loadError'));
-    }
+    const pending = firstValueFrom(this.http.get<InstancesSettingsBackend>(`${this.apiUrl}instances`))
+      .then((settings) => {
+        if (this.instanceLoad !== pending) return;
+        this.sonarrInstancesState.set(settings.sonarrInstances);
+        this.radarrInstancesState.set(settings.radarrInstances);
+      })
+      .catch((error: unknown) => {
+        throw this.mapHttpError(error, this.i18n.t('settings.loadError'));
+      })
+      .finally(() => {
+        if (this.instanceLoad === pending) this.instanceLoad = undefined;
+      });
+    this.instanceLoad = pending;
+    return pending;
+  }
+
+  clearInstances(): void {
+    this.instanceLoad = undefined;
+    this.sonarrInstancesState.set([]);
+    this.radarrInstancesState.set([]);
   }
 
   async loadSeerrInstance(): Promise<void> {
@@ -529,6 +542,7 @@ export class AppSettingsService {
 
     try {
       await firstValueFrom(this.http.put<void>(endpointPath, instance));
+      this.instanceLoad = undefined;
       const nextInstances: ArrInstanceSettings[] = [
         ...(scope === ARR_APPLICATION_KINDS.SONARR ? this.sonarrInstancesState() : this.radarrInstancesState()),
       ];
@@ -554,6 +568,7 @@ export class AppSettingsService {
 
     try {
       await firstValueFrom(this.http.delete<void>(endpointPath));
+      this.instanceLoad = undefined;
       if (scope === ARR_APPLICATION_KINDS.SONARR) {
         this.sonarrInstancesState.update((current) => current.filter((_, currentIndex) => currentIndex !== index));
       } else {

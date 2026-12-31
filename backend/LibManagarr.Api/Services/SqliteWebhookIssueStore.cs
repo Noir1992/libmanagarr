@@ -4,7 +4,7 @@ using Microsoft.Data.Sqlite;
 
 namespace LibManagarr.Api.Services;
 
-public sealed class SqliteWebhookIssueStore(StoragePaths paths, BackupOperationCoordinator writes) : IWebhookIssueStore
+public sealed class SqliteWebhookIssueStore(StoragePaths paths, BackupOperationCoordinator writes, SymlinkChangeHub changes) : IWebhookIssueStore
 {
     private readonly BackupWriteGate gate = new(writes);
     private volatile bool initialized;
@@ -72,7 +72,7 @@ public sealed class SqliteWebhookIssueStore(StoragePaths paths, BackupOperationC
             }
             if (configure is null) return;
             configure(command);
-            await command.ExecuteNonQueryAsync(token);
+            if (await command.ExecuteNonQueryAsync(token) > 0) changes.Publish("webhookIssues");
         }
         finally { gate.Release(); }
     }

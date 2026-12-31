@@ -1,3 +1,7 @@
+import { AppSettingsService } from './services/app-settings.service';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ActivityService } from './services/activity.service';
+import { WebhookIssuesService } from './services/webhook-issues.service';
 import { MatTooltip } from '@angular/material/tooltip';
 import { tooltipMessage } from './testing/tooltip-message';
 import { SymlinkService } from './services/symlink.service';
@@ -236,6 +240,7 @@ describe('App', () => {
   it('combines live activity and release dots in the tab icon and restores the logo on sign-out', async () => {
     const auth = signal<'anonymous' | 'authenticated'>('anonymous');
     TestBed.overrideProvider(AuthService, { useValue: { state: auth } });
+    vi.spyOn(TestBed.inject(AppSettingsService), 'loadInstances').mockResolvedValue(undefined);
     const requests = TestBed.inject(RequestLiveService);
     const queue = TestBed.inject(QueueLiveService);
     for (const live of [requests, queue, TestBed.inject(SymlinkLiveService)]) {
@@ -377,7 +382,7 @@ describe('App', () => {
     const navigationItem: Element | null = compiled.querySelector('.navigation-item');
     const logoutButton: Element | null = compiled.querySelector('.navigation-logout');
 
-    expect(compiled.querySelector('.app-sidebar > .app-header .app-logo + .app-title + .navigation-toggle')).toBeTruthy();
+    expect(compiled.querySelector('.app-sidebar > .app-header .app-logo + .app-title + app-notification-menu')).toBeTruthy();
     expect(compiled.querySelectorAll('.main-navigation > hr')).toHaveLength(2);
     expect(compiled.querySelector('a[href="/calendar"] + hr + a[href="/requests"]')).toBeTruthy();
     expect(compiled.querySelector('a[href="/symlinks"] + hr + a[href="/logs"]')).toBeTruthy();
@@ -394,6 +399,76 @@ describe('App', () => {
     fixture.detectChanges();
 
     expect(isNavigationOpen(fixture)).toBe(true);
+  });
+
+  it.each([true, false])('loads names for notifications on sign-in and tolerates missing metadata (available=%s)', async (available) => {
+    stubNarrowViewport(false);
+    const auth = signal<'anonymous' | 'authenticated'>('anonymous');
+    TestBed.configureTestingModule({ providers: [provideHttpClientTesting()] });
+    TestBed.overrideProvider(AuthService, { useValue: { state: auth } });
+    const http = TestBed.inject(HttpTestingController);
+    const live = TestBed.inject(SymlinkLiveService);
+    for (const service of [live, TestBed.inject(RequestLiveService), TestBed.inject(QueueLiveService)]) {
+      vi.spyOn(service, 'start').mockImplementation(() => undefined);
+    }
+    const subscribe = vi.spyOn(live, 'subscribeArea');
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    http.expectNone('/api/settings/instances');
+    auth.set('authenticated');
+    fixture.detectChanges();
+    const metadata = http.expectOne('/api/settings/instances');
+    const refresh = subscribe.mock.calls[0][1]();
+    http.expectOne('/api/settings/webhook-issues').flush([{ kind: 'Sonarr', instanceId: 'one', reason: 'WebhookMissing' }]);
+    await refresh;
+    if (available) metadata.flush({ sonarrInstances: [{ id: 'one', name: 'Series' }], radarrInstances: [] });
+    else metadata.flush(null, { status: 503, statusText: 'Unavailable' });
+    await fixture.whenStable();
+    fixture.nativeElement.querySelector('.notification-toggle').click();
+    await fixture.whenStable();
+    expect(document.querySelector('[role="menu"]')?.textContent).toContain(available ? 'Sonarr · Series' : 'Sonarr · one');
+  });
+
+  it('keeps the open notification menu and indicator in sync with current items', async () => {
+    stubNarrowViewport(false);
+    const activities = signal<ReturnType<ActivityService['activities']>>([]);
+    const issues = signal<ReturnType<WebhookIssuesService['issues']>>([]);
+    TestBed.overrideProvider(ActivityService, { useValue: { activities } });
+    TestBed.overrideProvider(WebhookIssuesService, { useValue: { issues } });
+    const fixture = TestBed.createComponent(App);
+    await fixture.whenStable();
+    const root: HTMLElement = fixture.nativeElement;
+    const bell = root.querySelector<HTMLButtonElement>('.notification-toggle')!;
+    const title = root.querySelector<HTMLElement>('.app-title')!;
+    expect(title.scrollWidth).toBeLessThanOrEqual(title.clientWidth);
+    expect(bell.classList.contains('has-notifications')).toBe(false);
+    activities.set([
+      { type: 'task', taskKey: 'webhookCheck', state: 'running' },
+      { type: 'instanceSync', kind: 'Sonarr', instanceId: 'one', state: 'queued' },
+    ]);
+    await fixture.whenStable();
+    expect(bell.classList.contains('has-notifications')).toBe(true);
+    bell.click();
+    await fixture.whenStable();
+    const menu = document.querySelector<HTMLElement>('[role="menu"]')!;
+    expect(menu.textContent).toContain('Webhook check');
+    expect(menu.textContent).toContain('Sync queued');
+    expect(menu.querySelectorAll('progress')).toHaveLength(1);
+    expect(menu.querySelector('a')?.href).toContain('/settings?tab=tasks');
+    activities.set([{ type: 'instanceSync', kind: 'Radarr', instanceId: 'two', state: 'running' }]);
+    issues.set([{ kind: 'Seerr', instanceId: 's', reason: 'WebhookMissing', detail: null, firstDetectedAt: '', lastCheckedAt: '' }]);
+    await fixture.whenStable();
+    expect(menu.textContent).toContain('Sync in progress');
+    expect(menu.textContent).toContain('Webhook missing or disabled');
+    activities.set([]);
+    await fixture.whenStable();
+    expect(bell.classList.contains('has-notifications')).toBe(true);
+    expect(menu.querySelector('progress')).toBeNull();
+    issues.set([]);
+    await fixture.whenStable();
+    expect(menu.textContent).toContain('No active notifications or tasks');
+    expect(menu.querySelector('a')).toBeNull();
+    expect(bell.classList.contains('has-notifications')).toBe(false);
   });
 
   it('shows the mobile header above the page while the drawer is closed', async () => {
