@@ -54,10 +54,10 @@
   },
   "overrides": {
     "eslint": {
-      "minimatch": "^11.0.8"
+      "minimatch": "^11.0.31"
     },
     "typescript-eslint": {
-      "minimatch": "^11.0.8"
+      "minimatch": "^11.0.31"
     }
   }
 }
