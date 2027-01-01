@@ -127,6 +127,9 @@ describe('QueueLiveService', () => {
     expect(live.stale()).toBe(false);
     http.expectOne(COUNT_URL).error(new ErrorEvent('network error'));
     expect(live.snapshot()).toBeNull();
+    expect(live.stale()).toBe(true);
+    live.stop();
+    expect(live.stale()).toBe(false);
   });
 
   it('uses the first stream frame for the initial read without issuing a duplicate request', () => {

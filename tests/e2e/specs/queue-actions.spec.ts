@@ -69,6 +69,8 @@ async function setup(page: Page, fileNames = ['Part.One.mkv', 'Part.Two.mkv'], e
     if (path === '/api/auth/state') return respond({ authenticated: true, language: 'En' });
     if (path === '/api/settings/general') return respond({ language: 'En', theme: 'Light' });
     if (path === '/api/auth/csrf') return route.fulfill({ headers: { 'Set-Cookie': 'XSRF-TOKEN=fixture; Path=/' }, body: '' });
+    if (path === '/api/settings/webhook-issues') return respond([]);
+    if (path === '/api/notifications') return respond({ activities: [], failedTasks: [], syncTimes: [] });
     if (path === '/api/queue') return respond({ instances });
     if (path === '/api/queue/count') return respond({ count: instances.flatMap((i) => i.entries).length, stale: false });
     if (path.startsWith('/api/queue/actions/')) {

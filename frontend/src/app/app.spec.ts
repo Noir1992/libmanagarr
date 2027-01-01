@@ -88,15 +88,21 @@ describe('App', () => {
       const logo = header.querySelector<HTMLElement>('.app-logo')!;
       expect(toggle.querySelector('mat-icon')).toBeNull();
       expect(logo.checkVisibility()).toBe(true);
-      const badge = logo.querySelector<HTMLElement>('.logo-info')!;
+      expect(logo.querySelector('mat-icon')).toBeNull();
+      expect(root.querySelectorAll('.notification-toggle')).toHaveLength(1);
+      const bell = root.querySelector<HTMLElement>(narrow ? '.mobile-header .notification-toggle' : '.app-header .notification-toggle')!;
+      const badge = bell.querySelector<HTMLElement>('.notification-info')!;
       expect(badge.textContent?.trim()).toBe('info');
       expect(getComputedStyle(badge).color).toBe('rgb(250, 204, 21)');
       expect(badge.getAttribute('aria-hidden')).toBe('true');
       expect(toggle.getAttribute('aria-label')).toContain('1234 pending requests');
       expect(root.querySelector('a[href="/requests"]')?.getAttribute('aria-label')).toContain('1234');
       expect(root.querySelector('a[href="/requests"] .navigation-count')?.textContent?.trim()).toBe('999+');
-      const update = logo.querySelector<HTMLElement>('.logo-update')!;
+      const update = bell.querySelector<HTMLElement>('.notification-update')!;
       expect(getComputedStyle(badge).bottom).toBe('0px');
+      for (const indicator of [badge, update]) {
+        expect(indicator.getBoundingClientRect().right).toBeCloseTo(bell.getBoundingClientRect().right + 4);
+      }
       expect(getComputedStyle(update).top).toBe('0px');
       expect(badge.getBoundingClientRect().top).toBeGreaterThanOrEqual(update.getBoundingClientRect().bottom);
       toggle.click();
@@ -104,7 +110,7 @@ describe('App', () => {
     }
     live.snapshot.set({ generation: 'one', revision: 2, pending: 0, checkedAt: null, status: 'ok' });
     await fixture.whenStable();
-    expect(root.querySelector('.logo-info')).toBeNull();
+    expect(root.querySelector('.notification-info')).toBeNull();
     expect(root.querySelector('a[href="/requests"] .navigation-count')).toBeNull();
   });
 
@@ -139,27 +145,27 @@ describe('App', () => {
     });
   });
 
-  it('updates the logo, tooltip and accessible menu labels for pending symlink suggestions', async () => {
+  it('updates the bell, tooltip and accessible menu labels for pending symlink suggestions', async () => {
     stubNarrowViewport(false);
     const pending = signal(1);
     vi.spyOn(TestBed.inject(SymlinkService), 'pendingCount').mockImplementation(() => pending());
     const fixture = TestBed.createComponent(App);
     await fixture.whenStable();
     const root: HTMLElement = fixture.nativeElement;
-    const logo = root.querySelector<HTMLElement>('.app-logo')!;
+    const bell = root.querySelector<HTMLElement>('.notification-toggle')!;
     const link = root.querySelector('a[href="/symlinks"]')!;
     const badge = () => link.querySelector('.navigation-count');
 
-    expect(logo.querySelector('.logo-info')?.textContent?.trim()).toBe('info');
-    expect(tooltipMessage(logo)).toBe('1 pending symlink suggestion');
+    expect(bell.querySelector('.notification-info')?.textContent?.trim()).toBe('info');
+    expect(tooltipMessage(bell)).toBe('1 pending symlink suggestion');
     expect(badge()?.textContent?.trim()).toBe('1');
-    expect(root.querySelector('.navigation-toggle')?.getAttribute('aria-label')).toContain(tooltipMessage(logo));
+    expect(root.querySelector('.navigation-toggle')?.getAttribute('aria-label')).toContain(tooltipMessage(bell));
 
     pending.set(1234);
     TestBed.inject(QueueLiveService).snapshot.set({ count: 2, stale: false });
     await fixture.whenStable();
-    expect(logo.querySelectorAll('.logo-info')).toHaveLength(1);
-    expect(tooltipMessage(logo)).toBe('2 queue items\n1234 pending symlink suggestions');
+    expect(bell.querySelectorAll('.notification-info')).toHaveLength(1);
+    expect(tooltipMessage(bell)).toBe('2 queue items\n1234 pending symlink suggestions');
     expect(badge()?.textContent?.trim()).toBe('999+');
     expect(link.getAttribute('aria-label')).toContain('1234 pending symlink suggestions');
 
@@ -167,8 +173,8 @@ describe('App', () => {
     TestBed.inject(QueueLiveService).snapshot.set({ count: 0, stale: false });
     await fixture.whenStable();
     expect(badge()).toBeNull();
-    expect(logo.querySelector('.logo-info')).toBeNull();
-    expect(tooltipMessage(logo)).toBe('');
+    expect(bell.querySelector('.notification-info')).toBeNull();
+    expect(tooltipMessage(bell)).toBe('');
   });
 
   it.each([false, true])('uses singular request and queue labels for one item (stale=%s)', async (stale) => {
@@ -184,34 +190,34 @@ describe('App', () => {
     const fixture = TestBed.createComponent(App);
     await fixture.whenStable();
     const root: HTMLElement = fixture.nativeElement;
-    const triggers = fixture.debugElement.queryAll(By.css('.app-logo, .navigation-item, .navigation-count'));
+    const triggers = fixture.debugElement.queryAll(By.css('.notification-toggle, .navigation-item, .navigation-count'));
     for (const trigger of triggers) {
       expect(trigger.injector.get(MatTooltip).position).toBe('right');
     }
     const suffix = stale ? ' (out of date)' : '';
     const request = '1 pending request' + suffix;
     const queue = '1 queue item' + suffix;
-    expect(tooltipMessage(root.querySelector<HTMLElement>('.app-logo'))).toBe(request + '\n' + queue);
+    expect(tooltipMessage(root.querySelector<HTMLElement>('.notification-toggle'))).toBe(request + '\n' + queue);
     expect(tooltipMessage(root.querySelector<HTMLElement>('a[href="/requests"] .navigation-count'))).toBe(request);
     expect(tooltipMessage(root.querySelector<HTMLElement>('a[href="/queue"] .navigation-count'))).toBe(queue);
   });
 
-  it('marks the queue entry and the logo for a queue alone', async () => {
+  it('marks the queue entry and the bell for a queue alone', async () => {
     stubNarrowViewport(false);
     TestBed.inject(QueueLiveService).snapshot.set({ count: 1234, stale: false });
     const fixture = TestBed.createComponent(App);
     await fixture.whenStable();
     const root: HTMLElement = fixture.nativeElement;
     const toggle = root.querySelector<HTMLButtonElement>('.navigation-toggle')!;
-    const logo = root.querySelector<HTMLElement>('.app-logo')!;
+    const bell = root.querySelector<HTMLElement>('.notification-toggle')!;
 
     expect(root.querySelector('a[href="/queue"] .navigation-count')?.textContent?.trim()).toBe('999+');
     expect(root.querySelector('a[href="/queue"]')?.getAttribute('aria-label')).toContain('1234 queue items');
     expect(tooltipMessage(root.querySelector('a[href="/queue"] .navigation-count'))).toContain('1234 queue items');
     expect(root.querySelector('a[href="/requests"] .navigation-count')).toBeNull();
-    // The single mark on the logo stands for whichever count is up, so its hint names this one.
-    expect(logo.querySelector('.logo-info')?.textContent?.trim()).toBe('info');
-    expect(tooltipMessage(logo)).toContain('1234 queue items');
+    // The single mark on the bell stands for whichever count is up, so its hint names this one.
+    expect(bell.querySelector('.notification-info')?.textContent?.trim()).toBe('info');
+    expect(tooltipMessage(bell)).toContain('1234 queue items');
     expect(toggle.getAttribute('aria-label')).toContain('1234 queue items');
   });
 
@@ -222,8 +228,8 @@ describe('App', () => {
     const root: HTMLElement = fixture.nativeElement;
 
     expect(root.querySelector('a[href="/queue"] .navigation-count')?.classList.contains('is-stale')).toBe(true);
-    expect(root.querySelector('.logo-info')?.classList.contains('is-stale')).toBe(true);
-    expect(tooltipMessage(root.querySelector<HTMLElement>('.app-logo'))).toContain('3 queue items (out of date)');
+    expect(root.querySelector('.notification-info')?.classList.contains('is-stale')).toBe(true);
+    expect(tooltipMessage(root.querySelector<HTMLElement>('.notification-toggle'))).toContain('3 queue items (out of date)');
   });
 
   it('leaves the queue mark away while the queue is empty', async () => {
@@ -233,8 +239,8 @@ describe('App', () => {
     const root: HTMLElement = fixture.nativeElement;
 
     expect(root.querySelector('a[href="/queue"] .navigation-count')).toBeNull();
-    expect(root.querySelector('.logo-info')).toBeNull();
-    expect(tooltipMessage(root.querySelector<HTMLElement>('.app-logo'))).toBe('');
+    expect(root.querySelector('.notification-info')).toBeNull();
+    expect(tooltipMessage(root.querySelector<HTMLElement>('.notification-toggle'))).toBe('');
   });
 
   it('combines live activity and release dots in the tab icon and restores the logo on sign-out', async () => {
@@ -299,17 +305,17 @@ describe('App', () => {
 
     const versionIcon = () => fixture.nativeElement.querySelector('.navigation-version mat-icon:only-of-type');
     expect(versionIcon()?.textContent?.trim()).toBe('info');
-    expect(fixture.nativeElement.querySelector('.logo-update')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.notification-update')).toBeNull();
 
     overview.set(overviewWith('1.3.0', true));
     fixture.detectChanges();
 
     expect(versionIcon()?.textContent?.trim()).toBe('download');
-    expect(fixture.nativeElement.querySelector('.logo-update')?.textContent?.trim()).toBe('download');
+    expect(fixture.nativeElement.querySelector('.notification-update')?.textContent?.trim()).toBe('download');
 
     overview.set(overviewWith('1.4.0', false));
     fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('.logo-update')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.notification-update')).toBeNull();
     expect(versionIcon()?.textContent?.trim()).toBe('info');
   });
 
@@ -323,7 +329,7 @@ describe('App', () => {
     { update: false, pending: 4, queue: 2 },
     { update: true, pending: 4, queue: 2 },
   ])(
-    'combines all active menu hints in the logo tooltip (update=$update, pending=$pending, queue=$queue)',
+    'combines all active menu hints in the bell tooltip (update=$update, pending=$pending, queue=$queue)',
     async ({ update, pending, queue }) => {
       overview.set(overviewWith('1.3.0', update));
       TestBed.inject(RequestLiveService).snapshot.set({ generation: 'one', revision: 1, pending, checkedAt: null, status: 'ok' });
@@ -332,14 +338,14 @@ describe('App', () => {
       await fixture.whenStable();
       const root: HTMLElement = fixture.nativeElement;
       const toggle = root.querySelector<HTMLButtonElement>('.navigation-toggle')!;
-      const logo = root.querySelector<HTMLElement>('.app-logo')!;
+      const bell = root.querySelector<HTMLElement>('.notification-toggle')!;
       const i18n = TestBed.inject(AppI18nService);
-      expect(tooltipMessage(logo).includes(i18n.t('releases.updateAvailable'))).toBe(update);
-      expect(tooltipMessage(logo).includes('4 pending requests')).toBe(pending > 0);
-      expect(tooltipMessage(logo).includes('2 queue items')).toBe(queue > 0);
+      expect(tooltipMessage(bell).includes(i18n.t('releases.updateAvailable'))).toBe(update);
+      expect(tooltipMessage(bell).includes('4 pending requests')).toBe(pending > 0);
+      expect(tooltipMessage(bell).includes('2 queue items')).toBe(queue > 0);
       expect(toggle.getAttribute('aria-label')?.includes(i18n.t('releases.updateAvailable'))).toBe(update);
-      expect(root.querySelector('.logo-info')?.hasAttribute('title') ?? false).toBe(false);
-      expect(logo.querySelectorAll('.logo-info')).toHaveLength(pending > 0 || queue > 0 ? 1 : 0);
+      expect(root.querySelector('.notification-info')?.hasAttribute('title') ?? false).toBe(false);
+      expect(bell.querySelectorAll('.notification-info')).toHaveLength(pending > 0 || queue > 0 ? 1 : 0);
     },
   );
 
@@ -429,11 +435,163 @@ describe('App', () => {
     expect(document.querySelector('[role="menu"]')?.textContent).toContain(available ? 'Sonarr · Series' : 'Sonarr · one');
   });
 
+  it('opens the releases page from the update notification', async () => {
+    stubNarrowViewport(false);
+    overview.set(overviewWith('1.3.0', true));
+    TestBed.overrideProvider(AuthService, { useValue: { state: signal('authenticated') } });
+    for (const service of [TestBed.inject(SymlinkLiveService), TestBed.inject(RequestLiveService), TestBed.inject(QueueLiveService)]) {
+      vi.spyOn(service, 'start').mockImplementation(() => undefined);
+    }
+    const fixture = TestBed.createComponent(App);
+    await fixture.whenStable();
+    fixture.nativeElement.querySelector('.notification-toggle').click();
+    await fixture.whenStable();
+    document.querySelector<HTMLAnchorElement>('[role="menu"] a[href="/releases"]')!.click();
+    await fixture.whenStable();
+    expect(TestBed.inject(Router).url).toBe('/releases');
+    expect(fixture.nativeElement.querySelector('app-releases-page')).toBeTruthy();
+  });
+
+  it('links an available update to releases without adding a yellow indicator', async () => {
+    stubNarrowViewport(false);
+    overview.set({
+      ...overviewWith('1.3.0', true),
+      versions: [
+        {
+          version: '1.4.0',
+          tag: 'v1.4.0',
+          publishedAt: '',
+          notes: null,
+          url: '',
+          isPrerelease: false,
+          isCurrent: false,
+          isNewerThanCurrent: true,
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(App);
+    await fixture.whenStable();
+    const bell: HTMLButtonElement = fixture.nativeElement.querySelector('.notification-toggle');
+    expect(bell.getAttribute('aria-label')).toContain('(1)');
+    expect(bell.querySelector('.notification-info')).toBeNull();
+    bell.click();
+    await fixture.whenStable();
+    const menu = document.querySelector<HTMLElement>('[role="menu"]')!;
+    const link = menu.querySelector('a[href="/releases"]')!;
+    expect(getComputedStyle(menu.querySelector('.mat-mdc-menu-content')!).paddingBlock).toBe('0px');
+    expect(getComputedStyle(link).paddingInline).toBe('10px');
+    expect(link.textContent).toContain('New version available');
+    expect(link.textContent).toContain('1.4.0');
+    expect(menu.querySelector('button')).toBeNull();
+    overview.set(overviewWith('1.4.0', false));
+    await fixture.whenStable();
+    expect(menu.querySelector('a')).toBeNull();
+    expect(menu.textContent).toContain('No active notifications or tasks');
+  });
+
+  it('groups problems, updates, actions and tasks with direct links and live progress', async () => {
+    stubNarrowViewport(false);
+    overview.set(overviewWith('1.3.0', true));
+    TestBed.configureTestingModule({ providers: [provideHttpClientTesting()] });
+    const startedAt = new Date(Date.now() - 125000).toISOString();
+    const activities = signal<ReturnType<ActivityService['activities']>>([
+      { type: 'task', taskKey: 'arrDataSync', state: 'running', startedAt, progress: { completed: 2, total: 5 } },
+      { type: 'instanceSync', kind: 'Sonarr', instanceId: 'one', state: 'running', startedAt: new Date().toISOString() },
+    ]);
+    TestBed.overrideProvider(ActivityService, {
+      useValue: {
+        activities,
+        failedTasks: signal(['webhookCheck']),
+        syncTimes: signal([{ kind: 'sonarr', instanceId: 'one', syncedAt: new Date(2026, 11, 29, 17, 6).toISOString() }]),
+      },
+    });
+    const loading = TestBed.inject(AppSettingsService).load();
+    TestBed.inject(HttpTestingController)
+      .expectOne('/api/settings/general')
+      .flush({ language: 'En', theme: 'System', dateFormat: 'YearMonthDay', timeFormat: 'Hour24' });
+    await loading;
+    TestBed.inject(QueueLiveService).snapshot.set({ count: 4, blockedCount: 2, stale: true });
+    TestBed.inject(RequestLiveService).snapshot.set({ generation: 'one', revision: 1, pending: 3, checkedAt: null, status: 'unreachable' });
+    vi.spyOn(TestBed.inject(SymlinkService), 'pendingCount').mockReturnValue(2);
+    const fixture = TestBed.createComponent(App);
+    await fixture.whenStable();
+    fixture.nativeElement.querySelector('.notification-toggle').click();
+    await fixture.whenStable();
+    const menu = document.querySelector<HTMLElement>('[role="menu"]')!;
+    expect(Array.from(menu.querySelectorAll('.section-title'), (el) => el.textContent?.trim())).toEqual([
+      'Problems',
+      'Updates',
+      'Pending actions',
+      'Running tasks',
+    ]);
+    expect(menu.textContent).toContain('2 blocked downloads');
+    expect(menu.textContent).toContain('Instance unreachable');
+    expect(menu.textContent).toContain('Data is out of date');
+    expect(menu.querySelector('a[href="/settings?tab=tasks"]')?.textContent).toContain('Failed');
+    expect(menu.querySelector('a[href="/requests"]')?.textContent).toContain('3 pending requests');
+    expect(menu.querySelector('a[href="/symlinks"]')?.textContent).toContain('2 pending symlink suggestions');
+    expect(menu.querySelectorAll('a[href="/queue"]')).toHaveLength(2);
+    expect(menu.textContent).toContain('Running for 2 min');
+    expect(menu.textContent).toContain('Last successful sync: 2026-12-29, 17:06');
+    expect(menu.textContent).toContain('2 of 5 processed');
+    expect(menu.querySelector('progress')?.position).toBe(0.4);
+  });
+
+  it('shows stale data even without a previous count and clears recovered issues', async () => {
+    const queue = TestBed.inject(QueueLiveService);
+    queue.snapshot.set({ count: 0, stale: true });
+    const fixture = TestBed.createComponent(App);
+    await fixture.whenStable();
+    fixture.nativeElement.querySelector('.notification-toggle').click();
+    await fixture.whenStable();
+    const menu = document.querySelector<HTMLElement>('[role="menu"]')!;
+    expect(menu.querySelector('a[href="/queue"]')?.textContent).toContain('Data is out of date');
+    queue.snapshot.set({ count: 1, stale: true, failedReads: [{ kind: 'Sonarr', instanceId: 'offline' }] });
+    await fixture.whenStable();
+    expect(menu.querySelector('a[href="/settings?tab=connections"]')?.textContent).toContain('Sonarr · offline');
+    queue.snapshot.set({ count: 0, stale: false });
+    await fixture.whenStable();
+    expect(menu.querySelector('.section-title')).toBeNull();
+    expect(menu.textContent).toContain('No active notifications or tasks');
+  });
+
+  it('groups queued and running instances under the sync task regardless of activity order', async () => {
+    stubNarrowViewport(false);
+    const activities = signal<ReturnType<ActivityService['activities']>>([
+      { type: 'instanceSync', kind: 'Sonarr', instanceId: 'one', state: 'queued' },
+      { type: 'task', taskKey: 'webhookCheck', state: 'running' },
+      { type: 'task', taskKey: 'arrDataSync', state: 'running' },
+      { type: 'instanceSync', kind: 'Sonarr', instanceId: 'another', state: 'queued' },
+      { type: 'instanceSync', kind: 'Radarr', instanceId: 'two', state: 'running' },
+    ]);
+    TestBed.overrideProvider(ActivityService, { useValue: { activities, failedTasks: signal([]), syncTimes: signal([]) } });
+    const fixture = TestBed.createComponent(App);
+    await fixture.whenStable();
+    fixture.nativeElement.querySelector('.notification-toggle').click();
+    await fixture.whenStable();
+    const menu = document.querySelector<HTMLElement>('[role="menu"]')!;
+    const group = menu.querySelector('[role="group"]')!;
+    expect(group.textContent).not.toContain('Webhook check');
+    const links = group.querySelectorAll('a');
+    expect(links).toHaveLength(4);
+    expect(links[0].textContent).toContain('Update Sonarr/Radarr data');
+    expect(links[0].href).toContain('/settings?tab=tasks');
+    expect(links[1].href).toContain('/settings?tab=connections');
+    expect(links[1].textContent).toContain('Radarr · two');
+    expect(links[2].textContent).toContain('Sonarr · one');
+    expect(links[3].textContent).toContain('Sonarr · another');
+    expect(group.querySelectorAll('progress')).toHaveLength(2);
+    activities.set([{ type: 'task', taskKey: 'arrDataSync', state: 'running' }]);
+    await fixture.whenStable();
+    expect(menu.querySelectorAll('a')).toHaveLength(1);
+    expect(group.querySelectorAll('progress')).toHaveLength(1);
+  });
+
   it('keeps the open notification menu and indicator in sync with current items', async () => {
     stubNarrowViewport(false);
     const activities = signal<ReturnType<ActivityService['activities']>>([]);
     const issues = signal<ReturnType<WebhookIssuesService['issues']>>([]);
-    TestBed.overrideProvider(ActivityService, { useValue: { activities } });
+    TestBed.overrideProvider(ActivityService, { useValue: { activities, failedTasks: signal([]), syncTimes: signal([]) } });
     TestBed.overrideProvider(WebhookIssuesService, { useValue: { issues } });
     const fixture = TestBed.createComponent(App);
     await fixture.whenStable();
@@ -441,16 +599,17 @@ describe('App', () => {
     const bell = root.querySelector<HTMLButtonElement>('.notification-toggle')!;
     const title = root.querySelector<HTMLElement>('.app-title')!;
     expect(title.scrollWidth).toBeLessThanOrEqual(title.clientWidth);
-    expect(bell.classList.contains('has-notifications')).toBe(false);
+    expect(bell.querySelector('.notification-info')).toBeNull();
     activities.set([
       { type: 'task', taskKey: 'webhookCheck', state: 'running' },
       { type: 'instanceSync', kind: 'Sonarr', instanceId: 'one', state: 'queued' },
     ]);
     await fixture.whenStable();
-    expect(bell.classList.contains('has-notifications')).toBe(true);
+    expect(bell.querySelectorAll('.notification-info')).toHaveLength(1);
     bell.click();
     await fixture.whenStable();
     const menu = document.querySelector<HTMLElement>('[role="menu"]')!;
+    expect(getComputedStyle(menu.querySelector('mat-icon')!).color).toBe('rgb(96, 165, 250)');
     expect(menu.textContent).toContain('Webhook check');
     expect(menu.textContent).toContain('Sync queued');
     expect(menu.querySelectorAll('progress')).toHaveLength(1);
@@ -458,17 +617,25 @@ describe('App', () => {
     activities.set([{ type: 'instanceSync', kind: 'Radarr', instanceId: 'two', state: 'running' }]);
     issues.set([{ kind: 'Seerr', instanceId: 's', reason: 'WebhookMissing', detail: null, firstDetectedAt: '', lastCheckedAt: '' }]);
     await fixture.whenStable();
+    TestBed.inject(QueueLiveService).snapshot.set({ count: 1, stale: false });
+    await fixture.whenStable();
+    expect(bell.querySelectorAll('.notification-info')).toHaveLength(1);
+    TestBed.inject(QueueLiveService).snapshot.set({ count: 0, stale: false });
+    await fixture.whenStable();
+    const icons = menu.querySelectorAll('mat-icon');
+    expect(getComputedStyle(icons[0]).color).toBe('rgb(250, 204, 21)');
+    expect(getComputedStyle(icons[1]).color).toBe('rgb(96, 165, 250)');
     expect(menu.textContent).toContain('Sync in progress');
     expect(menu.textContent).toContain('Webhook missing or disabled');
     activities.set([]);
     await fixture.whenStable();
-    expect(bell.classList.contains('has-notifications')).toBe(true);
+    expect(bell.querySelectorAll('.notification-info')).toHaveLength(1);
     expect(menu.querySelector('progress')).toBeNull();
     issues.set([]);
     await fixture.whenStable();
     expect(menu.textContent).toContain('No active notifications or tasks');
     expect(menu.querySelector('a')).toBeNull();
-    expect(bell.classList.contains('has-notifications')).toBe(false);
+    expect(bell.querySelector('.notification-info')).toBeNull();
   });
 
   it('shows the mobile header above the page while the drawer is closed', async () => {

@@ -405,6 +405,9 @@ public sealed class SqliteHistoryStoreTests : IDisposable
         await store.ReplaceSonarrInstanceSnapshotsAsync([sonarr], CancellationToken.None);
         await store.ReplaceRadarrInstanceSnapshotsAsync([radarr], CancellationToken.None);
 
+        var times = await store.GetSyncTimesAsync(default);
+        Assert.Contains(new InstanceSyncTime("sonarr", sonarr.InstanceId, sonarr.SyncedAt), times);
+        Assert.Contains(new InstanceSyncTime("radarr", radarr.InstanceId, radarr.SyncedAt), times);
         SonarrInstanceSnapshot reloaded = Assert.Single(await store.GetSonarrInstanceSnapshotsAsync(CancellationToken.None));
         Assert.Equal("Sonarr Main", reloaded.InstanceName);
         Assert.Equal(sonarr.SyncedAt, reloaded.SyncedAt);

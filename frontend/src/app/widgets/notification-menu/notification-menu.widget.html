@@ -2,23 +2,98 @@
   type="button"
   mat-icon-button
   class="notification-toggle"
-  [class.has-notifications]="notifications().length > 0"
-  [attr.aria-label]="notificationTitle() + ' (' + notifications().length + ')'"
+  matTooltipPosition="right"
+  [matTooltip]="navigationTooltip()"
+  [attr.aria-label]="notificationTitle() + ' (' + notificationCount() + ')'"
+  (menuOpened)="open.set(true)"
+  (menuClosed)="open.set(false)"
   [matMenuTriggerFor]="notificationMenu"
 >
   <mat-icon class="material-symbols-outlined">notifications</mat-icon>
+  @if (updateAvailable()) {
+    <mat-icon class="material-symbols-outlined notification-update" aria-hidden="true">download</mat-icon>
+  }
+  @if (infoCount()) {
+    <mat-icon
+      class="material-symbols-outlined notification-info"
+      [class.is-stale]="navigationBadgeStale() && !activityCount()"
+      aria-hidden="true"
+      >info</mat-icon
+    >
+  }
 </button>
-<mat-menu #notificationMenu="matMenu" [aria-label]="notificationTitle()">
-  @for (entry of notifications(); track entry.id) {
-    <a mat-menu-item routerLink="/settings" [queryParams]="{ tab: entry.tab }" (click)="navigate.emit()">
-      <mat-icon class="material-symbols-outlined">{{ entry.icon }}</mat-icon>
-      <strong class="notification-title">{{ entry.title }}</strong>
-      {{ entry.detail }}
-      @if (entry.running) {
-        <progress [attr.aria-label]="entry.title"></progress>
-      }
+<mat-menu #notificationMenu="matMenu" class="notification-menu" [aria-label]="notificationTitle()">
+  @if (problems().length) {
+    <div class="section-title problems">{{ i18n.t('notifications.problems') }}</div>
+    @for (problem of problems(); track problem.id) {
+      <a mat-menu-item [routerLink]="problem.path" [queryParams]="problem.tab ? { tab: problem.tab } : null" (click)="navigate.emit()">
+        <mat-icon class="material-symbols-outlined is-warning">warning</mat-icon>
+        <strong class="notification-title">{{ problem.title }}</strong>
+        {{ problem.detail }}
+        @if (problem.lastSync) {
+          <small>{{ problem.lastSync }}</small>
+        }
+      </a>
+    }
+  }
+  @if (updateAvailable()) {
+    <div class="section-title updates">{{ i18n.t('notifications.updates') }}</div>
+    <a mat-menu-item routerLink="/releases" (click)="navigate.emit()">
+      <mat-icon class="material-symbols-outlined is-update">download</mat-icon>
+      <strong class="notification-title">{{ updateTitle() }}</strong>
+      {{ updateVersion() }}
     </a>
-  } @empty {
+  }
+  @if (actions().length) {
+    <div class="section-title actions">{{ i18n.t('notifications.actions') }}</div>
+    @for (action of actions(); track action.path) {
+      <a mat-menu-item [routerLink]="action.path" (click)="navigate.emit()">
+        <mat-icon class="material-symbols-outlined is-warning">{{ action.icon }}</mat-icon>
+        <strong class="notification-title">{{ action.countLabel }}</strong>
+      </a>
+    }
+  }
+  @if (activityCount()) {
+    <div class="section-title">{{ i18n.t('notifications.running') }}</div>
+  }
+  @for (task of otherTasks(); track task.taskKey) {
+    <a mat-menu-item routerLink="/settings" [queryParams]="{ tab: 'tasks' }" (click)="navigate.emit()">
+      <mat-icon class="material-symbols-outlined">pending_actions</mat-icon>
+      <strong class="notification-title">{{ taskLabel(task.taskKey) }}</strong>
+      {{ elapsed(task.startedAt) }}
+      <progress [attr.aria-label]="taskLabel(task.taskKey)"></progress>
+    </a>
+  }
+  @if (syncTask() || syncInstances().length) {
+    <div class="sync-group" role="group" [attr.aria-label]="syncTitle()">
+      <a mat-menu-item routerLink="/settings" [queryParams]="{ tab: 'tasks' }" (click)="navigate.emit()">
+        <mat-icon class="material-symbols-outlined">sync</mat-icon>
+        <strong class="notification-title">{{ syncTitle() }}</strong>
+        @if (syncTask(); as task) {
+          {{ elapsed(task.startedAt) }}
+          @if (task.progress; as progress) {
+            <small>{{ i18n.t('notifications.progress', { done: progress.completed.toString(), total: progress.total.toString() }) }}</small>
+          }
+          <progress [attr.aria-label]="syncTitle()" [attr.value]="task.progress?.completed" [attr.max]="task.progress?.total"></progress>
+        }
+      </a>
+      @for (instance of syncInstances(); track instance.id) {
+        <a mat-menu-item class="sync-instance" routerLink="/settings" [queryParams]="{ tab: 'connections' }" (click)="navigate.emit()">
+          <mat-icon class="material-symbols-outlined">subdirectory_arrow_right</mat-icon>
+          <strong class="notification-title">{{ instance.title }}</strong>
+          {{ instance.detail }}
+          @if (instance.running) {
+            <small>{{ elapsed(instance.startedAt) }}</small>
+            <progress [attr.aria-label]="instance.title"></progress>
+          }
+          @if (instance.lastSync) {
+            <small>{{ instance.lastSync }}</small>
+          }
+        </a>
+      }
+    </div>
+  }
+  @if (!notificationCount()) {
     <button type="button" mat-menu-item disabled>{{ notificationEmpty() }}</button>
   }
 </mat-menu>

@@ -1,6 +1,16 @@
 import { TranslationKey } from './_i18n-key';
 
 export const i18nFr: Record<TranslationKey, string> = {
+  'notifications.problems': 'Problèmes',
+  'notifications.updates': 'Mises à jour',
+  'notifications.actions': 'Actions en attente',
+  'notifications.running': 'Tâches en cours',
+  'notifications.blocked': '{count} téléchargements bloqués',
+  'notifications.blockedOne': '1 téléchargement bloqué',
+  'notifications.stale': 'Données obsolètes',
+  'notifications.progress': '{done} sur {total} traités',
+  'notifications.elapsed': 'En cours depuis {time}',
+  'notifications.lastSync': 'Dernière synchronisation réussie : {time}',
   'notifications.title': 'Notifications et tâches',
   'notifications.empty': 'Aucune notification ou tâche en cours',
   'settings.tasks.success': 'Réussie',

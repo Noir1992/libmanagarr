@@ -12,15 +12,19 @@ export class QueueLiveService {
   readonly snapshot = signal<QueueCountSnapshot | null>(null);
   readonly count = computed((): number => this.snapshot()?.count ?? 0);
   readonly badge = computed((): string => (this.count() >= 1000 ? '999+' : String(this.count())));
-  readonly stale = computed((): boolean => this.snapshot()?.stale ?? false);
+  private readonly readFailed = signal(false);
+  readonly stale = computed(() => this.readFailed() || !!this.snapshot()?.stale);
   private readonly updates = inject(QueueRefreshService);
   private subscription?: Subscription;
 
   start(): void {
     this.subscription ??= this.updates.watch(
       () => this.queueApi.fetchCount(),
-      (value) => this.snapshot.set(value),
-      () => this.snapshot.update((previous) => previous && { ...previous, stale: true }),
+      (value) => {
+        this.readFailed.set(false);
+        this.snapshot.set(value);
+      },
+      () => this.readFailed.set(true),
     );
   }
 
@@ -30,5 +34,6 @@ export class QueueLiveService {
     this.subscription?.unsubscribe();
     this.subscription = undefined;
     this.snapshot.set(null);
+    this.readFailed.set(false);
   }
 }

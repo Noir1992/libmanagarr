@@ -43,10 +43,13 @@ public sealed partial class ArrDataSyncTaskHandler(
                     pending.Enqueue((kind, instance, lease));
             }
 
+            int total = pending.Count;
+            activities.ReportSyncProgress(0, total);
             while (pending.TryDequeue(out var item))
             {
-                using var reservation = item.Lease;
-                await RunSyncSafelyAsync(item.Kind, item.Instance, cancellationToken);
+                using (item.Lease)
+                    await RunSyncSafelyAsync(item.Kind, item.Instance, cancellationToken);
+                activities.ReportSyncProgress(total - pending.Count, total);
             }
         }
         finally

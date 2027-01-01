@@ -323,6 +323,14 @@ static async Task<int> RunHostAsync(string[] args, ApplicationRestart restart)
     app.MapAuthEndpoints();
     app.MapAccountEndpoints();
     app.MapSettingsEndpoints();
+    app.MapGet("/api/notifications", async (ActivityRegistry activities, IScheduledTaskStore tasks,
+        IHistoryStore history, CancellationToken token) =>
+    {
+        var failedTasks = (await tasks.GetAllAsync(token)).Where(task => task.LastAttempt is { Succeeded: false })
+            .Select(task => task.TaskKey).ToArray();
+        var syncTimes = await history.GetSyncTimesAsync(token);
+        return new { activities = activities.GetSnapshot(), failedTasks, syncTimes };
+    }).RequireAuthorization();
     app.MapGet("/api/activities", (ActivityRegistry activities) => activities.GetSnapshot()).RequireAuthorization();
     app.MapArrEventEndpoints();
     app.MapSeerrEventEndpoints();

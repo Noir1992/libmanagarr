@@ -72,8 +72,12 @@ public sealed class QueueResponse
     public required IReadOnlyList<QueueInstanceStatus> Instances { get; init; }
 }
 
+public sealed record QueueReadFailure(string Kind, string InstanceId);
+
 public sealed class QueueCountResponse
 {
+    public List<QueueReadFailure> FailedReads { get; init; } = [];
+    public int BlockedCount { get; init; }
     public required int Count { get; init; }
 
     // An instance that was not read is missing from the count, which the navigation then marks as outdated.

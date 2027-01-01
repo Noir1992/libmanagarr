@@ -5,7 +5,7 @@ import { ActivityService } from './activity.service';
 import { ScheduledTaskService } from './scheduled-task.service';
 
 describe('ActivityService', () => {
-  const url = '/api/activities';
+  const url = '/api/notifications';
   let service: ActivityService;
   let http: HttpTestingController;
   beforeEach(() => {
@@ -27,10 +27,15 @@ describe('ActivityService', () => {
     service.refresh();
     service.refresh();
     service.refresh();
-    http.expectOne(url).flush([
-      { type: 'instanceSync', kind: 'Radarr', instanceId: 'r', state: 'queued' },
-      { type: 'task', taskKey: 'watchDataSync', state: 'running' },
-    ]);
+    http.expectOne(url).flush({
+      failedTasks: ['cleanup'],
+      syncTimes: [],
+      activities: [
+        { type: 'instanceSync', kind: 'Radarr', instanceId: 'r', state: 'queued' },
+        { type: 'task', taskKey: 'watchDataSync', state: 'running' },
+      ],
+    });
+    expect(service.failedTasks()).toEqual(['cleanup']);
     expect(service.syncState('Radarr', 'r')).toBe('queued');
     expect(service.syncState('Sonarr', 'r')).toBeUndefined();
     expect(tasks.states()['watchDataSync']?.running).toBe(true);
@@ -38,6 +43,7 @@ describe('ActivityService', () => {
     service.stop();
     expect(pending.cancelled).toBe(true);
     expect(service.activities()).toEqual([]);
+    expect(service.failedTasks()).toEqual([]);
     expect(tasks.states()['watchDataSync']).toBeUndefined();
   });
 

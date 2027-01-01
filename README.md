@@ -89,6 +89,13 @@ Each pair shows dark mode on the left and light mode on the right.
   <img src="docs/screenshots/desktop/light/navigation.png" width="48%" alt="Compact sidebar on desktop in light mode">
 </p>
 
+**Notifications and tasks**
+
+<p align="center">
+  <img src="docs/screenshots/desktop/dark/notifications.png" width="48%" alt="Notifications and sync progress on desktop in dark mode">
+  <img src="docs/screenshots/desktop/light/notifications.png" width="48%" alt="Notifications and sync progress on desktop in light mode">
+</p>
+
 </details>
 
 <details>
@@ -273,6 +280,13 @@ Each pair shows dark mode on the left and light mode on the right.
 <p align="center">
   <img src="docs/screenshots/mobile/dark/navigation.png" width="36%" alt="Navigation menu on mobile in dark mode">
   <img src="docs/screenshots/mobile/light/navigation.png" width="36%" alt="Navigation menu on mobile in light mode">
+</p>
+
+**Notifications and tasks**
+
+<p align="center">
+  <img src="docs/screenshots/mobile/dark/notifications.png" width="36%" alt="Notifications and sync progress on mobile in dark mode">
+  <img src="docs/screenshots/mobile/light/notifications.png" width="36%" alt="Notifications and sync progress on mobile in light mode">
 </p>
 
 </details>

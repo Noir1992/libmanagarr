@@ -8,16 +8,46 @@
   width: 32px;
   height: 32px;
 
-  &.has-notifications::after {
-    content: '';
+  .notification-info,
+  .notification-update {
     position: absolute;
-    top: 2px;
-    right: 3px;
-    width: 9px;
-    height: 9px;
+    right: -4px;
+    pointer-events: none;
     border-radius: 50%;
-    background: #ffca28;
-    box-shadow: 0 0 0 2px var(--theme-panel-bg);
+  }
+
+  .notification-info {
+    bottom: 0;
+    width: 15px;
+    height: 15px;
+    background: var(--theme-panel-bg);
+    color: #facc15;
+    font-size: 15px;
+    line-height: 15px;
+
+    &.is-stale {
+      opacity: 0.65;
+    }
+  }
+
+  .notification-update {
+    top: 0;
+    width: 16px;
+    height: 16px;
+    font-size: 13px;
+    line-height: 14px;
+    box-sizing: border-box;
+    border: 1px solid color-mix(in srgb, var(--theme-success-color) 45%, transparent);
+    background: color-mix(in srgb, var(--theme-success-color) 12%, var(--theme-panel-bg));
+    color: var(--theme-success-color);
+  }
+}
+
+.sync-group {
+  background: color-mix(in srgb, #60a5fa 6%, transparent);
+
+  .sync-instance {
+    padding-inline-start: 34px;
   }
 }
 
@@ -28,6 +58,18 @@
 
 [mat-menu-item] {
   padding-block: 8px;
+
+  mat-icon {
+    color: #60a5fa;
+
+    &.is-update {
+      color: var(--theme-success-color);
+    }
+
+    &.is-warning {
+      color: #facc15;
+    }
+  }
 
   progress {
     display: block;
@@ -42,4 +84,41 @@
 [mat-menu-item]:focus-visible {
   outline: 2px solid var(--theme-accent);
   outline-offset: -2px;
+}
+
+.section-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 10px 4px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--theme-text);
+
+  &::before {
+    content: '';
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #60a5fa;
+  }
+
+  &.problems::before {
+    background: var(--theme-danger-color);
+  }
+  &.updates::before {
+    background: var(--theme-success-color);
+  }
+  &.actions::before {
+    background: #facc15;
+  }
+}
+
+small {
+  display: block;
+  line-height: 1.4;
+}
+
+[mat-menu-item] {
+  overflow-wrap: anywhere;
 }

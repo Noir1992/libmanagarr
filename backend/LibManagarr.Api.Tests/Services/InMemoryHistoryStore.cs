@@ -11,6 +11,11 @@ internal sealed class InMemoryHistoryStore : IHistoryStore
 
     private readonly Dictionary<ArrApplicationKind, List<LibraryChangeHistoryEntry>> events = [];
 
+    public Task<IReadOnlyList<InstanceSyncTime>> GetSyncTimesAsync(CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<InstanceSyncTime>>([
+            .. SonarrInstanceSnapshots.Select(s => new InstanceSyncTime("sonarr", s.InstanceId, s.SyncedAt)),
+            .. RadarrInstanceSnapshots.Select(s => new InstanceSyncTime("radarr", s.InstanceId, s.SyncedAt))]);
+
     public List<object> SnapshotHistory { get; } = [];
 
     public List<SonarrInstanceSnapshot> SonarrInstanceSnapshots { get; } = [];

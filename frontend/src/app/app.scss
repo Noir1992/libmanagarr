@@ -330,36 +330,11 @@
 }
 
 .app-logo {
-  position: relative;
   display: grid;
   place-items: center;
   flex: none;
   width: 32px;
   height: 32px;
-
-  mat-icon {
-    position: absolute;
-    right: -4px;
-    pointer-events: none;
-  }
-
-  .logo-info {
-    bottom: 0;
-    width: 15px;
-    height: 15px;
-    border-radius: 50%;
-    background: var(--theme-panel-bg);
-    color: #facc15;
-    font-size: 15px;
-    line-height: 15px;
-  }
-
-  .logo-update {
-    top: 0;
-    width: 16px;
-    height: 16px;
-    font-size: 13px;
-  }
 }
 
 .is-stale {
