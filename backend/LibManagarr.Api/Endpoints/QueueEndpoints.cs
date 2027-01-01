@@ -85,7 +85,8 @@ public static class QueueEndpoints
             {
                 QueueInstanceState? state = cache.StateFor(kind, instance);
                 count += state?.Entries.Count ?? 0;
-                blockedCount += state?.Entries.Count(row => row.State is "importProblem" or "failed" || row.Details.Status == "downloadclientunavailable") ?? 0;
+                blockedCount += state?.Entries.Count(row => row.State is "importProblem" or "failed"
+                    || string.Equals(row.Details.Status, "downloadclientunavailable", StringComparison.OrdinalIgnoreCase)) ?? 0;
                 if (state is { Stale: true } or { Error: not null })
                     failedReads.Add(new(kind.ToString(), instance.Id));
                 stale |= state is null || state.Stale || state.Error is not null;

@@ -492,6 +492,7 @@ describe('App', () => {
   it('groups problems, updates, actions and tasks with direct links and live progress', async () => {
     stubNarrowViewport(false);
     overview.set(overviewWith('1.3.0', true));
+    TestBed.configureTestingModule({ providers: [provideHttpClientTesting()] });
     const startedAt = new Date(Date.now() - 125000).toISOString();
     const activities = signal<ReturnType<ActivityService['activities']>>([
       { type: 'task', taskKey: 'arrDataSync', state: 'running', startedAt, progress: { completed: 2, total: 5 } },
@@ -501,9 +502,14 @@ describe('App', () => {
       useValue: {
         activities,
         failedTasks: signal(['webhookCheck']),
-        syncTimes: signal([{ kind: 'sonarr', instanceId: 'one', syncedAt: startedAt }]),
+        syncTimes: signal([{ kind: 'sonarr', instanceId: 'one', syncedAt: new Date(2026, 11, 29, 17, 6).toISOString() }]),
       },
     });
+    const loading = TestBed.inject(AppSettingsService).load();
+    TestBed.inject(HttpTestingController)
+      .expectOne('/api/settings/general')
+      .flush({ language: 'En', theme: 'System', dateFormat: 'YearMonthDay', timeFormat: 'Hour24' });
+    await loading;
     TestBed.inject(QueueLiveService).snapshot.set({ count: 4, blockedCount: 2, stale: true });
     TestBed.inject(RequestLiveService).snapshot.set({ generation: 'one', revision: 1, pending: 3, checkedAt: null, status: 'unreachable' });
     vi.spyOn(TestBed.inject(SymlinkService), 'pendingCount').mockReturnValue(2);
@@ -526,7 +532,7 @@ describe('App', () => {
     expect(menu.querySelector('a[href="/symlinks"]')?.textContent).toContain('2 pending symlink suggestions');
     expect(menu.querySelectorAll('a[href="/queue"]')).toHaveLength(2);
     expect(menu.textContent).toContain('Running for 2 min');
-    expect(menu.textContent).toContain('Last successful sync');
+    expect(menu.textContent).toContain('Last successful sync: 2026-12-29, 17:06');
     expect(menu.textContent).toContain('2 of 5 processed');
     expect(menu.querySelector('progress')?.position).toBe(0.4);
   });

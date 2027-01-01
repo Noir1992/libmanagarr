@@ -154,7 +154,7 @@ export class NotificationMenuWidget {
   private lastSync(kind: string, id: string): string | undefined {
     const sync = this.activity.syncTimes().find((item) => item.kind === kind.toLowerCase() && item.instanceId === id);
     if (!sync) return undefined;
-    const time = new Date(sync.syncedAt).toLocaleString(this.i18n.locale(), { dateStyle: 'short', timeStyle: 'short' });
+    const time = this.settings.formatDate(sync.syncedAt, 'short');
     return this.i18n.t('notifications.lastSync', { time });
   }
 
