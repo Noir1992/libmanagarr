@@ -12,6 +12,37 @@ namespace LibManagarr.Api.Tests.Endpoints;
 
 public sealed class SeerrRequestsEndpointTests
 {
+    [Theory]
+    [InlineData("/poster.jpg", StatusCodes.Status200OK)]
+    [InlineData("poster.jpg", StatusCodes.Status200OK)]
+    [InlineData("", StatusCodes.Status404NotFound)]
+    public async Task GetPoster_UsesRelativePathsAndHandlesMissingPosters(string path, int status)
+    {
+        StubSettingsService service = new(new AppSettings { Seerr = CreateSeerrInstance() });
+        var client = CreateClient($$"""{ "posterPath": "{{path}}" }""");
+        var cache = new StubPosterCache();
+        var response = new DefaultHttpContext().Response;
+        using var stream = new MemoryStream();
+        response.Body = stream;
+        var task = (Task<IResult>)typeof(RequestEndpoints)
+            .GetMethod("GetPosterAsync", BindingFlags.NonPublic | BindingFlags.Static)!
+            .Invoke(null, ["movie", 1559487, 342, response, service, cache, client, CancellationToken.None])!;
+        await task;
+        Assert.Equal(status, response.StatusCode);
+        Assert.Equal(path.Length == 0 ? null : "https://image.tmdb.org/t/p/w500/poster.jpg", cache.Url);
+    }
+
+    private sealed class StubPosterCache : IPosterCacheService
+    {
+        public string? Url { get; private set; }
+
+        public Task<PosterImage?> GetOrDownloadPosterAsync(string cacheKey, string? remoteUrl, int width, CancellationToken ct)
+        {
+            Url = remoteUrl;
+            return Task.FromResult(remoteUrl == null ? null : new PosterImage([1], "image/jpeg"));
+        }
+    }
+
     [Fact]
     public async Task GetRequests_ReturnsProblem_WhenSeerrIsNotConfigured()
     {
