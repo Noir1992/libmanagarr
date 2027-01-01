@@ -317,21 +317,24 @@ describe('RequestsPage', () => {
 
   it('applies each filter and treats the select-all option as unrestricted', () => {
     const range = { startDate: new Date(0), endDate: null };
-    for (const filter of fixture.componentInstance['filters']()) {
-      if (filter.type === FilterOptionType.MULTISELECT) {
-        const values = filter.options.map((option) => option.value);
-        filter.onChanged(values);
-        expect(stub.setFiltersAsync).toHaveBeenLastCalledWith({ [filter.id]: values });
-        filter.onChanged([DEFAULT_FILTER_ALL]);
-        expect(stub.setFiltersAsync).toHaveBeenLastCalledWith({ [filter.id]: [] });
-      } else if (filter.type === FilterOptionType.DATE_TIME_RANGE) {
-        filter.onChanged(range);
-        expect(stub.setFiltersAsync).toHaveBeenLastCalledWith({ [filter.id]: range });
-      } else if (filter.type === FilterOptionType.SELECT) {
-        filter.onChanged('tv');
-        expect(stub.setFiltersAsync).toHaveBeenLastCalledWith({ mediaType: 'tv' });
-      }
-    }
+    const filters = fixture.componentInstance['filters']();
+    const [statuses, requesters] = filters.filter((filter) => filter.type === FilterOptionType.MULTISELECT);
+    const [requested, modified] = filters.filter((filter) => filter.type === FilterOptionType.DATE_TIME_RANGE);
+    const mediaType = filters.find((filter) => filter.type === FilterOptionType.SELECT)!;
+    statuses.onChanged(['approved', 'declined']);
+    expect(stub.setFiltersAsync).toHaveBeenLastCalledWith({ statuses: ['approved', 'declined'] });
+    statuses.onChanged([DEFAULT_FILTER_ALL]);
+    expect(stub.setFiltersAsync).toHaveBeenLastCalledWith({ statuses: [] });
+    requesters.onChanged(['Alice']);
+    expect(stub.setFiltersAsync).toHaveBeenLastCalledWith({ requesters: ['Alice'] });
+    requesters.onChanged([DEFAULT_FILTER_ALL]);
+    expect(stub.setFiltersAsync).toHaveBeenLastCalledWith({ requesters: [] });
+    requested.onChanged(range);
+    expect(stub.setFiltersAsync).toHaveBeenLastCalledWith({ requested: range });
+    modified.onChanged(range);
+    expect(stub.setFiltersAsync).toHaveBeenLastCalledWith({ modified: range });
+    mediaType.onChanged('tv');
+    expect(stub.setFiltersAsync).toHaveBeenLastCalledWith({ mediaType: 'tv' });
   });
 
   it('exposes all five filters and searches after typing', async () => {
