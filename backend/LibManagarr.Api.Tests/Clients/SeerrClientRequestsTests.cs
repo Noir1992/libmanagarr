@@ -8,6 +8,67 @@ namespace LibManagarr.Api.Tests.Clients;
 
 public sealed class SeerrClientRequestsTests
 {
+    [Theory]
+    [InlineData("dUnE", 1)]
+    [InlineData("2026", 1)]
+    [InlineData("2020", 0)]
+    public async Task FiltersBeforePagingAndReusesPosterMetadata(string search, int expected)
+    {
+        const string list = """
+            {"pageInfo":{"results":10},"results":[
+              {"id":1,"status":1,"requestedBy":{"displayName":"Bob"}},
+              {"id":2,"status":3,"requestedBy":{"displayName":"Alice"},"createdAt":"2026-01-01T10:00:00Z",
+               "updatedAt":"2026-01-02T10:00:00Z","media":{"mediaType":"movie","tmdbId":1559487}}
+            ]}
+            """;
+        StubMetadataHandler handler = new(list, """
+            {"title":"Dune","releaseDate":"2026-01-01","posterPath":"/poster.jpg"}
+            """);
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        SeerrClient client = new(new HttpClient(handler), cache);
+        RequestFilters filters = new()
+        {
+            IncludeRequesters = true, Statuses = ["approved", "declined"], Requesters = ["Alice", "Carol"],
+            RequestedFrom = new DateTimeOffset(2026, 1, 1, 10, 0, 0, TimeSpan.Zero),
+            ModifiedTo = new DateTimeOffset(2026, 1, 2, 10, 0, 0, TimeSpan.Zero),
+            MediaType = "movie", Search = search
+        };
+        var result = await client.GetRequestsAsync(CreateInstance(), 1, 1, "createdAt", "desc", null,
+            CancellationToken.None, filters: filters);
+        Assert.Equal(expected, result.Total);
+        Assert.Equal(2, result.FilteredWindowSize);
+        Assert.Equal(expected, result.Requests.Count);
+        Assert.Equal(["Alice", "Bob"], result.Requesters);
+        var poster = await client.GetPosterMetadataAsync(CreateInstance(), "movie", 1559487, CancellationToken.None);
+        Assert.Equal("/poster.jpg", poster?.PosterPath);
+        Assert.Equal(["/api/v1/movie/1559487"], handler.MetadataPaths);
+    }
+
+    [Fact]
+    public async Task FiltersExcludeMismatchesAndMissingDatesBeforePaging()
+    {
+        const string list = """
+            {"results":[
+              {"id":1,"type":"tv","requestedBy":{"displayName":"Alice"},"createdAt":"2026-03-01T10:00:00Z"},
+              {"id":2,"type":"movie","requestedBy":{"displayName":"Bob"},"createdAt":"2026-03-01T10:00:00Z"},
+              {"id":3,"type":"movie","requestedBy":{"displayName":"Alice"},"createdAt":"2026-03-01T10:00:00Z"},
+              {"id":4,"type":"movie","requestedBy":{"displayName":"Alice"},"createdAt":"2026-03-03T10:00:00Z"},
+              {"id":5,"type":"movie","requestedBy":{"displayName":"Alice"},"createdAt":"2026-03-01T10:00:00Z",
+               "updatedAt":"2026-03-02T10:00:00Z"}
+            ]}
+            """;
+        SeerrClient client = new(new HttpClient(new StubJsonHandler(list)));
+        var boundary = new DateTimeOffset(2026, 3, 2, 0, 0, 0, TimeSpan.Zero);
+        RequestFilters filters = new()
+        {
+            Requesters = ["Alice"], MediaType = "movie", RequestedTo = boundary, ModifiedFrom = boundary
+        };
+        var result = await client.GetRequestsAsync(CreateInstance(), 1, 1, "createdAt", "desc", null,
+            CancellationToken.None, filters: filters);
+        Assert.Equal(1, result.Total);
+        Assert.Equal("5", Assert.Single(result.Requests).Id);
+    }
+
     [Fact]
     public async Task GetRequests_OnlyReportsModificationsAfterCreation()
     {

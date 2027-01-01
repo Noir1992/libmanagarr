@@ -1,6 +1,8 @@
+import { DEFAULT_FILTER_ALL } from '../interfaces/filter-option';
+import { initialRequestFilters, RequestFilters, RequestRange } from '../interfaces/requests/request-filters';
 import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { computed, inject, Injectable, Signal, signal, WritableSignal } from '@angular/core';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, Subject, takeUntil } from 'rxjs';
 import { LibrarySortDirection } from '../enums/library-sort-direction';
 import { RequestSortField, SeerrRequest } from '../interfaces/requests/seerr-request';
 import { SeerrRequestEditOptions } from '../interfaces/requests/seerr-request-edit-options';
@@ -13,16 +15,39 @@ const DEFAULT_PAGE: number = 1;
 const DEFAULT_LIMIT: number = 20;
 const NOT_CONFIGURED_PROBLEM_CODE: string = 'seerr-not-configured';
 const STATUS_STORAGE_KEY = 'requests:status';
-const FILTERS = new Set(['pending', 'approved', 'processing', 'available', 'failed']);
+const FILTERS = new Set(['pending', 'approved', 'processing', 'available', 'failed', 'declined', 'unknown']);
 
-function readStatusFilter(): string | null {
+function selection(value: unknown): string[] | undefined {
+  if (!Array.isArray(value) || !value.every((item) => typeof item === 'string')) return undefined;
+  return value.includes(DEFAULT_FILTER_ALL) ? [] : value;
+}
+
+type StoredRange = Record<keyof RequestRange, string | null>;
+type StoredFilters = Partial<
+  Pick<RequestFilters, 'statuses' | 'requesters' | 'mediaType'> & { requested: StoredRange; modified: StoredRange }
+>;
+
+function restoreRange(range?: StoredRange): RequestRange {
+  const date = (value: unknown): Date | null => (typeof value === 'string' && Number.isFinite(Date.parse(value)) ? new Date(value) : null);
+  return { startDate: date(range?.startDate), endDate: date(range?.endDate) };
+}
+
+// PageFilterWidget persists changes. Restore its values before the first API call.
+function readRequestFilters(): RequestFilters {
+  const filters = initialRequestFilters(['pending']);
   try {
-    const stored = globalThis.localStorage.getItem(STATUS_STORAGE_KEY);
-    if (stored === 'all') return null;
-    return stored !== null && FILTERS.has(stored) ? stored : 'pending';
+    const stored: StoredFilters = JSON.parse(globalThis.localStorage.getItem('filters:requests') ?? '{}') ?? {};
+    const legacy = globalThis.localStorage.getItem(STATUS_STORAGE_KEY);
+    const statuses = selection(stored.statuses) ?? (legacy === 'all' ? [] : legacy?.split(','));
+    if (statuses?.every((status) => FILTERS.has(status))) filters.statuses = statuses;
+    filters.requesters = selection(stored.requesters) ?? [];
+    filters.requested = restoreRange(stored.requested);
+    filters.modified = restoreRange(stored.modified);
+    if (stored.mediaType === 'movie' || stored.mediaType === 'tv') filters.mediaType = stored.mediaType;
   } catch {
-    return 'pending';
+    // Invalid JSON or unavailable storage leaves the defaults in place.
   }
+  return filters;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -35,7 +60,11 @@ export class RequestsService {
   private readonly totalState: WritableSignal<number> = signal<number>(0);
   private readonly pageState: WritableSignal<number> = signal<number>(DEFAULT_PAGE);
   private readonly limitState: WritableSignal<number> = signal<number>(DEFAULT_LIMIT);
-  private readonly statusFilterState: WritableSignal<string | null> = signal<string | null>(readStatusFilter());
+  private readonly filterState = signal(readRequestFilters());
+  private readonly filteredWindowSizeState = signal<number | null>(null);
+  readonly filteredWindowSize = this.filteredWindowSizeState.asReadonly();
+  private readonly requesterState = signal<string[]>([]);
+  private readonly cancelRead = new Subject<void>();
   private readVersion = 0;
   private readonly sortFieldState = signal<RequestSortField>('createdAt');
   private readonly sortDirectionState = signal(LibrarySortDirection.DESCENDING);
@@ -47,7 +76,8 @@ export class RequestsService {
   readonly total: Signal<number> = computed((): number => this.totalState());
   readonly page: Signal<number> = computed((): number => this.pageState());
   readonly limit: Signal<number> = computed((): number => this.limitState());
-  readonly statusFilter: Signal<string | null> = computed((): string | null => this.statusFilterState());
+  readonly filters = this.filterState.asReadonly();
+  readonly requesters = this.requesterState.asReadonly();
   readonly sortField = this.sortFieldState.asReadonly();
   readonly sortDirection = this.sortDirectionState.asReadonly();
   readonly loading: Signal<boolean> = computed((): boolean => this.loadingState());
@@ -56,6 +86,8 @@ export class RequestsService {
 
   async loadAsync(mode: 'foreground' | 'background' = 'foreground'): Promise<void> {
     const version = ++this.readVersion;
+    // Stop obsolete searches before they resolve the remaining Seerr metadata.
+    this.cancelRead.next();
     // Keep the focused request mounted when a live update refreshes the list.
     if (mode === 'foreground' || !this.requestsState().length) this.loadingState.set(true);
     this.loadErrorState.set(null);
@@ -68,14 +100,25 @@ export class RequestsService {
         .set('sortField', this.sortFieldState())
         .set('sortOrder', this.sortDirection() === LibrarySortDirection.ASCENDING ? 'asc' : 'desc');
 
-      const statusFilter: string | null = this.statusFilterState();
-      if (statusFilter !== null) {
-        params = params.set('status', statusFilter);
+      const filter = this.filters();
+      params = params.set('includeRequesters', true);
+      for (const status of filter.statuses) params = params.append('statuses', status);
+      for (const name of filter.requesters) params = params.append('requesters', name);
+      if (filter.mediaType) params = params.set('mediaType', filter.mediaType);
+      if (filter.search.trim()) params = params.set('search', filter.search.trim());
+      for (const key of ['requested', 'modified'] as const) {
+        const { startDate, endDate } = filter[key];
+        if (startDate) params = params.set(key + 'From', startDate.toISOString());
+        if (endDate) params = params.set(key + 'To', endDate.toISOString());
       }
 
-      const response: SeerrRequestsResponse = await firstValueFrom(this.http.get<SeerrRequestsResponse>(this.apiUrl, { params }));
+      const response: SeerrRequestsResponse = await firstValueFrom(
+        this.http.get<SeerrRequestsResponse>(this.apiUrl, { params }).pipe(takeUntil(this.cancelRead)),
+      );
       if (version !== this.readVersion) return;
 
+      this.filteredWindowSizeState.set(response.filteredWindowSize ?? null);
+      this.requesterState.set(response.requesters ?? []);
       this.requestsState.set(response.requests ?? []);
       this.totalState.set(response.total ?? 0);
       this.pageableTotalState.set(response.pageableTotal ?? response.total ?? 0);
@@ -97,13 +140,8 @@ export class RequestsService {
     }
   }
 
-  async setStatusFilterAsync(status: string | null): Promise<void> {
-    this.statusFilterState.set(status);
-    try {
-      globalThis.localStorage.setItem(STATUS_STORAGE_KEY, status ?? 'all');
-    } catch {
-      /* Storage can be disabled. */
-    }
+  async setFiltersAsync(change: Partial<RequestFilters>): Promise<void> {
+    this.filterState.update((current) => ({ ...current, ...change }));
     this.pageState.set(DEFAULT_PAGE);
     await this.loadAsync();
   }

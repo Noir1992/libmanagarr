@@ -50,7 +50,7 @@ describe('RequestsService', () => {
     expect(request.request.params.get('limit')).toBe('20');
     expect(request.request.params.get('sortField')).toBe('createdAt');
     expect(request.request.params.get('sortOrder')).toBe('desc');
-    expect(request.request.params.get('status')).toBe('pending');
+    expect(request.request.params.get('statuses')).toBe('pending');
 
     request.flush(pagedResponse);
     await promise;
@@ -84,7 +84,7 @@ describe('RequestsService', () => {
     expect(request.request.params.get('page')).toBe('1');
     expect(request.request.params.get('sortField')).toBe('requestedBy');
     expect(request.request.params.get('sortOrder')).toBe('asc');
-    expect(request.request.params.get('status')).toBe('pending');
+    expect(request.request.params.get('statuses')).toBe('pending');
     request.flush({ ...pagedResponse, page: 1 });
     await change;
     const reverse = service.setSortAsync('requestedBy', LibrarySortDirection.DESCENDING);
@@ -105,6 +105,20 @@ describe('RequestsService', () => {
     expect(service.requests()).toHaveLength(0);
   });
 
+  it('cancels superseded searches and keeps the latest requester choices', async () => {
+    const first = service.setFiltersAsync({ search: 'Du' });
+    const stale = httpMock.expectOne((req) => req.params.get('search') === 'Du');
+    const latest = service.setFiltersAsync({ search: 'Dune', statuses: [] });
+    expect(stale.cancelled).toBe(true);
+    const current = httpMock.expectOne((req) => req.params.get('search') === 'Dune');
+    expect(current.request.params.has('statuses')).toBe(false);
+    current.flush({ ...pagedResponse, requesters: ['Alice'], filteredWindowSize: 1000 });
+    await Promise.all([first, latest]);
+    expect(service.requesters()).toEqual(['Alice']);
+    expect(service.filteredWindowSize()).toBe(1000);
+    expect(service.loadError()).toBeNull();
+  });
+
   it('resets to page one and sends the status when the filter changes', async () => {
     const firstPagePromise: Promise<void> = service.setPageAsync(3);
     const firstPageRequest = httpMock.expectOne((req) => req.url === '/api/requests/');
@@ -112,14 +126,27 @@ describe('RequestsService', () => {
     firstPageRequest.flush({ requests: [], total: 0, page: 3, limit: 20 });
     await firstPagePromise;
 
-    const filterPromise: Promise<void> = service.setStatusFilterAsync('approved');
+    const filterPromise: Promise<void> = service.setFiltersAsync({
+      statuses: ['approved', 'declined'],
+      requesters: ['Alice', 'Bob'],
+      mediaType: 'tv',
+      search: ' 2026 ',
+      requested: { startDate: new Date(0), endDate: null },
+      modified: { startDate: null, endDate: new Date(1000) },
+    });
     const filterRequest = httpMock.expectOne((req) => req.url === '/api/requests/');
     expect(filterRequest.request.params.get('page')).toBe('1');
-    expect(filterRequest.request.params.get('status')).toBe('approved');
+    const params = filterRequest.request.params;
+    expect(params.getAll('statuses')).toEqual(['approved', 'declined']);
+    expect(params.getAll('requesters')).toEqual(['Alice', 'Bob']);
+    expect(params.get('mediaType')).toBe('tv');
+    expect(params.get('search')).toBe('2026');
+    expect(params.get('requestedFrom')).toBe(new Date(0).toISOString());
+    expect(params.get('modifiedTo')).toBe(new Date(1000).toISOString());
     filterRequest.flush({ requests: [], total: 0, page: 1, limit: 20 });
     await filterPromise;
 
-    expect(service.statusFilter()).toBe('approved');
+    expect(service.filters().statuses).toEqual(['approved', 'declined']);
     expect(service.page()).toBe(1);
   });
 

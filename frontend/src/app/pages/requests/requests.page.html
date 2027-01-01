@@ -18,19 +18,22 @@
       </section>
     } @else {
       <div class="requests-toolbar">
-        <fieldset class="requests-filter-bar">
-          @for (filter of statusFilters(); track filter.value) {
-            <button
-              type="button"
-              class="requests-filter-chip"
-              [class.is-active]="isActiveFilter(filter.value)"
-              [attr.aria-pressed]="isActiveFilter(filter.value)"
-              (click)="applyStatusFilter(filter.value)"
-            >
-              {{ filter.label }}
-            </button>
+        <div class="request-search">
+          <span class="material-symbols-outlined" aria-hidden="true">search</span>
+          <input
+            matInput
+            #searchInput
+            type="search"
+            [placeholder]="searchLabel()"
+            [attr.aria-label]="searchLabel()"
+            [value]="search()"
+            (input)="updateSearch(searchInput.value)"
+          />
+          @if (search()) {
+            <app-search-clear (cleared)="updateSearch(''); searchInput.focus()" />
           }
-        </fieldset>
+        </div>
+        <app-page-filter [filters]="filters()" [storagePrefix]="'requests'" [bubblesBelow]="true" />
         <app-sort-control
           [fieldOptions]="sortOptions()"
           [sortField]="requestsService.sortField()"
@@ -57,7 +60,7 @@
             >
               <div class="requests-poster">
                 @if (posterUrl(request); as url) {
-                  <img class="requests-poster-image" [src]="url" alt="" loading="lazy" />
+                  <img class="requests-poster-image" [src]="url" (error)="posterFailed(url)" alt="" loading="lazy" />
                 } @else {
                   <mat-icon class="material-symbols-outlined" aria-hidden="true">{{ typeIcon(request.type) }}</mat-icon>
                 }
@@ -181,9 +184,9 @@
             <mat-icon class="material-symbols-outlined" aria-hidden="true">chevron_right</mat-icon>
           </button>
         </div>
-        @if (paginationLimit(); as notice) {
-          <div class="requests-pagination-limit">{{ notice }}</div>
-        }
+      }
+      @if (!loading() && !loadError() && paginationLimit(); as notice) {
+        <div class="requests-pagination-limit">{{ notice }}</div>
       }
     }
   </section>

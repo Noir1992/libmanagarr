@@ -92,15 +92,18 @@ public sealed partial class SeerrClient(HttpClient httpClient, IMemoryCache? cac
         string sortOrder,
         string? statusFilter,
         CancellationToken cancellationToken,
-        TitleSortingSettings? titleSorting = null)
+        TitleSortingSettings? titleSorting = null,
+        RequestFilters? filters = null)
     {
         bool byTitle = sortField.Equals("title", StringComparison.OrdinalIgnoreCase);
         bool byRequester = sortField.Equals("requestedBy", StringComparison.OrdinalIgnoreCase);
         bool byModified = sortField.Equals("updatedAt", StringComparison.OrdinalIgnoreCase);
-        bool localSort = byTitle || byRequester || byModified;
+        bool filtering = filters?.HasCriteria() == true;
+        bool searching = !string.IsNullOrWhiteSpace(filters?.Search);
+        bool fullWindow = byTitle || byRequester || byModified || filtering || filters?.IncludeRequesters == true;
         // Text sorts need a stable candidate set. Date sorts start at the requested end
         // of the Seerr result set, including when there are more than MaxRequestWindow rows.
-        int take = localSort ? MaxRequestWindow : page * limit;
+        int take = fullWindow ? MaxRequestWindow : page * limit;
         string direction = byTitle || byRequester ? "desc" : sortOrder.ToLowerInvariant();
         List<string> queryParts =
         [
@@ -135,27 +138,39 @@ public sealed partial class SeerrClient(HttpClient httpClient, IMemoryCache? cac
                 : rows.OrderBy(row => RequestDates(row).ModifiedAt);
         }
 
-        // Only title sorting needs the resolved media names before pagination.
-        List<SeerrRequestResource> window = byTitle ? rows : [.. ordered.Skip(offset).Take(limit)];
-        List<SeerrRequest> requests = [.. window.Select(MapRequest)];
-        await EnrichWithMediaMetadataAsync(instance, window, requests,
-            byTitle ? TitleMetadataSlots : PageMetadataSlots, cancellationToken);
+        string[] requesters = filters?.IncludeRequesters == true
+            ? [.. rows.Select(row => row.RequestedBy?.DisplayName).OfType<string>()
+                .Where(name => !string.IsNullOrWhiteSpace(name)).Distinct().Order(StringComparer.OrdinalIgnoreCase)]
+            : [];
+        var candidates = ordered.Select(row => (Resource: row, Request: MapRequest(row)))
+            .Where(item => !filtering || filters!.Matches(item.Request)).ToList();
+        bool resolveAll = byTitle || searching;
+        var window = resolveAll ? candidates : candidates.Skip(offset).Take(limit).ToList();
+        List<SeerrRequest> requests = [.. window.Select(item => item.Request)];
+        await EnrichWithMediaMetadataAsync(instance, window,
+            resolveAll ? TitleMetadataSlots : PageMetadataSlots, cancellationToken);
 
+        if (searching) requests = requests.Where(filters!.MatchesSearch).ToList();
+        int available = fullWindow ? rows.Count : offset + requests.Count;
+        int total = resource?.PageInfo?.TotalResults ?? available;
+        if (filtering) total = searching ? requests.Count : candidates.Count;
         if (byTitle)
         {
             titleSorting ??= new();
             string? TitleKey(SeerrRequest request) =>
                 request.Title is null ? null : TitleSortKeyBuilder.Build(request.Title, titleSorting);
-            requests = [.. SortByText(requests, TitleKey, descending).Skip(offset).Take(limit)];
+            requests = [.. SortByText(requests, TitleKey, descending)];
         }
+        if (resolveAll) requests = [.. requests.Skip(offset).Take(limit)];
 
-        int total = resource?.PageInfo?.TotalResults ?? (localSort ? rows.Count : offset + requests.Count);
         // The endpoint accepts only pages whose full page * limit fits the upstream window.
         int maxPageable = MaxRequestWindow / limit * limit;
-        if (localSort) maxPageable = Math.Min(maxPageable, rows.Count);
+        if (fullWindow) maxPageable = Math.Min(maxPageable, rows.Count);
         return new SeerrRequestsResponse
         {
             Requests = requests,
+            Requesters = requesters,
+            FilteredWindowSize = filtering && resource?.PageInfo?.TotalResults > rows.Count ? rows.Count : null,
             Total = total,
             PageableTotal = Math.Min(total, maxPageable),
             Page = page,
@@ -266,16 +281,15 @@ public sealed partial class SeerrClient(HttpClient httpClient, IMemoryCache? cac
     // supplies them per media id. Failures stay graceful and keep the slug fallback.
     private async Task EnrichWithMediaMetadataAsync(
         SeerrInstanceSettings instance,
-        IReadOnlyList<SeerrRequestResource> window,
-        IReadOnlyList<SeerrRequest> requests,
+        IReadOnlyList<(SeerrRequestResource Resource, SeerrRequest Request)> window,
         SemaphoreSlim[] slots,
         CancellationToken cancellationToken)
     {
-        await Task.WhenAll(Enumerable.Range(0, window.Count).Select(async index =>
+        await Task.WhenAll(window.Select(async item =>
         {
-            SeerrRequest request = requests[index];
+            SeerrRequest request = item.Request;
             if (request.Type is not ("movie" or "tv")
-                || !int.TryParse(window[index].Media?.TmdbId, out int tmdbId))
+                || !int.TryParse(item.Resource.Media?.TmdbId, out int tmdbId))
             {
                 return;
             }
@@ -284,6 +298,11 @@ public sealed partial class SeerrClient(HttpClient httpClient, IMemoryCache? cac
             ApplyMetadata(request, metadata, tmdbId);
         }));
     }
+
+    // Reuse the lookup that produced the poster URL, including across HTTP requests.
+    public Task<SeerrMediaMetadataResource?> GetPosterMetadataAsync(
+        SeerrInstanceSettings instance, string type, int tmdbId, CancellationToken token) =>
+        GetListMetadataAsync(instance, type, tmdbId, PageMetadataSlots, token);
 
     private async Task<SeerrMediaMetadataResource?> GetListMetadataAsync(
         SeerrInstanceSettings instance, string type, int tmdbId, SemaphoreSlim[] slots, CancellationToken token)

@@ -62,6 +62,7 @@ public static class RequestEndpoints
     }
 
     private static async Task<Results<Ok<SeerrRequestsResponse>, ValidationProblem, ProblemHttpResult>> GetRequestsAsync(
+        [AsParameters] RequestFilters filters,
         int page = 1,
         int limit = 20,
         string? status = null,
@@ -93,7 +94,7 @@ public static class RequestEndpoints
                 sortOrder ?? "desc",
                 string.IsNullOrWhiteSpace(status) ? null : status.ToLowerInvariant(),
                 cancellationToken,
-                settings.TitleSorting);
+                settings.TitleSorting, filters);
 
             return TypedResults.Ok(requests);
         }
@@ -142,25 +143,10 @@ public static class RequestEndpoints
             });
         }
 
-        string? remoteUrl = null;
-        try
-        {
-            SeerrMediaMetadataResource? metadata = await seerrClient.GetMediaMetadataAsync(
-                seerrInstance,
-                mediaType,
-                tmdbId,
-                cancellationToken);
-
-            if (!string.IsNullOrWhiteSpace(metadata?.PosterPath))
-            {
-                // Seerr sends TMDB-relative poster paths; the cache step rewrites the size segment.
-                remoteUrl = $"https://image.tmdb.org/t/p/w500{metadata.PosterPath}";
-            }
-        }
-        catch (HttpRequestException)
-        {
-            // Seerr answers unknown media ids with an upstream error; those stay poster-less below.
-        }
+        var metadata = await seerrClient.GetPosterMetadataAsync(seerrInstance, mediaType, tmdbId, cancellationToken);
+        string? remoteUrl = string.IsNullOrWhiteSpace(metadata?.PosterPath)
+            ? null
+            : $"https://image.tmdb.org/t/p/w500/{metadata.PosterPath.TrimStart('/')}";
 
         PosterImage? poster = await posterCache.GetOrDownloadPosterAsync(
             $"seerr_{mediaType}_{tmdbId}", remoteUrl, width, cancellationToken);

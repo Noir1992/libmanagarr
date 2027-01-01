@@ -1,3 +1,6 @@
+import { FilterOptionType } from '../../enums/filter-option-type';
+import { DEFAULT_FILTER_ALL } from '../../interfaces/filter-option';
+import { initialRequestFilters, RequestFilters } from '../../interfaces/requests/request-filters';
 import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
 import { MatMenuHarness } from '@angular/material/menu/testing';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -24,18 +27,20 @@ type RequestsServiceStub = Pick<
   RequestsService,
   | 'requests'
   | 'total'
+  | 'filteredWindowSize'
   | 'pageableTotal'
   | 'page'
   | 'limit'
   | 'sortField'
   | 'sortDirection'
   | 'setSortAsync'
-  | 'statusFilter'
+  | 'filters'
+  | 'requesters'
   | 'loading'
   | 'loadError'
   | 'notConfigured'
   | 'loadAsync'
-  | 'setStatusFilterAsync'
+  | 'setFiltersAsync'
   | 'setPageAsync'
   | 'approveAsync'
   | 'declineAsync'
@@ -75,10 +80,11 @@ describe('RequestsPage', () => {
   let stub: RequestsServiceStub & {
     requests: WritableSignal<readonly SeerrRequest[]>;
     total: WritableSignal<number>;
+    filteredWindowSize: WritableSignal<number | null>;
     pageableTotal: WritableSignal<number>;
     page: WritableSignal<number>;
     limit: WritableSignal<number>;
-    statusFilter: WritableSignal<string | null>;
+    filters: WritableSignal<RequestFilters>;
     loading: WritableSignal<boolean>;
     loadError: WritableSignal<string | null>;
     notConfigured: WritableSignal<boolean>;
@@ -96,22 +102,26 @@ describe('RequestsPage', () => {
     return config.data;
   };
 
+  afterEach(() => localStorage.removeItem('filters:requests'));
+
   beforeEach(async () => {
     stub = {
       requests: signal<readonly SeerrRequest[]>([]),
       total: signal<number>(0),
+      filteredWindowSize: signal<number | null>(null),
       pageableTotal: signal<number>(0),
       page: signal<number>(1),
       limit: signal<number>(20),
       sortField: signal<RequestSortField>('createdAt'),
       sortDirection: signal(LibrarySortDirection.DESCENDING),
       setSortAsync: vi.fn().mockResolvedValue(undefined),
-      statusFilter: signal<string | null>(null),
+      filters: signal(initialRequestFilters([])),
+      requesters: signal(['Alice']),
       loading: signal<boolean>(false),
       loadError: signal<string | null>(null),
       notConfigured: signal<boolean>(false),
       loadAsync: vi.fn().mockResolvedValue(undefined),
-      setStatusFilterAsync: vi.fn().mockResolvedValue(undefined),
+      setFiltersAsync: vi.fn().mockResolvedValue(undefined),
       setPageAsync: vi.fn().mockResolvedValue(undefined),
       approveAsync: vi.fn().mockResolvedValue(undefined),
       declineAsync: vi.fn().mockResolvedValue(undefined),
@@ -272,12 +282,12 @@ describe('RequestsPage', () => {
 
     const element: HTMLElement = fixture.nativeElement as HTMLElement;
     expect(element.querySelector('.requests-not-configured-state')).not.toBeNull();
-    expect(element.querySelector('.requests-filter-bar')).toBeNull();
+    expect(element.querySelector('app-page-filter')).toBeNull();
     expect(element.querySelector('.requests-list')).toBeNull();
   });
 
   it('shows the empty state filtered when a status filter is active', () => {
-    stub.statusFilter.set('pending');
+    stub.filters.set(initialRequestFilters(['pending']));
     fixture.detectChanges();
 
     const noDataSection: Element | null = (fixture.nativeElement as HTMLElement).querySelector('app-no-data-section');
@@ -285,28 +295,65 @@ describe('RequestsPage', () => {
     expect(fixture.componentInstance['isFiltered']()).toBe(true);
   });
 
-  it('applies a status filter when a chip is clicked', () => {
+  it('can clear the pending filter and warns about limited results even for an empty page', () => {
+    stub.filteredWindowSize.set(1000);
+    stub.filters.set(initialRequestFilters(['pending']));
     fixture.detectChanges();
-
-    const chips: NodeListOf<HTMLButtonElement> = (fixture.nativeElement as HTMLElement).querySelectorAll('.requests-filter-chip');
-    expect(chips).toHaveLength(6);
-
-    chips[1].click();
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.querySelector('.requests-pagination-limit')?.textContent).toContain('1000');
+    element.querySelector<HTMLButtonElement>('button[aria-label="Remove filter “Request Status”"]')!.click();
+    expect(stub.setFiltersAsync).toHaveBeenCalledWith({ statuses: [] });
+    expect(JSON.parse(localStorage.getItem('filters:requests')!)).toMatchObject({
+      statuses: [],
+      requesters: [],
+      requested: { startDate: null, endDate: null },
+      modified: { startDate: null, endDate: null },
+      mediaType: null,
+    });
+    element.querySelector<HTMLButtonElement>('.filter-toggle-button')!.click();
     fixture.detectChanges();
-
-    expect(stub.setStatusFilterAsync).toHaveBeenCalledWith('pending');
-    expect(chips[0].classList.contains('is-active')).toBe(true);
+    expect(element.querySelectorAll('.filter-editor app-multiselect')).toHaveLength(2);
   });
 
-  it('does not reload when the active chip is clicked again', () => {
-    stub.statusFilter.set('approved');
+  it('applies each filter and treats the select-all option as unrestricted', () => {
+    const range = { startDate: new Date(0), endDate: null };
+    for (const filter of fixture.componentInstance['filters']()) {
+      if (filter.type === FilterOptionType.MULTISELECT) {
+        const values = filter.options.map((option) => option.value);
+        filter.onChanged(values);
+        expect(stub.setFiltersAsync).toHaveBeenLastCalledWith({ [filter.id]: values });
+        filter.onChanged([DEFAULT_FILTER_ALL]);
+        expect(stub.setFiltersAsync).toHaveBeenLastCalledWith({ [filter.id]: [] });
+      } else if (filter.type === FilterOptionType.DATE_TIME_RANGE) {
+        filter.onChanged(range);
+        expect(stub.setFiltersAsync).toHaveBeenLastCalledWith({ [filter.id]: range });
+      } else if (filter.type === FilterOptionType.SELECT) {
+        filter.onChanged('tv');
+        expect(stub.setFiltersAsync).toHaveBeenLastCalledWith({ mediaType: 'tv' });
+      }
+    }
+  });
+
+  it('exposes all five filters and searches after typing', async () => {
     fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.querySelector('app-page-filter')).not.toBeNull();
+    const filters = fixture.componentInstance['filters']();
+    expect(filters.map((f) => f.id)).toEqual(['statuses', 'requesters', 'requested', 'modified', 'mediaType']);
+    const input = element.querySelector<HTMLInputElement>('input[type=search]')!;
+    input.value = 'Dune';
+    input.dispatchEvent(new Event('input'));
+    await vi.waitFor(() => expect(stub.setFiltersAsync).toHaveBeenCalledWith({ search: 'Dune' }));
+  });
 
-    const chips: NodeListOf<HTMLButtonElement> = (fixture.nativeElement as HTMLElement).querySelectorAll('.requests-filter-chip');
-    chips[2].click();
-
-    expect(stub.setStatusFilterAsync).not.toHaveBeenCalled();
-    expect(chips[2].classList.contains('is-active')).toBe(true);
+  it('replaces a broken poster with its media icon', () => {
+    stub.requests.set([createRequest({ posterPath: '/api/requests/movie/poster/1559487' })]);
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    element.querySelector('img')!.dispatchEvent(new Event('error'));
+    fixture.detectChanges();
+    expect(element.querySelector('.requests-poster img')).toBeNull();
+    expect(element.querySelector('.requests-poster mat-icon')).not.toBeNull();
   });
 
   it('pages forward and backward through the results', () => {

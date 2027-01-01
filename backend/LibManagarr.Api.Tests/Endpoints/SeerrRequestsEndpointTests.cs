@@ -121,7 +121,7 @@ public sealed class SeerrRequestsEndpointTests
     {
         return (Task<Results<Ok<SeerrRequestsResponse>, ValidationProblem, ProblemHttpResult>>)typeof(RequestEndpoints)
             .GetMethod("GetRequestsAsync", BindingFlags.NonPublic | BindingFlags.Static)!
-            .Invoke(null, [page, limit, status, sortField, sortOrder, settingsService, seerrClient, CancellationToken.None])!;
+            .Invoke(null, [new RequestFilters(), page, limit, status, sortField, sortOrder, settingsService, seerrClient, CancellationToken.None])!;
     }
 
     private static SeerrClient CreateClient(string json) => new(new HttpClient(new StubJsonHandler(json)));
