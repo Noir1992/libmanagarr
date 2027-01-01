@@ -42,38 +42,38 @@ button:focus-visible,
 }
 
 .requests-toolbar {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--theme-default-gap-small);
-}
-
-.requests-filter-bar {
-  min-width: 0;
-  display: flex;
   flex-wrap: wrap;
-  gap: var(--theme-default-gap-small);
-}
+  .request-search {
+    position: relative;
+    flex: 1 1 0;
+    min-width: 120px;
+    margin-right: var(--theme-default-gap, 8px);
 
-.requests-filter-chip {
-  padding: 0.35rem 0.8rem;
-  border: 1px solid var(--theme-border-color);
-  border-radius: 999px;
-  background: var(--theme-surface);
-  color: var(--theme-muted);
-  font-size: 0.85rem;
-  cursor: pointer;
+    .material-symbols-outlined {
+      position: absolute;
+      top: 50%;
+      left: 10px;
+      transform: translateY(-50%);
+      pointer-events: none;
+      font-size: 18px;
+      color: var(--theme-muted);
+    }
 
-  &:hover {
-    border-color: var(--theme-accent);
-    color: var(--theme-accent);
-  }
+    input.mat-mdc-input-element {
+      min-width: 0;
+      padding-left: 34px;
+      padding-right: 36px;
+    }
 
-  &.is-active {
-    border-color: var(--theme-accent);
-    background: var(--theme-accent-soft);
-    color: var(--theme-link-hover);
-    font-weight: 600;
+    input[type='search']::-webkit-search-cancel-button {
+      display: none;
+      appearance: none;
+    }
   }
 }
 

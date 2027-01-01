@@ -5,6 +5,10 @@ public sealed class SeerrRequestsResponse
 {
     public IReadOnlyList<SeerrRequest> Requests { get; set; } = [];
 
+    public string[] Requesters { get; set; } = [];
+
+    public int? FilteredWindowSize { get; set; }
+
     public int Total { get; set; }
 
     public int PageableTotal { get; set; }

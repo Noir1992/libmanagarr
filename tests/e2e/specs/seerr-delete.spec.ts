@@ -17,7 +17,7 @@ test('E08: cancelling preserves a request and confirmation deletes it in real Se
     .click();
   await expect(page.getByRole('dialog')).toBeHidden();
   await expect(page.getByText('Inception', { exact: true })).toBeHidden();
-  await page.getByRole('button', { name: 'All', exact: true }).click();
+  await page.getByRole('button', { name: 'Remove filter “Request Status”', exact: true }).click();
   await expect(page.getByText('Declined', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Delete', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
@@ -37,6 +37,6 @@ test('E08: cancelling preserves a request and confirmation deletes it in real Se
   await expect(page.getByText('Inception', { exact: true })).toBeHidden();
   expect((await upstream()).results).toHaveLength(0);
   await page.reload();
-  await expect(page.getByRole('button', { name: 'All', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'Remove filter “Request Status”', exact: true })).toHaveCount(0);
   await expect(page.getByText('No data available', { exact: true })).toBeVisible();
 });

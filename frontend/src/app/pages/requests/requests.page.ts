@@ -1,3 +1,8 @@
+import { MatInputModule } from '@angular/material/input';
+import { PageFilterWidget } from '../../widgets/page-filter/page-filter.widget';
+import { SearchClearWidget } from '../../widgets/search-clear/search-clear.widget';
+import { FilterOptionType } from '../../enums/filter-option-type';
+import { DEFAULT_FILTER_ALL, FilterOption } from '../../interfaces/filter-option';
 import { MatTooltip } from '@angular/material/tooltip';
 import { AppDatePipe } from '../../pipes/app-date.pipe';
 import { ChangeDetectionStrategy, Component, computed, inject, OnInit, OnDestroy, Signal, signal, WritableSignal } from '@angular/core';
@@ -22,11 +27,6 @@ import { LoadingSectionWidget } from '../../widgets/sections/loading-section/loa
 import { NoDataSectionWidget } from '../../widgets/sections/no-data-section/no-data-section.widget';
 import { SortControlWidget, SortFieldOption } from '../../widgets/sort-control/sort-control.widget';
 
-interface RequestsFilterOption {
-  readonly value: SeerrRequestStatus | null;
-  readonly label: string;
-}
-
 const STATUS_LABEL_KEYS: Record<SeerrRequestStatus, TranslationKey> = {
   pending: 'requests.status.pending',
   approved: 'requests.status.approved',
@@ -37,14 +37,13 @@ const STATUS_LABEL_KEYS: Record<SeerrRequestStatus, TranslationKey> = {
   unknown: 'requests.status.unknown',
 };
 
-// Seerr's filter parameter has no "declined" value, so the chip bar omits it even though
-// status 3 rows still render their declined label.
-const FILTERABLE_STATUSES: readonly Exclude<SeerrRequestStatus, 'unknown'>[] = ['pending', 'approved', 'processing', 'available', 'failed'];
-
 @Component({
   selector: 'app-requests-page',
   imports: [
     MatTooltip,
+    MatInputModule,
+    PageFilterWidget,
+    SearchClearWidget,
     AppDatePipe,
     MatIcon,
     SortControlWidget,
@@ -89,25 +88,89 @@ export class RequestsPage implements OnInit, OnDestroy {
   protected readonly loading = this.requestsService.loading;
   protected readonly loadError = this.requestsService.loadError;
   protected readonly notConfigured = this.requestsService.notConfigured;
-  protected readonly statusFilter = this.requestsService.statusFilter;
+  protected readonly searchLabel = computed(() => this.i18n.t('requests.search'));
+  protected readonly search = signal(this.requestsService.filters().search);
+  private searchTimer?: ReturnType<typeof setTimeout>;
+  protected readonly failedPosters = signal(new Set<string>());
+  protected posterFailed(url: string): void {
+    this.failedPosters.update((previous) => new Set(previous).add(url));
+  }
   protected readonly sortOptions = computed<readonly SortFieldOption<RequestSortField>[]>(() => [
     { value: 'createdAt', label: this.requestedAtLabel() },
     { value: 'requestedBy', label: this.requestedByLabel() },
     { value: 'title', label: this.i18n.t('common.column.title') },
     { value: 'updatedAt', label: this.i18n.t('requests.lastModified') },
   ]);
-  protected readonly statusFilters: Signal<readonly RequestsFilterOption[]> = computed((): readonly RequestsFilterOption[] => [
-    { value: null, label: this.i18n.t('requests.filter.all') },
-    ...FILTERABLE_STATUSES.map((status: Exclude<SeerrRequestStatus, 'unknown'>): RequestsFilterOption => ({
-      value: status,
-      label: this.i18n.t(STATUS_LABEL_KEYS[status]),
-    })),
-  ]);
-  protected readonly isFiltered: Signal<boolean> = computed((): boolean => this.statusFilter() !== null);
+  protected readonly filters = computed<FilterOption[]>(() => {
+    const current = this.requestsService.filters();
+    const names = new Set([...this.requestsService.requesters(), ...current.requesters]);
+    return [
+      {
+        id: 'statuses',
+        label: this.i18n.t('requests.filter.status'),
+        type: FilterOptionType.MULTISELECT,
+        options: (Object.keys(STATUS_LABEL_KEYS) as SeerrRequestStatus[]).map((value) => ({ value, label: this.statusLabel(value) })),
+        selectedValues: current.statuses,
+        onChanged: (statuses) =>
+          void this.requestsService.setFiltersAsync({ statuses: statuses.includes(DEFAULT_FILTER_ALL) ? [] : statuses }),
+      },
+      {
+        id: 'requesters',
+        label: this.requestedByLabel(),
+        type: FilterOptionType.MULTISELECT,
+        options: [...names].map((value) => ({ value, label: value })),
+        selectedValues: current.requesters,
+        onChanged: (requesters) =>
+          void this.requestsService.setFiltersAsync({ requesters: requesters.includes(DEFAULT_FILTER_ALL) ? [] : requesters }),
+      },
+      {
+        id: 'requested',
+        label: this.requestedAtLabel(),
+        type: FilterOptionType.DATE_TIME_RANGE,
+        ...current.requested,
+        onChanged: (requested) => void this.requestsService.setFiltersAsync({ requested }),
+      },
+      {
+        id: 'modified',
+        label: this.modifiedAtLabel(),
+        type: FilterOptionType.DATE_TIME_RANGE,
+        ...current.modified,
+        onChanged: (modified) => void this.requestsService.setFiltersAsync({ modified }),
+      },
+      {
+        id: 'mediaType',
+        label: this.i18n.t('requests.filter.mediaType'),
+        type: FilterOptionType.SELECT,
+        validateRestoredValue: true,
+        options: [
+          { value: null, label: this.i18n.t('requests.filter.all') },
+          { value: 'movie', label: this.i18n.t('requests.type.movie') },
+          { value: 'tv', label: this.i18n.t('requests.type.tv') },
+        ],
+        selectedValue: current.mediaType,
+        onChanged: (mediaType) => void this.requestsService.setFiltersAsync({ mediaType }),
+      },
+    ];
+  });
+  protected readonly isFiltered = computed(() => {
+    const f = this.requestsService.filters();
+    return !!(
+      f.search.trim() ||
+      f.statuses.length ||
+      f.requesters.length ||
+      f.mediaType ||
+      f.requested.startDate ||
+      f.requested.endDate ||
+      f.modified.startDate ||
+      f.modified.endDate
+    );
+  });
   protected readonly totalPages: Signal<number> = computed((): number =>
     Math.max(1, Math.ceil(this.requestsService.pageableTotal() / Math.max(1, this.requestsService.limit()))),
   );
   protected readonly paginationLimit: Signal<string | null> = computed((): string | null => {
+    const size = this.requestsService.filteredWindowSize();
+    if (size !== null) return this.i18n.t('requests.filteredLimit', { count: String(size) });
     const total = this.requestsService.total();
     const count = this.requestsService.pageableTotal();
     return count < total ? this.i18n.t('requests.paginationLimit', { count: String(count), total: String(total) }) : null;
@@ -128,19 +191,14 @@ export class RequestsPage implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    clearTimeout(this.searchTimer);
     this.unsubscribe?.();
   }
 
-  protected isActiveFilter(value: SeerrRequestStatus | null): boolean {
-    return this.statusFilter() === value;
-  }
-
-  protected applyStatusFilter(value: SeerrRequestStatus | null): void {
-    if (this.isActiveFilter(value)) {
-      return;
-    }
-
-    void this.requestsService.setStatusFilterAsync(value);
+  protected updateSearch(search: string): void {
+    this.search.set(search);
+    clearTimeout(this.searchTimer);
+    this.searchTimer = setTimeout(() => void this.requestsService.setFiltersAsync({ search }), 250);
   }
 
   protected moveRequestFocus(event: Event, direction: -1 | 1): void {
@@ -270,7 +328,7 @@ export class RequestsPage implements OnInit, OnDestroy {
 
   protected posterUrl(request: SeerrRequest): string | null {
     const posterPath: string | null = request.posterPath;
-    if (posterPath === null) {
+    if (!posterPath || this.failedPosters().has(posterPath)) {
       return null;
     }
 
