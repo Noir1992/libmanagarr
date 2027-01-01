@@ -46,8 +46,9 @@ export class DateRangeTimePickerWidget {
   protected readonly startTimeValue: Signal<Date | null> = computed(() => this.extractTime(this.startDate()));
   protected readonly endTimeValue: Signal<Date | null> = computed(() => this.extractTime(this.endDate()));
 
-  protected onDateChanged(boundary: 'start' | 'end', value: Date | null): void {
-    if (value === null && this.dateOnly()) {
+  protected onDateChanged(boundary: 'start' | 'end', value: Date | null, inputText?: string): void {
+    // Material also reports null for unparseable text. Only clear an empty input.
+    if (value === null && (this.dateOnly() || inputText?.trim() === '')) {
       this.rangeChange.emit(
         boundary === 'start' ? { startDate: null, endDate: this.endDate() } : { startDate: this.startDate(), endDate: null },
       );

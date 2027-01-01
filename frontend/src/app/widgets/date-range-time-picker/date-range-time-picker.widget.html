@@ -8,16 +8,18 @@
   <mat-label>{{ dateLabel() }}</mat-label>
   <mat-date-range-input [rangePicker]="dateRangePicker">
     <input
+      #startInput
       matStartDate
       [attr.aria-label]="dateLabel() + ' ' + i18n.t('filter.from')"
       [value]="startDateValue()"
-      (dateChange)="onDateChanged('start', $event.value)"
+      (dateChange)="onDateChanged('start', $event.value, startInput.value)"
     />
     <input
+      #endInput
       matEndDate
       [attr.aria-label]="dateLabel() + ' ' + i18n.t('filter.to')"
       [value]="endDateValue()"
-      (dateChange)="onDateChanged('end', $event.value)"
+      (dateChange)="onDateChanged('end', $event.value, endInput.value)"
     />
   </mat-date-range-input>
   <mat-datepicker-toggle matSuffix [for]="dateRangePicker"></mat-datepicker-toggle>

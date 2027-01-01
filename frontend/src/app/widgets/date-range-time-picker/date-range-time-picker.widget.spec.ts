@@ -110,10 +110,24 @@ describe('DateRangeTimePickerWidget', () => {
     expect(emitSpy).not.toHaveBeenCalled();
   });
 
-  it('should not emit when the date is null', () => {
+  it.each(['start', 'end'] as const)('clears only the %s date when its input is emptied', (boundary) => {
+    const picker = fixture.componentInstance;
+    const emit = vi.spyOn(picker.rangeChange, 'emit');
+    const inputs = (fixture.nativeElement as HTMLElement).querySelectorAll('mat-date-range-input input');
+    const input = inputs[boundary === 'start' ? 0 : 1] as HTMLInputElement;
+    input.value = '';
+    input.dispatchEvent(new Event('input'));
+    input.dispatchEvent(new Event('change'));
+    expect(emit).toHaveBeenCalledWith({
+      startDate: boundary === 'start' ? null : picker.startDate(),
+      endDate: boundary === 'end' ? null : picker.endDate(),
+    });
+  });
+
+  it('keeps the previous date for invalid text', () => {
     const emitSpy: MockInstance = vi.spyOn(fixture.componentInstance.rangeChange, 'emit');
 
-    fixture.componentInstance['onDateChanged']('start', null);
+    fixture.componentInstance['onDateChanged']('start', null, 'invalid');
 
     expect(emitSpy).not.toHaveBeenCalled();
   });
